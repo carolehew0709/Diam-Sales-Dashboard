@@ -41,13 +41,17 @@ export function identifyWorkbook(bytes: Buffer) {
     );
   return types[0]!;
 }
-export async function archiveWorkbook(bytes: Buffer) {
-  const fingerprint = createHash("sha256").update(bytes).digest("hex");
-  const root =
+export function workbookArchiveDirectory() {
+  return (
     process.env.DIAM_IMPORT_ARCHIVE ??
     (process.env.NODE_ENV === "production" && process.env.DATABASE_URL
       ? "/home/ubuntu/diam-deploy/shared/import-originals"
-      : ".local/import-originals");
+      : ".local/import-originals")
+  );
+}
+export async function archiveWorkbook(bytes: Buffer) {
+  const fingerprint = createHash("sha256").update(bytes).digest("hex");
+  const root = workbookArchiveDirectory();
   if (process.env.VERCEL)
     throw new ApiError(503, "Configure private persistent workbook storage");
   await fs.mkdir(root, { recursive: true, mode: 0o700 });

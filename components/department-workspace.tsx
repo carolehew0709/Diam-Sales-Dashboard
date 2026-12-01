@@ -46,7 +46,7 @@ const departments = {
   },
 } as const;
 
-type Landing = Exclude<DepartmentPage, "sales"> | "engineering-dashboard";
+type Landing = Exclude<DepartmentPage, "sales">;
 
 export function DepartmentWorkspace({
   user,
@@ -58,23 +58,16 @@ export function DepartmentWorkspace({
   const { tr, locale } = useI18n();
 
   if (department) {
-    const isEngineeringDashboard = department === "engineering-dashboard";
     const {
       title,
       description,
       icon: Icon,
-    } = departments[isEngineeringDashboard ? "engineering" : department];
+    } = departments[department];
     return (
       <main className="workspace-home">
         <header className={styles.header}>
           <div>
-            <h1 id="department-title">
-              {tr(
-                isEngineeringDashboard
-                  ? "departments.engineeringDashboard"
-                  : title,
-              )}
-            </h1>
+            <h1 id="department-title">{tr(title)}</h1>
             <p>{tr(description)}</p>
           </div>
         </header>
@@ -89,7 +82,6 @@ export function DepartmentWorkspace({
                 title="departments.engineeringDashboard"
                 description="departments.engineeringDescription"
                 icon={DraftingCompass}
-                pending
               />
             ) : (
               <WorkspaceCard
@@ -107,18 +99,7 @@ export function DepartmentWorkspace({
             </span>
             <div>
               <h2>{tr("departments.inPreparation")}</h2>
-              <Link
-                href={pagePath(
-                  locale,
-                  isEngineeringDashboard ? "engineering" : "home",
-                )}
-              >
-                {tr(
-                  isEngineeringDashboard
-                    ? "departments.backToEngineering"
-                    : "departments.back",
-                )}
-              </Link>
+              <Link href={pagePath(locale, "home")}>{tr("departments.back")}</Link>
             </div>
           </section>
         )}

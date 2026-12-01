@@ -37,6 +37,8 @@ import { SalesOperations } from "@/components/sales-operations";
 import { ReceivablesApp } from "@/components/receivables-app";
 import { hasReceivablesAccess } from "@/lib/receivables";
 import { canAccessPage } from "@/lib/permissions";
+import { hasEngineeringImportAccess } from "@/lib/engineering-access";
+import { EngineeringApp } from "@/components/engineering-app";
 import { ImportPortal } from "@/components/import-portal";
 import { AdminPanel } from "@/components/admin-panel";
 import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
@@ -877,6 +879,10 @@ export default function Home() {
   const contentRoot = useRef<HTMLDivElement>(null);
   useDataReveal(contentRoot, data, ".china-strip, .kpi-card");
   const onSalesPage = isSalesPage(view);
+  const importFrom = view === "imports" && typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("from")
+    : null;
+  const engineeringImport = importFrom === "engineering-dashboard";
   const requiresDashboard = onSalesPage || view === "admin";
   const dashboardAccess = !!user && requiresDashboard && canAccessPage(user, view);
   const pending =
@@ -1040,9 +1046,9 @@ export default function Home() {
         <DepartmentWorkspace user={user} />
       ) : view === "sales" && canAccessPage(user, view) ? (
         <WorkspaceHome user={user} />
-      ) : ((isDepartmentPage(view) && view !== "sales") ||
-          view === "engineering-dashboard") &&
-        canAccessPage(user, view) ? (
+      ) : view === "engineering-dashboard" && canAccessPage(user, view) ? (
+        <EngineeringApp />
+      ) : isDepartmentPage(view) && view !== "sales" && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (
         <main className={`page-shell ${view === "admin" ? commercial.admin : ""}`}>
@@ -1059,15 +1065,19 @@ export default function Home() {
           {!canAccessPage(user, view) ||
           (view === "admin" && user.role !== "superadmin") ||
           (view === "imports" &&
-            !["superadmin", "region_admin", "editor"].includes(user.role)) ? (
+            (engineeringImport
+              ? !hasEngineeringImportAccess(user)
+              : !["superadmin", "region_admin", "editor"].includes(user.role))) ? (
             <p role="alert">{tr("common.noAccess")}</p>
           ) : view === "imports" ? (
             <ImportPortal
               currentUser={user}
               writable={writable}
+              engineering={engineeringImport}
               onClose={() => {
-                const from = new URLSearchParams(window.location.search).get("from");
-                setView(from === "ar-aging" || isSalesPage(from) ? from : "overview");
+                setView(importFrom === "ar-aging" || isSalesPage(importFrom) || engineeringImport
+                  ? importFrom as Page
+                  : "overview");
               }}
               onPublished={() => setRevision((v) => v + 1)}
             />

@@ -8,6 +8,8 @@ import { summarizeReceipts } from "@/lib/receivables";
 import { ReceiptBalances } from "./receipt-balances";
 import { isMessageKey } from "@/lib/i18n";
 import { months } from "@/lib/dashboard";
+import { canPublishEngineeringTeam } from "@/lib/engineering-access";
+import { engineeringTeams } from "@/lib/engineering";
 type Preview = ReturnType<typeof previewImport>;
 type Restore = ReturnType<typeof previewRestore>;
 export function ImportReviewControls({
@@ -22,8 +24,12 @@ export function ImportReviewControls({
   onComplete: (batch: ImportBatch) => void;
 }) {
   const { tr, display } = useI18n();
+  const engineering = batch.engineeringSnapshot;
+  const rangeTitle = tr(engineering ? "engineering.importPeriod" : "review.range");
+  const engineeringMetric = (key: string) => key === "engineeringRows" || key === "engineeringPhotos";
   const scopeLabel = (scope: string) => {
     const parts = scope.split(":");
+    if (engineering) return engineeringTeams[engineering.teamId];
     if (parts[0] === "sales")
       return `${entities.find((e) => e.id === parts[1])?.code ?? parts[1]} · ${parts[2]} · W${parts[3]}`;
     if (parts[0] === "monthly-target") return tr("target.title", { year: parts[2] });
@@ -104,7 +110,9 @@ export function ImportReviewControls({
       setPending(false);
     }
   }
-  const canPublish = batch.adjustment
+  const canPublish = engineering
+    ? canPublishEngineeringTeam(user, engineering.teamId)
+    : batch.adjustment
     ? user.role === "superadmin"
     : ["superadmin", "region_admin"].includes(user.role);
   return (
@@ -120,7 +128,7 @@ export function ImportReviewControls({
       </p>
       {error && (
         <p role="alert" className="ui-feedback error">
-          {display(error)}
+          {isMessageKey(error) ? tr(error) : display(error)}
         </p>
       )}
       {batch.status === "review" && (
@@ -132,15 +140,19 @@ export function ImportReviewControls({
           >
             {tr("review.refresh")}
           </button>
-          <label>
-            <input
-              type="checkbox"
-              checked={history}
-              onChange={(e) => setHistory(e.target.checked)}
-            />
-            {tr("review.history")}
-          </label>
-          <p>{tr("review.rangeHelp")}</p>
+          {engineering ? <p>{tr("engineering.replaceTeam")}</p> : (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={history}
+                  onChange={(e) => setHistory(e.target.checked)}
+                />
+                {tr("review.history")}
+              </label>
+              <p>{tr("review.rangeHelp")}</p>
+            </>
+          )}
           {preview && (
             <>
               {!!batch.snapshots.length && !batch.adjustment && (
@@ -193,10 +205,10 @@ export function ImportReviewControls({
                   </tbody>
                 </table>
               )}
-              <p>
+              {!engineering && <p>
                 {batch.receivablesKind ? tr("ar.reviewCurrency") : preview.unit}{" "}
                 · {tr("review.independent")}
-              </p>
+              </p>}
               {batch.receivablesKind && !batch.adjustedRecordId && (
                 <p className="apac-notice">
                   {tr(
@@ -219,7 +231,7 @@ export function ImportReviewControls({
                 <table className="bu-table">
                   <thead>
                     <tr>
-                      <th>{tr("review.range")}</th>
+                      <th>{rangeTitle}</th>
                       <th>{tr("review.before")}</th>
                       <th>{tr("review.after")}</th>
                     </tr>
@@ -265,9 +277,12 @@ export function ImportReviewControls({
                             <td key={i}>{target ? `${tr("target.annual")} ${target.annual.toLocaleString(undefined, { maximumFractionDigits: 5 })} kEUR` : tr("review.noSource")}</td>
                           )) : [o.before, o.after].map((v, i) => (
                             <td key={i}>
+                              {engineering && <div>{(i ? o.engineeringAfter : o.engineeringBefore) ?? "—"}</div>}
                               {Object.entries(v)
                                 .filter(([k]) =>
-                                  batch.monthlySalesCloses
+                                  engineering
+                                    ? engineeringMetric(k)
+                                    : batch.monthlySalesCloses
                                     ? k === "sales"
                                     : batch.adjustment
                                     ? false
@@ -425,14 +440,15 @@ export function ImportReviewControls({
                   </details>
                 ))}
               <ul>
-                {preview.findings.map((f, i) => (
-                  <li key={i}>
-                    {display(f.severity)}:{" "}
-                    {f.code && isMessageKey(f.code)
-                      ? tr(f.code, f.params)
-                      : display(f.message)}
-                  </li>
-                ))}
+                {preview.findings.map((f, i) => {
+                  const key = f.code && isMessageKey(f.code) ? f.code : `validation.${f.code ?? ""}`;
+                  return (
+                    <li key={i}>
+                      {display(f.severity)}:{" "}
+                      {isMessageKey(key) ? tr(key, f.params) : display(f.message)}
+                    </li>
+                  );
+                })}
               </ul>
               <label>
                 {tr("review.reason")}
@@ -511,7 +527,7 @@ export function ImportReviewControls({
                   <table className="bu-table">
                     <thead>
                       <tr>
-                        <th>{tr("review.range")}</th>
+                        <th>{rangeTitle}</th>
                         <th>{tr("review.before")}</th>
                         <th>{tr("review.after")}</th>
                       </tr>
@@ -522,7 +538,8 @@ export function ImportReviewControls({
                           <td>{scopeLabel(r.scope)}</td>
                           {[r.before, r.after].map((v, i) => (
                             <td key={i}>
-                              {Object.entries(v).map(([k, n]) => (
+                              {engineering && <div>{(i ? r.engineeringAfter : r.engineeringBefore) ?? "—"}</div>}
+                              {Object.entries(v).filter(([k]) => !engineering || engineeringMetric(k)).map(([k, n]) => (
                                 <div key={k}>
                                   {tr(
                                     `review.metric.${k}` as Parameters<
@@ -585,10 +602,10 @@ export function ImportReviewControls({
           </p>
           {batch.publication && (
             <div className="publication-summary">
-              <h4>{tr("review.range")}</h4>
+              <h4>{rangeTitle}</h4>
               <ul>
                 {batch.publication.scopes.map((scope) => (
-                  <li key={scope}>{scopeLabel(scope)}</li>
+                  <li key={scope}>{scopeLabel(scope)}{engineering && ` · ${engineering.reportDate}`}</li>
                 ))}
               </ul>
               {batch.publication.reason && <p>{batch.publication.reason}</p>}

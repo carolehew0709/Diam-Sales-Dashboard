@@ -1,7 +1,7 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
 import { repository } from "@/lib/repository";
-import { canEdit } from "@/lib/permissions";
-import { entities } from "@/lib/entities";
+import { hasEngineeringImportAccess } from "@/lib/engineering-access";
+import { canReviewImport } from "@/lib/import-review";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   return api(async () => {
@@ -11,12 +11,13 @@ export async function GET(request: Request) {
       user.systemIdentity
     )
       throw new ApiError(403, "Import access required");
-    const state = await repository.read();
     const query = request ? new URL(request.url).searchParams : undefined;
+    const engineering = query?.get("kind") === "engineering";
+    if (engineering && !hasEngineeringImportAccess(user))
+      throw new ApiError(403, "common.noAccess");
+    const state = await repository.read();
     const visible = state.batches.filter((b) =>
-      b.entityIds.every((id) =>
-        entities.some((e) => e.id === id && canEdit(user, e)),
-      ),
+      !!b.engineeringSnapshot === engineering && canReviewImport(user, b),
     );
     if (query?.get("id")) {
       const batch = visible.find((b) => b.id === query.get("id"));
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
             publishedAt,
             publishedBy,
             revision,
+            engineeringSnapshot,
           }) => ({
             id,
             fileName,
@@ -49,16 +51,13 @@ export async function GET(request: Request) {
             publishedAt,
             publishedBy,
             revision,
+            ...(engineeringSnapshot ? { engineeringSnapshot: {
+              teamId: engineeringSnapshot.teamId,
+              reportDate: engineeringSnapshot.reportDate,
+            } } : {}),
           }),
         ),
       };
-    return {
-      ok: true,
-      batches: state.batches.filter((b) =>
-        b.entityIds.every((id) =>
-          entities.some((e) => e.id === id && canEdit(user, e)),
-        ),
-      ),
-    };
+    return { ok: true, batches: visible };
   });
 }

@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
 import { entities } from "./entities";
 import { canEdit, canPublish } from "./permissions";
+import { canEditEngineeringTeam, canPublishEngineeringTeam } from "./engineering-access";
+import type { EngineeringSnapshot } from "./engineering";
 import { policyState } from "./governance";
 import { reportingState } from "./intercompany";
 import { receivableCurrencies } from "./receivables-types";
@@ -28,6 +30,7 @@ export const snapshotScope = (
 const monthlySalesScope = (close: MonthlySalesClose) =>
   `monthly-sales:${close.entityId}:${close.year}`;
 const monthlyTargetScope = ({ year }: { year: number }) => `monthly-target:china:${year}`;
+const engineeringScope = ({ teamId }: EngineeringSnapshot) => `engineering:${teamId}`;
 export const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function content(value: unknown): unknown {
@@ -44,6 +47,7 @@ function content(value: unknown): unknown {
   return value;
 }
 export function batchScopes(batch: ImportBatch) {
+  if (batch.engineeringSnapshot) return [engineeringScope(batch.engineeringSnapshot)];
   if (batch.adjustment) return policyScopes(adjustmentPolicy(batch));
   if (batch.adjustedRecordId) return [`ar-row:${batch.adjustedRecordId}`];
   if (batch.teamActualData) return ["team-actual:current"];
@@ -72,10 +76,14 @@ export function slice(
     | "monthlyTargets"
     | "budgetVersions"
     | "correctionVersions"
+    | "engineeringSnapshots"
   >,
   scopes: string[],
 ): PublicationSlice {
   return {
+    ...(scopes.some((scope) => scope.startsWith("engineering:"))
+      ? { engineeringSnapshots: (state.engineeringSnapshots ?? []).filter((item) => scopes.includes(engineeringScope(item))) }
+      : {}),
     ...(scopes.some((scope) => scope.startsWith("monthly-target:"))
       ? {
           monthlyTargets: (state.monthlyTargets ?? []).filter((target) =>
@@ -122,6 +130,7 @@ function sourceSlice(batch: ImportBatch, scopes: string[], state?: Store) {
   return slice(
     {
       ...batch,
+      engineeringSnapshots: batch.engineeringSnapshot ? [batch.engineeringSnapshot] : [],
       budgetVersions:
         policy && !("weeks" in policy)
           ? [...(state?.budgetVersions ?? []), policy]
@@ -140,6 +149,12 @@ export function replaceSlice(
   scopes: string[],
   data: PublicationSlice,
 ) {
+  if (data.engineeringSnapshots) {
+    state.engineeringSnapshots = (state.engineeringSnapshots ?? [])
+      .filter((item) => !scopes.includes(engineeringScope(item)))
+      .concat(data.engineeringSnapshots);
+    return;
+  }
   if (data.budgetVersions)
     state.budgetVersions = (state.budgetVersions ?? [])
       .filter((v) => !policyScopes(v).some((k) => scopes.includes(k)))
@@ -184,16 +199,18 @@ export function importActor(
     live.systemIdentity ||
     live.role !== actor.role ||
     (live.sessionVersion ?? 1) !== (actor.sessionVersion ?? 1) ||
-    !batch.entityIds.length ||
-    batch.entityIds.some(
-      (id) =>
-        !entities.some(
-          (e) =>
-            e.id === id && (publish ? canPublish(live, e) : canEdit(live, e)),
-        ),
-    )
+    !canReviewImport(live, batch, publish)
   )
     throw new ApiError(403, "Import is not permitted for this scope");
+}
+export function canReviewImport(user: User, batch: ImportBatch, publish = false) {
+  if (batch.engineeringSnapshot) {
+    const canAccess = publish ? canPublishEngineeringTeam : canEditEngineeringTeam;
+    return canAccess(user, batch.engineeringSnapshot.teamId);
+  }
+  return batch.entityIds.length > 0 && batch.entityIds.every((id) =>
+    entities.some((entity) => entity.id === id && (publish ? canPublish(user, entity) : canEdit(user, entity))),
+  );
 }
 function totals(data: PublicationSlice) {
   const sum = (values: (number | null | undefined)[]) =>
@@ -208,6 +225,11 @@ function totals(data: PublicationSlice) {
     data.snapshots.flatMap((s) => [s.orderbook.external, s.orderbook.group]),
   );
   return {
+    ...(data.engineeringSnapshots ? {
+      engineeringRows: data.engineeringSnapshots.reduce((count, source) => count + source.rows.length, 0),
+      engineeringPhotos: data.engineeringSnapshots.reduce((count, source) =>
+        count + source.rows.reduce((photos, row) => photos + row.photos.length, 0), 0),
+    } : {}),
     sales,
     prospect,
     annual: sales === null || prospect === null ? null : sales + prospect,
@@ -339,6 +361,8 @@ export function previewImport(
   const options = batchScopes(batch).map((scope) => {
     const before = slice(state, [scope]);
     const after = sourceSlice(batch, [scope], state);
+    const engineeringBefore = before.engineeringSnapshots?.[0];
+    const engineeringAfter = after.engineeringSnapshots?.[0];
     const teamBefore = teamReferenceSlice(state, [scope]);
     const teamChanged =
       !!batch.updateTeamReporting &&
@@ -348,8 +372,10 @@ export function previewImport(
           content({ snapshots: teamBefore.snapshots, lines: teamBefore.lines }),
         ) !==
           digest(content({ snapshots: after.snapshots, lines: after.lines })));
-    const changed =
-      digest(content(before)) !== digest(content(after)) || teamChanged;
+    const changed = engineeringAfter
+      ? engineeringBefore?.fingerprint !== engineeringAfter.fingerprint ||
+        engineeringBefore.reportDate !== engineeringAfter.reportDate
+      : digest(content(before)) !== digest(content(after)) || teamChanged;
     const sample = after.snapshots[0];
     const latest = sample
       ? Math.max(
@@ -371,6 +397,8 @@ export function previewImport(
       reportingBefore: reportingTotals(state, before, batch),
       reportingAfter: reportingTotals(state, after, batch),
       raw: sample ?? null,
+      engineeringBefore: engineeringBefore?.reportDate ?? null,
+      engineeringAfter: engineeringAfter?.reportDate ?? null,
       targetBefore: before.monthlyTargets?.[0] ?? null,
       targetAfter: after.monthlyTargets?.[0] ?? null,
       recordChanges: batch.adjustedRecordId
@@ -407,6 +435,8 @@ export function previewImport(
   );
   const findings = [...batch.findings];
   for (const o of options.filter((o) => changedScopes.includes(o.scope))) {
+    if (o.engineeringBefore && o.engineeringAfter && o.engineeringBefore > o.engineeringAfter)
+      findings.push({ severity: "error", message: "engineering.olderPeriod", code: "engineering.olderPeriod" });
     if (o.scope.startsWith("monthly-sales:")) {
       const before = slice(state, [o.scope]).monthlySalesCloses?.[0];
       const after = sourceSlice(batch, [o.scope]).monthlySalesCloses?.[0];
@@ -430,8 +460,8 @@ export function previewImport(
     batch: digest(batch),
     scopes: changedScopes,
     before: slice(state, changedScopes),
-    budgets: state.budgetVersions,
-    corrections: state.correctionVersions,
+    budgets: batch.engineeringSnapshot ? undefined : state.budgetVersions,
+    corrections: batch.engineeringSnapshot ? undefined : state.correctionVersions,
     teamReference: batch.updateTeamReporting
       ? teamReferenceSlice(state, changedScopes)
       : undefined,
@@ -442,7 +472,9 @@ export function previewImport(
     selectedScopes: changedScopes,
     reviewVersion,
     findings,
-    affected: batch.monthlyTargets
+    affected: batch.engineeringSnapshot
+      ? ["departments.engineeringDashboard"]
+      : batch.monthlyTargets
       ? ["China monthly Sales Target", "Sales exports"]
       : batch.monthlySalesCloses
       ? ["Monthly / cumulative charts", "Sales exports"]
@@ -468,7 +500,7 @@ export function previewImport(
                 "Teams / customers",
                 "Sales exports",
               ],
-    unit: batch.receivablesKind
+    unit: batch.engineeringSnapshot ? "" : batch.receivablesKind
       ? `${receivableCurrencies.filter((currency) => batch.receivables?.some((r) => r.currency === currency)).join(" / ")} (separate currencies)`
       : "kEUR",
   };
@@ -518,6 +550,9 @@ export function publishReviewed(
   const now = new Date().toISOString();
   after.snapshots.forEach((s) => {
     s.publishedAt = now;
+  });
+  after.engineeringSnapshots?.forEach((snapshot) => {
+    snapshot.publishedAt = now;
   });
   if (batch.snapshots.length) retainTeamSource(state, now);
   const teamBefore = batch.updateTeamReporting
@@ -597,16 +632,22 @@ export function previewRestore(state: Store, batch: ImportBatch) {
     );
   return {
     scopes: p.scopes,
-    ranges: p.scopes.map((scope) => ({
-      scope,
-      before: totals(slice(current, [scope])),
-      after: totals(slice(p.before, [scope])),
-    })),
+    ranges: p.scopes.map((scope) => {
+      const before = slice(current, [scope]);
+      const after = slice(p.before, [scope]);
+      return {
+        scope,
+        before: totals(before),
+        after: totals(after),
+        engineeringBefore: before.engineeringSnapshots?.[0]?.reportDate ?? null,
+        engineeringAfter: after.engineeringSnapshots?.[0]?.reportDate ?? null,
+      };
+    }),
     reviewVersion: digest({
       current,
       publication: p,
-      budgets: state.budgetVersions,
-      corrections: state.correctionVersions,
+    budgets: batch.engineeringSnapshot ? undefined : state.budgetVersions,
+    corrections: batch.engineeringSnapshot ? undefined : state.correctionVersions,
       teamReference: p.teamReference
         ? teamReferenceSlice(state, p.scopes)
         : undefined,

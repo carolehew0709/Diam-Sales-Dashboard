@@ -2,6 +2,7 @@ import type { TeamActualData } from "./team-actual-types";
 import type { ReceivableRecord } from "./receivables-types";
 import type { CustomerAnalysis } from "./graphics-types";
 import type { MonthlyTarget } from "./monthly-target";
+import type { EngineeringSnapshot, EngineeringTeamId } from "./engineering";
 export type Role =
   "superadmin" | "region_admin" | "editor" | "viewer" | "audit_viewer";
 export type Permission = "view" | "edit";
@@ -20,6 +21,7 @@ export type User = {
   region: string;
   crossRegionView: boolean;
   permissions: Record<string, Permission[]>;
+  engineeringTeamPermissions?: Partial<Record<EngineeringTeamId, Permission[]>>;
   passwordHash?: string;
   disabled?: boolean;
   sessionVersion?: number;
@@ -113,6 +115,7 @@ export type Finding = {
   params?: Record<string, string | number>;
 };
 export type PublicationSlice = {
+  engineeringSnapshots?: EngineeringSnapshot[];
   monthlyTargets?: MonthlyTarget[];
   monthlySalesCloses?: MonthlySalesClose[];
   budgetVersions?: BudgetVersion[];
@@ -170,6 +173,7 @@ export type CorrectionVersion = {
   revokedAt?: string;
 };
 export type ImportBatch = {
+  engineeringSnapshot?: EngineeringSnapshot;
   monthlyTargets?: MonthlyTarget[];
   monthlySalesCloses?: MonthlySalesClose[];
   receivablesEntityIds?: string[];
@@ -220,6 +224,7 @@ export type AuditEvent = {
   subject: string;
 };
 export type Store = {
+  engineeringSnapshots?: EngineeringSnapshot[];
   monthlyTargets?: MonthlyTarget[];
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;
   salesOperationsWorkflow?: import("./sales-operations-workflow-types").OperationsWorkflowSources;

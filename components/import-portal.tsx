@@ -6,23 +6,30 @@ import { ImportReviewControls } from "./import-review-controls";
 import { ManualAdjustmentPanel } from "./manual-adjustment-panel";
 import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
+import { canEditEngineeringTeam, engineeringTeamIds } from "@/lib/engineering-access";
+import { engineeringTeams } from "@/lib/engineering";
+import { isMessageKey } from "@/lib/i18n";
 import type { ImportBatch, User } from "@/lib/types";
 import commercial from "./commercial.module.css";
 export function ImportPortal({
   currentUser,
   onClose,
   onPublished,
+  engineering = false,
 }: {
   currentUser: User;
   onClose: () => void;
   onPublished: () => void;
   writable: boolean;
+  engineering?: boolean;
 }) {
   const { tr, display, locale } = useI18n();
   const [mode, setMode] = useState<"upload" | "manual" | "history" | "review">(
     "upload",
   );
-  const [batches, setBatches] = useState<ImportBatch[]>([]),
+  const [batches, setBatches] = useState<Array<Pick<ImportBatch, "id" | "fileName" | "status" | "revision" | "entityIds" | "submittedAt"> & {
+    engineeringSnapshot?: Pick<NonNullable<ImportBatch["engineeringSnapshot"]>, "teamId" | "reportDate">;
+  }>>([]),
     [review, setReview] = useState<ImportBatch | null>(null);
   const [pending, setPending] = useState(false),
     [historyLoading, setHistoryLoading] = useState(true),
@@ -30,16 +37,21 @@ export function ImportPortal({
   const [canWrite, setCanWrite] = useState<boolean | null>(null);
   const [publicationRevision, setPublicationRevision] = useState(0);
   const [sourceKind, setSourceKind] = useState("");
+  const [team, setTeam] = useState("");
+  const [reportDate, setReportDate] = useState("");
   const [salesPeriods, setSalesPeriods] = useState<
     { entityId: string; year: number; week: number }[]
   >([]);
   const running = useRef(false),
     panel = useRef<HTMLElement>(null);
-  const editable = entities.some((e) => canEdit(currentUser, e));
+  const editableTeams = engineeringTeamIds.filter((id) => canEditEngineeringTeam(currentUser, id));
+  const editable = engineering ? editableTeams.length > 0 : entities.some((e) => canEdit(currentUser, e));
+  const kind = engineering ? "?kind=engineering" : "";
+  const batchUrl = (query: string) => `/api/import/batches?${query}${engineering ? "&kind=engineering" : ""}`;
   async function load() {
     setHistoryLoading(true);
     try {
-      const r = await fetch("/api/import/batches?summary=1"),
+      const r = await fetch(batchUrl("summary=1")),
         j = await r.json();
       if (!r.ok) throw Error(j.error);
       setBatches(j.batches);
@@ -54,7 +66,7 @@ export function ImportPortal({
   useEffect(() => {
     void load();
     const controller = new AbortController();
-    void fetch("/api/import/status", { signal: controller.signal })
+    void fetch(`/api/import/status${kind}`, { signal: controller.signal })
       .then(async (r) => {
         const j = await r.json();
         if (!r.ok) throw Error(j.error);
@@ -70,7 +82,7 @@ export function ImportPortal({
           );
       });
     return () => controller.abort();
-  }, [publicationRevision]);
+  }, [publicationRevision, engineering]);
   useEffect(() => {
     if (mode === "review") panel.current?.focus({ preventScroll: true });
   }, [review?.id, mode]);
@@ -83,7 +95,7 @@ export function ImportPortal({
     setPending(true);
     setError("");
     try {
-      const r = await fetch("/api/import/batches?id=" + encodeURIComponent(id)),
+      const r = await fetch(batchUrl("id=" + encodeURIComponent(id))),
         j = await r.json();
       if (!r.ok) throw Error(j.error);
       show(j.batch);
@@ -105,8 +117,11 @@ export function ImportPortal({
     try {
       const form = new FormData();
       form.set("file", file);
-      if (sourceKind) form.set("sourceKind", sourceKind);
-      const r = await fetch("/api/import/analyze", {
+      if (engineering) {
+        form.set("team", team);
+        form.set("reportDate", reportDate);
+      } else if (sourceKind) form.set("sourceKind", sourceKind);
+      const r = await fetch(`/api/import/analyze${kind}`, {
           method: "POST",
           body: form,
         }),
@@ -142,7 +157,7 @@ export function ImportPortal({
         role="group"
         aria-label={tr("import.center")}
       >
-        {(["upload", "manual", "history"] as const).map((m) => (
+        {(["upload", "manual", "history"] as const).filter((item) => !engineering || item !== "manual").map((m) => (
           <button
             className="apac-button"
             key={m}
@@ -169,7 +184,7 @@ export function ImportPortal({
       )}
       {error && (
         <p className="ui-feedback error" role="alert">
-          {display(error)}
+          {isMessageKey(error) ? tr(error) : display(error)}
         </p>
       )}
       {pending && (
@@ -181,21 +196,40 @@ export function ImportPortal({
       {mode === "upload" && (
         <section className="panel">
           <h2>{tr("import.upload")}</h2>
-          <p>{tr("intake.supported")}</p>
-          <p className="muted">{tr("intake.independent")}</p>
-          <label className="filter-field">
-            {tr("target.importKind")}
-            <select value={sourceKind} disabled={pending} onChange={(event) => setSourceKind(event.target.value)}>
-              <option value="">{tr("target.autoDetect")}</option>
-              <option value="monthly-target">{tr("target.monthly")}</option>
-            </select>
-          </label>
+          {engineering ? (
+            <>
+              <p>{tr("engineering.importHelp")}</p>
+              <label className="filter-field">
+                {tr("engineering.team")}
+                <select value={team} disabled={pending} onChange={(event) => setTeam(event.target.value)}>
+                  <option value="">—</option>
+                  {editableTeams.map((id) => <option key={id} value={id}>{engineeringTeams[id]}</option>)}
+                </select>
+              </label>
+              <label className="filter-field">
+                {tr("engineering.reportDate")}
+                <input type="date" value={reportDate} disabled={pending} onChange={(event) => setReportDate(event.target.value)} />
+              </label>
+            </>
+          ) : (
+            <>
+              <p>{tr("intake.supported")}</p>
+              <p className="muted">{tr("intake.independent")}</p>
+              <label className="filter-field">
+                {tr("target.importKind")}
+                <select value={sourceKind} disabled={pending} onChange={(event) => setSourceKind(event.target.value)}>
+                  <option value="">{tr("target.autoDetect")}</option>
+                  <option value="monthly-target">{tr("target.monthly")}</option>
+                </select>
+              </label>
+            </>
+          )}
           <label className="upload-zone">
             {tr("import.choose")}
             <input
               type="file"
               accept=".xlsx"
-              disabled={canWrite !== true || pending || !editable}
+              disabled={canWrite !== true || pending || !editable || (engineering && (!team || !reportDate))}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void upload(file);
@@ -205,7 +239,7 @@ export function ImportPortal({
           </label>
         </section>
       )}
-      {mode === "manual" && (
+      {!engineering && mode === "manual" && (
         <ManualAdjustmentPanel
           user={currentUser}
           writable={canWrite === true}
@@ -225,7 +259,9 @@ export function ImportPortal({
         >
           <h2>{review.fileName}</h2>
           <p>
-            {review.entityIds
+            {review.engineeringSnapshot
+              ? `${engineeringTeams[review.engineeringSnapshot.teamId]} · ${review.engineeringSnapshot.reportDate}`
+              : review.entityIds
               .map((id) => entities.find((e) => e.id === id)?.code ?? id)
               .join(" / ")}{" "}
             · {display(review.sourceType)} ·{" "}
@@ -271,7 +307,9 @@ export function ImportPortal({
               >
                 <strong>{b.fileName}</strong>
                 <span>
-                  {b.entityIds
+                  {b.engineeringSnapshot
+                    ? `${engineeringTeams[b.engineeringSnapshot.teamId]} · ${b.engineeringSnapshot.reportDate}`
+                    : b.entityIds
                     .map((id) => entities.find((e) => e.id === id)?.code ?? id)
                     .join(" / ")}
                 </span>

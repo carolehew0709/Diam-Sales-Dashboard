@@ -349,6 +349,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
               <AccountModuleAccess
                 user={active}
                 onChange={(access) => edit({ access })}
+                onEngineeringChange={(engineeringTeamPermissions) => edit({ engineeringTeamPermissions })}
               />
               <div className="admin-scope-heading">
                 <h3>{tr("admin.entityAccess")}</h3>

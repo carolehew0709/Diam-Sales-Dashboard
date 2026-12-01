@@ -8,8 +8,6 @@ import {
 } from "./import-review";
 import { randomUUID } from "node:crypto";
 import { storage, storageStatus } from "./storage";
-import { entities } from "./entities";
-import { canEdit, canPublish } from "./permissions";
 import { ApiError } from "./auth";
 import type { ImportBatch, User } from "./types";
 import customerSeed from "@/data/customer-analysis.json";
@@ -38,8 +36,8 @@ export const repository = {
       customerAnalyses: state.customerAnalyses ?? customerAnalyses,
     };
   },
-  createImportBatch: async (batch: ImportBatch, user: User) =>
-    storage.transaction((state) => {
+  createImportBatch: async (batch: ImportBatch, user: User, persistSource?: () => Promise<void>) =>
+    storage.transaction(async (state) => {
       importActor(state, user, batch);
       const scopes = batch.snapshots.map(snapshotScope);
       if (
@@ -59,21 +57,12 @@ export const repository = {
           400,
           "Source records do not match the declared import scope",
         );
-      if (
-        !batch.entityIds.length ||
-        batch.entityIds.some(
-          (id) => !entities.some((e) => e.id === id && canEdit(user, e)),
-        )
-      )
-        throw new ApiError(
-          403,
-          "Import contains entities outside your edit scope.",
-        );
       if (!storageStatus().writable)
         throw new ApiError(
           503,
           "Configure persistent storage before submitting imports.",
         );
+      await persistSource?.();
       state.batches.unshift(batch);
       state.audit.push({
         id: randomUUID(),
@@ -139,9 +128,9 @@ export const repository = {
       | boolean,
   ) =>
     storage.transaction((state) => {
-      state.customerAnalyses ??= structuredClone(customerAnalyses);
       const batch = state.batches.find((b) => b.id === id);
       if (!batch) throw new ApiError(404, "Review batch not found.");
+      if (!batch.engineeringSnapshot) state.customerAnalyses ??= structuredClone(customerAnalyses);
       return publishReviewed(
         state,
         batch,

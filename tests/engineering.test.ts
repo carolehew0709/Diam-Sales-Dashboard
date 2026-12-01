@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  businessDate,
+  engineeringCountdown,
+  engineeringEngineer,
+  engineeringFilterQuery,
+  engineeringItems,
+  filterEngineeringItems,
+  isEngineeringDate,
+  parseEngineeringFilters,
+  type EngineeringRow,
+  type EngineeringSnapshot,
+} from "../lib/engineering";
+
+const asOf = "2026-11-30";
+const row = (fields: Partial<EngineeringRow> = {}): EngineeringRow => ({
+  id: "row-1",
+  sourceRow: 4,
+  projectNumber: "E-01",
+  parentProjectNumber: null,
+  parentSourceRow: null,
+  market: null,
+  projectType: null,
+  typeDescription: null,
+  engineer: null,
+  weeklyUpdate: null,
+  td: null,
+  vm: null,
+  bomDate: null,
+  bomSource: null,
+  stage: null,
+  milestoneDate: null,
+  milestoneSource: null,
+  completedDate: null,
+  notes: null,
+  sourceCountdown: null,
+  sourceStatus: null,
+  photos: [],
+  review: [],
+  ...fields,
+});
+
+test("engineering countdown handles each boundary and the independent source fields", () => {
+  const cases = [
+    ["2026-11-29", "overdue", "overdue", "overdue", -1],
+    ["2026-11-30", "today", "atRisk", "days0to7", 0],
+    ["2026-12-01", "dueSoon", "atRisk", "days0to7", 1],
+    ["2026-12-02", "dueSoon", "atRisk", "days0to7", 2],
+    ["2026-12-03", "attention", "atRisk", "days0to7", 3],
+    ["2026-12-07", "attention", "atRisk", "days0to7", 7],
+    ["2026-12-08", "normal", "normal", "days8to15", 8],
+    ["2026-12-15", "normal", "normal", "days8to15", 15],
+    ["2026-12-16", "normal", "normal", "days16to30", 16],
+    ["2026-12-30", "normal", "normal", "days16to30", 30],
+    ["2026-12-31", "normal", "normal", "days31plus", 31],
+  ] as const;
+  for (const [milestoneDate, timing, status, bucket, days] of cases) {
+    assert.deepEqual(engineeringCountdown(row({ milestoneDate }), asOf), { timing, status, bucket, days });
+  }
+  assert.equal(engineeringCountdown(row({ bomDate: asOf, sourceCountdown: "88" }), asOf).timing, "pending");
+  assert.equal(engineeringCountdown(row({ stage: "已完成", milestoneDate: "2026-11-29" }), asOf).days, null);
+  assert.equal(engineeringCountdown(row({ stage: "已完成" }), asOf).timing, "completed");
+  assert.equal(engineeringCountdown(row({ stage: "暂停／延期", milestoneDate: asOf }), asOf).timing, "paused");
+  assert.equal(engineeringCountdown(row({ stage: "取消", milestoneDate: "2026-11-29" }), asOf).timing, "cancelled");
+  assert.equal(isEngineeringDate("2026-02-30"), false);
+});
+
+test("one snapshot changes classification across the Singapore business midnight", () => {
+  const previous = businessDate(new Date("2026-11-30T15:59:59Z"));
+  const current = businessDate(new Date("2026-11-30T16:00:00Z"));
+  const record = row({ milestoneDate: asOf });
+  assert.equal(previous, "2026-11-30");
+  assert.equal(current, "2026-12-01");
+  assert.equal(engineeringCountdown(record, previous).timing, "today");
+  assert.equal(engineeringCountdown(record, current).timing, "overdue");
+});
+
+test("visible source-grain comparisons and drilled lists preserve repeated rows", () => {
+  const snapshot: EngineeringSnapshot = {
+    id: "fr-latest", teamId: "fr", reportDate: asOf, calculatedDate: asOf,
+    fileName: "synthetic.xlsx", sheet: "Engineering detail", fingerprint: "synthetic",
+    rows: [
+      row({ milestoneDate: asOf, engineer: "Engineer A" }),
+      row({ id: "row-2", sourceRow: 5, milestoneDate: asOf, engineer: " Engineer A " }),
+      row({ id: "row-3", sourceRow: 6, stage: "已完成", projectNumber: null, parentProjectNumber: "E-01", parentSourceRow: 5 }),
+      row({ id: "row-4", sourceRow: 7, stage: "已完成", projectNumber: null }),
+      row({ id: "row-5", sourceRow: 8, stage: "已完成", completedDate: "2026-11-27" }),
+    ],
+  };
+  const otherTeam: EngineeringSnapshot = {
+    ...snapshot, id: "d3-latest", teamId: "d3", rows: [row({ id: "d3-row-1", milestoneDate: asOf })],
+  };
+  const items = engineeringItems([snapshot, otherTeam], asOf);
+  const teamView = filterEngineeringItems(items, { view: "team" });
+  assert.equal(teamView.length, 4);
+  const filter = { view: "team", team: "fr", metric: { by: "timing", value: "today" } } as const;
+  const drill = filterEngineeringItems(items, parseEngineeringFilters(engineeringFilterQuery(filter))!);
+  assert.deepEqual(drill.map((item) => item.row.id), ["row-1", "row-2"]);
+  assert.equal(teamView.filter((item) => item.countdown.timing === "today").length, 3);
+  assert.equal(filterEngineeringItems(items, { view: "engineer" }).length, 0);
+  assert.equal(filterEngineeringItems(items, { view: "engineer", team: "fr", engineer: engineeringEngineer("Engineer A") }).length, 2);
+  assert.deepEqual(filterEngineeringItems(items, { view: "completed", undated: true }).map(({ row }) => row.id), ["row-3"]);
+  assert.deepEqual(filterEngineeringItems(items, { view: "completed", from: "2026-11-27", to: "2026-11-27" }).map(({ row }) => row.id), ["row-5"]);
+});

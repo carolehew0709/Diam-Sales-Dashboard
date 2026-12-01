@@ -4,6 +4,7 @@ import { canManageUsers, validUserAccess } from "@/lib/permissions";
 import { storage, passwordHash } from "@/lib/storage";
 import { entities } from "@/lib/entities";
 import type { User } from "@/lib/types";
+import { validEngineeringTeamPermissions } from "@/lib/engineering-access";
 export const dynamic = "force-dynamic";
 export async function GET() {
   return api(async () => {
@@ -43,6 +44,8 @@ export async function POST(request: Request) {
       throw new ApiError(400, "Use a password of at least 12 characters");
     if (b.access !== undefined && !validUserAccess(b.access))
       throw new ApiError(400, "Provide valid module and export permissions");
+    if (b.engineeringTeamPermissions !== undefined && !validEngineeringTeamPermissions(b.engineeringTeamPermissions))
+      throw new ApiError(400, "engineering.teamAccessHelp");
     const permissions: User["permissions"] = {};
     for (const e of entities) {
       const p = b.permissions?.[e.id] ?? [];
@@ -80,6 +83,7 @@ export async function POST(request: Request) {
         region: "APAC",
         crossRegionView: b.crossRegionView === true,
         permissions,
+        engineeringTeamPermissions: b.engineeringTeamPermissions ?? existing?.engineeringTeamPermissions,
         access: b.access === undefined ? existing?.access : {
           modules: [...new Set<NonNullable<User["access"]>["modules"][number]>(b.access.modules)],
           export: b.access.export,

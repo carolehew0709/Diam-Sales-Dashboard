@@ -114,6 +114,13 @@ export function securityChanged(previous: User, next: User) {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, p]) => [id, [...p].sort()]),
     );
+  const engineeringPermissions = (u: User) =>
+    JSON.stringify(
+      Object.entries(u.engineeringTeamPermissions ?? {})
+        .filter(([, p]) => p.length)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([id, p]) => [id, [...new Set(p)].sort()]),
+    );
   return (
     previous.email !== next.email ||
     previous.role !== next.role ||
@@ -123,6 +130,7 @@ export function securityChanged(previous: User, next: User) {
     previous.passwordHash !== next.passwordHash ||
     JSON.stringify(userAccessPolicy(previous)) !==
       JSON.stringify(userAccessPolicy(next)) ||
+    engineeringPermissions(previous) !== engineeringPermissions(next) ||
     permissions(previous) !== permissions(next)
   );
 }

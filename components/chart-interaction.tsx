@@ -21,6 +21,7 @@ export function ChartMark({
   hit,
   children,
   onActivate,
+  pressed,
 }: {
   data: ChartTooltipData;
   color?: string;
@@ -29,6 +30,7 @@ export function ChartMark({
   hit?: ReactNode;
   children: ReactNode;
   onActivate?: () => void;
+  pressed?: boolean;
 }) {
   return (
     <g
@@ -38,7 +40,8 @@ export function ChartMark({
       data-chart-group={group}
       tabIndex={0}
       role={onActivate ? "button" : "img"}
-      aria-haspopup={onActivate ? "dialog" : undefined}
+      aria-haspopup={onActivate && pressed === undefined ? "dialog" : undefined}
+      aria-pressed={pressed}
       onClick={onActivate}
       onKeyDown={onActivate ? (event) => {
         if (event.key === "Enter" || event.key === " ") {

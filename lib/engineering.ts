@@ -10,7 +10,9 @@ export const engineeringTeams = {
 
 export type EngineeringTeamId = keyof typeof engineeringTeams;
 
-export function isEngineeringTeamId(value: unknown): value is EngineeringTeamId {
+export function isEngineeringTeamId(
+  value: unknown,
+): value is EngineeringTeamId {
   return typeof value === "string" && Object.hasOwn(engineeringTeams, value);
 }
 
@@ -66,7 +68,9 @@ const businessDateFormatter = new Intl.DateTimeFormat("en-CA", {
 
 export function businessDate(now = new Date()) {
   const parts = Object.fromEntries(
-    businessDateFormatter.formatToParts(now).map(({ type, value }) => [type, value]),
+    businessDateFormatter
+      .formatToParts(now)
+      .map(({ type, value }) => [type, value]),
   );
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
@@ -75,21 +79,43 @@ export function isEngineeringDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false;
   const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().startsWith(value)
+  );
 }
 
 export const engineeringTiming = [
-  "overdue", "today", "dueSoon", "attention", "normal",
-  "pending", "paused", "cancelled", "completed",
+  "overdue",
+  "today",
+  "dueSoon",
+  "attention",
+  "normal",
+  "pending",
+  "paused",
+  "cancelled",
+  "completed",
 ] as const;
 export type EngineeringTiming = (typeof engineeringTiming)[number];
 export const engineeringStatuses = [
-  "overdue", "atRisk", "normal", "pending", "paused", "cancelled", "completed",
+  "overdue",
+  "atRisk",
+  "normal",
+  "pending",
+  "paused",
+  "cancelled",
+  "completed",
 ] as const;
 export type EngineeringStatus = (typeof engineeringStatuses)[number];
 export const engineeringBuckets = [
-  "overdue", "days0to7", "days8to15", "days16to30", "days31plus",
-  "pending", "paused", "cancelled", "completed",
+  "overdue",
+  "days0to7",
+  "days8to15",
+  "days16to30",
+  "days31plus",
+  "pending",
+  "paused",
+  "cancelled",
+  "completed",
 ] as const;
 export type EngineeringBucket = (typeof engineeringBuckets)[number];
 
@@ -105,32 +131,45 @@ export function engineeringEngineer(value: string | null) {
   return value?.normalize("NFKC").replace(/\s+/g, "").toLowerCase() || "";
 }
 
-export function engineeringCountdown(row: EngineeringRow, date: string): {
+export function engineeringCountdown(
+  row: EngineeringRow,
+  date: string,
+): {
   timing: EngineeringTiming;
   status: EngineeringStatus;
   bucket: EngineeringBucket;
   days: number | null;
 } {
   const stage = engineeringStage(row.stage);
-  const terminal = stage === "已完成"
-    ? "completed"
-    : /^(取消|已取消)$/.test(stage)
-      ? "cancelled"
-      : /^(暂停|暂停\/延期|暂停\/延期\/取消|延期|已暂停)$/.test(stage)
-        ? "paused"
-        : null;
-  if (terminal) return { timing: terminal, status: terminal, bucket: terminal, days: null };
+  const terminal =
+    stage === "已完成"
+      ? "completed"
+      : /^(取消|已取消)$/.test(stage)
+        ? "cancelled"
+        : /^(暂停|暂停\/延期|暂停\/延期\/取消|延期|已暂停)$/.test(stage)
+          ? "paused"
+          : null;
+  if (terminal)
+    return { timing: terminal, status: terminal, bucket: terminal, days: null };
   if (!isEngineeringDate(row.milestoneDate) || !isEngineeringDate(date)) {
-    return { timing: "pending", status: "pending", bucket: "pending", days: null };
+    return {
+      timing: "pending",
+      status: "pending",
+      bucket: "pending",
+      days: null,
+    };
   }
-  const days = (Date.parse(row.milestoneDate) - Date.parse(date)) / dayInMilliseconds;
-  if (days < 0) return { timing: "overdue", status: "overdue", bucket: "overdue", days };
-  if (days <= 7) return {
-    timing: days === 0 ? "today" : days <= 2 ? "dueSoon" : "attention",
-    status: "atRisk",
-    bucket: "days0to7",
-    days,
-  };
+  const days =
+    (Date.parse(row.milestoneDate) - Date.parse(date)) / dayInMilliseconds;
+  if (days < 0)
+    return { timing: "overdue", status: "overdue", bucket: "overdue", days };
+  if (days <= 7)
+    return {
+      timing: days === 0 ? "today" : days <= 2 ? "dueSoon" : "attention",
+      status: "atRisk",
+      bucket: "days0to7",
+      days,
+    };
   return {
     timing: "normal",
     status: "normal",
@@ -142,7 +181,14 @@ export function engineeringCountdown(row: EngineeringRow, date: string): {
 export const engineeringViews = ["team", "engineer", "completed"] as const;
 export type EngineeringView = (typeof engineeringViews)[number];
 export type EngineeringMetric = {
-  by: "timing" | "status" | "bucket" | "stage" | "engineer";
+  by:
+    | "timing"
+    | "status"
+    | "bucket"
+    | "stage"
+    | "engineer"
+    | "engineerCompleted"
+    | "engineerRemaining";
   value: string;
 };
 export type EngineeringFilters = {
@@ -161,29 +207,65 @@ export type EngineeringItem = {
   countdown: ReturnType<typeof engineeringCountdown>;
 };
 
-export function engineeringItems(snapshots: EngineeringSnapshot[], date: string): EngineeringItem[] {
-  return snapshots.flatMap((snapshot) => snapshot.rows
-    .filter((row) => row.projectNumber || (row.parentProjectNumber && row.parentSourceRow))
-    .map((row) => ({ snapshot, row, countdown: engineeringCountdown(row, date) })));
+export function engineeringItems(
+  snapshots: EngineeringSnapshot[],
+  date: string,
+): EngineeringItem[] {
+  return snapshots.flatMap((snapshot) =>
+    snapshot.rows
+      .filter(
+        (row) =>
+          row.projectNumber || (row.parentProjectNumber && row.parentSourceRow),
+      )
+      .map((row) => ({
+        snapshot,
+        row,
+        countdown: engineeringCountdown(row, date),
+      })),
+  );
 }
 
-export function filterEngineeringItems(items: EngineeringItem[], filters: EngineeringFilters) {
+export function filterEngineeringItems(
+  items: EngineeringItem[],
+  filters: EngineeringFilters,
+) {
   return items.filter(({ snapshot, row, countdown }) => {
     if (filters.team && filters.team !== snapshot.teamId) return false;
     if (filters.view === "completed") {
       if (!isEngineeringComplete(row)) return false;
       if (filters.undated && row.completedDate) return false;
-      if (filters.from && (!row.completedDate || row.completedDate < filters.from)) return false;
-      if (filters.to && (!row.completedDate || row.completedDate > filters.to)) return false;
-    } else if (!row.projectNumber || (filters.view === "engineer" && !filters.team)) {
+      if (
+        filters.from &&
+        (!row.completedDate || row.completedDate < filters.from)
+      )
+        return false;
+      if (filters.to && (!row.completedDate || row.completedDate > filters.to))
+        return false;
+    } else if (
+      !row.projectNumber ||
+      (filters.view === "engineer" && !filters.team)
+    ) {
       return false;
     }
-    if (filters.engineer !== undefined && filters.engineer !== engineeringEngineer(row.engineer)) {
+    if (
+      filters.engineer !== undefined &&
+      filters.engineer !== engineeringEngineer(row.engineer)
+    ) {
       return false;
     }
     if (!filters.metric) return true;
     const { by, value } = filters.metric;
-    if (by === "engineer") return engineeringEngineer(row.engineer) === value;
+    if (
+      by === "engineer" ||
+      by === "engineerCompleted" ||
+      by === "engineerRemaining"
+    ) {
+      return (
+        engineeringEngineer(row.engineer) === value &&
+        (by === "engineer" ||
+          isEngineeringComplete(row) === (by === "engineerCompleted"))
+      );
+    }
     if (by === "stage") return engineeringStage(row.stage) === value;
     return countdown[by] === value;
   });
@@ -203,7 +285,9 @@ export function engineeringFilterQuery(filters: EngineeringFilters) {
   return query;
 }
 
-export function parseEngineeringFilters(query: URLSearchParams): EngineeringFilters | null {
+export function parseEngineeringFilters(
+  query: URLSearchParams,
+): EngineeringFilters | null {
   const view = query.get("view") ?? "team";
   const team = query.get("team");
   const from = query.get("from");
@@ -211,15 +295,26 @@ export function parseEngineeringFilters(query: URLSearchParams): EngineeringFilt
   const engineer = query.get("engineer");
   const by = query.get("by");
   const value = query.get("value");
-  if (!engineeringViews.some((entry) => entry === view) ||
-      (team !== null && !isEngineeringTeamId(team)) ||
-      (from !== null && !isEngineeringDate(from)) ||
-      (to !== null && !isEngineeringDate(to)) ||
-      (from && to && from > to) ||
-      ((by === null) !== (value === null))) return null;
+  if (
+    !engineeringViews.some((entry) => entry === view) ||
+    (team !== null && !isEngineeringTeamId(team)) ||
+    (from !== null && !isEngineeringDate(from)) ||
+    (to !== null && !isEngineeringDate(to)) ||
+    (from && to && from > to) ||
+    (by === null) !== (value === null)
+  )
+    return null;
   let metric: EngineeringMetric | undefined;
   if (value !== null) {
-    if (by !== "timing" && by !== "status" && by !== "bucket" && by !== "stage" && by !== "engineer")
+    if (
+      by !== "timing" &&
+      by !== "status" &&
+      by !== "bucket" &&
+      by !== "stage" &&
+      by !== "engineer" &&
+      by !== "engineerCompleted" &&
+      by !== "engineerRemaining"
+    )
       return null;
     metric = { by, value };
   }

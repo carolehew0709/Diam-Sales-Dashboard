@@ -1,0 +1,335 @@
+.projectTable {
+  --list-line: var(--line-soft, var(--line));
+  width: 100%;
+  min-width: 1120px;
+  margin-top: 14px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.projectTable th,
+.projectTable td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--list-line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.projectTable thead th {
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.projectTable .project,
+.projectTable thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-width: 126px;
+  width: 12%;
+  box-shadow: 1px 0 var(--list-line);
+}
+
+.projectTable thead th:first-child {
+  z-index: 2;
+}
+
+.projectTable .project {
+  z-index: 1;
+  background: var(--panel);
+  font-weight: 500;
+}
+
+.row:hover {
+  background: var(--panel-soft);
+}
+.row:hover .project,
+.continuation .project {
+  background: var(--panel-soft);
+}
+.continuation {
+  background: var(--panel-soft);
+}
+
+.projectTable .continuation .project {
+  border-inline-start: 2px solid var(--gold);
+  padding-inline-start: 18px;
+}
+
+.projectTable small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.projectNumber {
+  display: block;
+  font-weight: 650;
+}
+
+.continuationButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--gold-strong);
+  font: inherit;
+  font-size: 11px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.continuationButton svg {
+  flex: none;
+}
+.continuationButton[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.mobileLabel {
+  display: none;
+}
+
+.copy {
+  white-space: pre-line;
+}
+.update,
+.notes {
+  min-width: 135px;
+  max-width: 230px;
+}
+.source {
+  min-width: 124px;
+  max-width: 175px;
+}
+.media {
+  min-width: 72px;
+}
+
+.photos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.photo {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-soft);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.photo img {
+  display: block;
+  width: 56px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.noPhoto {
+  color: var(--muted);
+}
+
+.timing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+
+.timingBadge {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.timingBadge[data-timing="overdue"] {
+  background: #f7e5e0;
+  color: #84382a;
+}
+.timingBadge[data-timing="today"],
+.timingBadge[data-timing="dueSoon"] {
+  background: #f4e6cf;
+  color: #79501d;
+}
+.timingBadge[data-timing="attention"] {
+  background: #f6f0df;
+  color: #715c31;
+}
+.timingBadge[data-timing="completed"] {
+  background: #e4efe8;
+  color: #315a4d;
+}
+
+.projectTable .review {
+  margin-top: 5px;
+  color: var(--gold-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.review summary {
+  cursor: pointer;
+}
+.review ul {
+  margin: 5px 0 0;
+  padding-inline-start: 16px;
+}
+.review li {
+  margin-block: 3px;
+}
+
+.photo:focus-visible,
+.review summary:focus-visible,
+.continuationButton:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  table.projectTable {
+    display: block;
+    min-width: 0;
+  }
+
+  .projectTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .projectTable tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .projectTable .row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "project remaining"
+      "media media"
+      "engineer market"
+      "stage milestone"
+      "update update"
+      "notes notes"
+      "source source";
+    gap: 10px 12px;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+
+  .projectTable .row:has(.completed) {
+    grid-template-areas:
+      "project remaining"
+      "media media"
+      "engineer market"
+      "stage milestone"
+      "completed completed"
+      "update update"
+      "notes notes"
+      "source source";
+  }
+
+  .projectTable .continuation {
+    margin-inline-start: 12px;
+    border-inline-start: 2px solid var(--gold);
+    background: var(--panel-soft);
+  }
+
+  .projectTable .project,
+  .projectTable .continuation .project,
+  .projectTable .cell {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .project {
+    grid-area: project;
+  }
+  .remaining {
+    grid-area: remaining;
+  }
+  .media {
+    grid-area: media;
+  }
+  .engineer {
+    grid-area: engineer;
+  }
+  .market {
+    grid-area: market;
+  }
+  .stage {
+    grid-area: stage;
+  }
+  .milestone {
+    grid-area: milestone;
+  }
+  .completed {
+    grid-area: completed;
+  }
+  .update {
+    grid-area: update;
+  }
+  .notes {
+    grid-area: notes;
+  }
+  .source {
+    grid-area: source;
+  }
+
+  .projectNumber {
+    font-size: 15px;
+  }
+
+  .mobileLabel {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .projectTable .update,
+  .projectTable .source {
+    padding-top: 10px;
+    border-top: 1px solid var(--list-line);
+  }
+
+  .continuationButton {
+    min-height: 36px;
+  }
+  .photo img {
+    width: 64px;
+    height: 52px;
+  }
+}

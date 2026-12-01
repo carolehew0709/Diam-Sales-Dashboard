@@ -119,6 +119,7 @@ export function GraphicCard({
   children,
   className = "",
   height = 360,
+  width = 800,
   table,
   exportTable,
   notice,
@@ -130,6 +131,7 @@ export function GraphicCard({
   children: ReactNode;
   className?: string;
   height?: number;
+  width?: number;
   table?: ReactNode;
   exportTable: ChartTable;
   notice?: string;
@@ -158,7 +160,8 @@ export function GraphicCard({
       <div className="graphic-plot" ref={plot}>
         <svg
           ref={svg}
-          viewBox={`0 0 800 ${height}`}
+          viewBox={`0 0 ${width} ${height}`}
+          style={width > 800 ? { minWidth: Math.round(width * .7) } : undefined}
           role="group"
           aria-label={title}
           fontFamily="Arial, 'Microsoft YaHei', sans-serif"

@@ -32,6 +32,7 @@ export function PlotGrid({
   right = 770,
   top = 35,
   bottom = 285,
+  unit = "kEUR",
 }: {
   max: number;
   min?: number;
@@ -40,6 +41,7 @@ export function PlotGrid({
   right?: number;
   top?: number;
   bottom?: number;
+  unit?: string;
 }) {
   return (
     <>
@@ -70,7 +72,7 @@ export function PlotGrid({
           );
         })}
       <text x={left} y="17" fill="#706f67" fontSize="11">
-        kEUR
+        {unit}
       </text>
     </>
   );

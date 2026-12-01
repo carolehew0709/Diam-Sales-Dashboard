@@ -58,6 +58,7 @@ export function chartExportSvg(
       "data-chart-active",
       "aria-describedby",
       "aria-haspopup",
+      "aria-pressed",
       "tabindex",
       "style",
     ].forEach((name) => node.removeAttribute(name));

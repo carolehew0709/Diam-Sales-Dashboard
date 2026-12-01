@@ -2,6 +2,10 @@
 
 Engineering Dashboard is available at `/{locale}/engineering-dashboard` from Home → Engineering. The dashboard uses published snapshots to compare the authorized Engineering Teams, show individual workload and drill into completed rows. Excel remains the source for project changes.
 
+Engineering charts use the same card, hover and keyboard interactions, and PNG/SVG download controls as Sales. The chart workbook offers an independent Chinese or English choice and places each chart's numeric table and image on one sheet. Chart context includes the business date and the contributing Teams' report dates. Engineering LIST CSV is scoped to the current view and drilldown.
+
+The management summary provides a collapsible Team comparison. Its Team links open the corresponding overview. The workspace navigation keeps view and filter controls together with a LIST shortcut. The project table keeps identity visible during desktop scrolling and uses project cards on narrow screens.
+
 ## Source inventory
 
 The demo workbook names and project detail tabs below identify seven Engineering Teams. Counts refer to the supplied files. A populated row means the original A cell holds a project number. T continuation rows have an empty A cell and a verified project link. Completion counts include linked continuation rows when their own source M says 已完成.
@@ -30,11 +34,24 @@ The reviewer enters the report date. A1 and the dated G/N headers use `TODAY()` 
 
 At the saved workbook calculation date, the independently recomputed O-based 0–7 / 8–15 / 16–30 / 31+ / overdue / pending / completed counts before stage-priority normalization are **4 / 0 / 3 / 2 / 2 / 32 / 10** for FR and **2 / 0 / 3 / 0 / 5 / 1 / 0** for SH Loreal. Each matches its source chart. FR's website status moves one pending row to Paused and two to Cancelled from original M evidence. FR has 13 completed detail rows including three continuations, and SH Loreal has one completed continuation. D3 and LVMH each have a saved countdown bucket discrepancy from O at a range boundary. Some Excel stage charts display a subset of their own recorded stages.
 
+## Workbook charts on the website
+
+The seven workbooks each provide five group charts and one personal chart. The website builds them from the published detail rows in the selected, authorized scope.
+
+| Workbook analysis | Source measure | Website visualization |
+| --- | --- | --- |
+| 工程项目各节点统计 | Project row counts by engineering stage in M | Horizontal bars for the recorded stages |
+| 项目状态汇总 | Project row counts by the Q summary category | Vertical columns for counts by the live normalized status |
+| Project status proportions | The same Q counts used by 项目状态汇总 | Donut showing the share of the same scoped project rows |
+| 工程进度倒计时区 | Project row counts within the N countdown ranges | Vertical columns using the same ranges, recalculated from O and the business date |
+| 按工程师统计 | Project row counts by H, split into total, completed and remaining | Clustered vertical columns with three series. Remaining is total minus completed. |
+| 工程状态分布（按所选工程师） | M stage counts for the selected engineer in H | Horizontal bars in the By Engineer view, including the selectable unassigned scope |
+
 ## Review and access
 
 - Open Import from Engineering Dashboard, then select the Team and report date. Analysis verifies the template and reports the affected Team, dates and validation status. Review the result and publish explicitly. Each publish replaces that Team's active snapshot and keeps other Teams' snapshots. Use the existing audited revision workflow for restoration.
 - A module grant opens the page. Team grants determine which projects, photos and exports a user can access. Engineering Team grants are separate from Sales Entity grants. A Super Admin can manage the scope. Merry's Team membership awaits owner confirmation.
-- The photo parser uses relationship IDs and the confirmed template's photo columns to attribute cell images and floating pictures. Ambiguous drawings, unresolved links and orphan pictures are reported for review. Original files and WebP thumbnails and previews use the private `DIAM_IMPORT_ARCHIVE` volume. Published row and Team scope control asset delivery. Configure the HTTPS reverse proxy to accept at least 33 MiB for engineering analysis requests. The application accepts a 32 MiB workbook, with a 64 MiB expansion cap.
+- The photo parser uses relationship IDs and the confirmed template's photo columns to attribute cell images and floating pictures. Ambiguous drawings, unresolved links and orphan pictures are reported for review. Original files and WebP thumbnails and previews use the private `DIAM_IMPORT_ARCHIVE` volume. Published row and Team scope control asset delivery. Configure the production proxy to accept 33 MiB on `/api/import/analyze` and allow 300 seconds on both analysis and publication while PostgreSQL persists the reviewed batch. The application accepts a 32 MiB engineering workbook, with a 64 MiB expansion cap.
 - The samples contain 198 attributable photo references and 23 unresolved references. D3 has 92 attributable, FENTY 33, FR 35, LVMH 18 and Sephora 20. LVMH has 22 unresolved cross-row pictures, and Sephora has one unresolved picture on row 53. EL-TR-Wade and SH Loreal have no attributable project photos in the supplied files.
 
 Original workbooks, photos and real engineer email addresses stay out of Git. Daily email reminders require separately confirmed recipients, timing, frequency and status scope.

@@ -1,27 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import {
-  ArrowRight,
   BarChart3,
   Calculator,
   DraftingCompass,
   Truck,
   Wrench,
-  type LucideIcon,
 } from "lucide-react";
-import { useI18n } from "@/components/i18n-provider";
-import type { MessageKey } from "@/lib/i18n";
-import { canAccessDepartment } from "@/lib/permissions";
 import {
-  departmentPages,
-  pagePath,
-  type DepartmentPage,
-  type Page,
-} from "@/lib/routes";
+  WorkspaceCard,
+  WorkspaceLanding,
+} from "@/components/workspace-landing";
+import { canAccessDepartment } from "@/lib/permissions";
+import { departmentPages, type DepartmentPage } from "@/lib/routes";
 import type { User } from "@/lib/types";
-import styles from "./commercial.module.css";
-import departmentStyles from "./department-workspace.module.css";
 
 const departments = {
   sales: {
@@ -48,6 +40,30 @@ const departments = {
 
 type Landing = Exclude<DepartmentPage, "sales">;
 
+const departmentCards = {
+  engineering: {
+    page: "engineering-dashboard",
+    title: "departments.engineeringDashboard",
+    description: "departments.engineeringDescription",
+    icon: DraftingCompass,
+    action: "departments.openEngineeringDashboard",
+  },
+  logistics: {
+    page: "home",
+    title: "departments.inPreparation",
+    icon: Truck,
+    action: "departments.back",
+  },
+  "extra-tools": {
+    page: "quotation",
+    title: "quote.title",
+    description: "quote.homeDescription",
+    icon: Calculator,
+    tag: "quote.homeTag",
+    action: "quote.open",
+  },
+} as const;
+
 export function DepartmentWorkspace({
   user,
   department,
@@ -55,120 +71,32 @@ export function DepartmentWorkspace({
   user: User;
   department?: Landing;
 }) {
-  const { tr, locale } = useI18n();
-
   if (department) {
-    const {
-      title,
-      description,
-      icon: Icon,
-    } = departments[department];
     return (
-      <main className="workspace-home">
-        <header className={styles.header}>
-          <div>
-            <h1 id="department-title">{tr(title)}</h1>
-            <p>{tr(description)}</p>
-          </div>
-        </header>
-        {department === "engineering" || department === "extra-tools" ? (
-          <nav
-            className={`home-module-grid ${departmentStyles.grid}`}
-            aria-labelledby="department-title"
-          >
-            {department === "engineering" ? (
-              <WorkspaceCard
-                page="engineering-dashboard"
-                title="departments.engineeringDashboard"
-                description="departments.engineeringDescription"
-                icon={DraftingCompass}
-              />
-            ) : (
-              <WorkspaceCard
-                page="quotation"
-                title="quote.title"
-                description="quote.homeDescription"
-                icon={Calculator}
-              />
-            )}
-          </nav>
-        ) : (
-          <section className={`${styles.panel} ${departmentStyles.empty}`}>
-            <span className="home-module-icon">
-              <Icon size={28} strokeWidth={1.6} aria-hidden="true" />
-            </span>
-            <div>
-              <h2>{tr("departments.inPreparation")}</h2>
-              <Link href={pagePath(locale, "home")}>{tr("departments.back")}</Link>
-            </div>
-          </section>
-        )}
-      </main>
+      <WorkspaceLanding name={user.name} {...departments[department]}>
+        <WorkspaceCard {...departmentCards[department]} />
+      </WorkspaceLanding>
     );
   }
 
   return (
-    <main className="workspace-home">
-      <header className={styles.header}>
-        <div>
-          <h1 id="department-title">{tr("departments.title")}</h1>
-        </div>
-      </header>
-      <nav
-        className={`home-module-grid ${departmentStyles.grid}`}
-        aria-labelledby="department-title"
-      >
-        {departmentPages
-          .filter((page) => canAccessDepartment(user, page))
-          .map((page) => (
-            <WorkspaceCard
-              key={page}
-              page={page}
-              {...departments[page]}
-              pending={page === "logistics"}
-            />
-          ))}
-      </nav>
-    </main>
-  );
-}
-
-function WorkspaceCard({
-  page,
-  title,
-  description,
-  icon: Icon,
-  pending = false,
-}: {
-  page: Page;
-  title: MessageKey;
-  description: MessageKey;
-  icon: LucideIcon;
-  pending?: boolean;
-}) {
-  const { tr, locale } = useI18n();
-  return (
-    <Link
-      className={`home-module-card ${departmentStyles.card}`}
-      href={pagePath(locale, page)}
-      aria-labelledby={`department-${page}-title`}
-      aria-describedby={`department-${page}-description`}
+    <WorkspaceLanding
+      name={user.name}
+      title="home.title"
+      description="home.intro"
+      sectionTitle="departments.title"
     >
-      <div className="home-card-top">
-        <span className="home-module-icon">
-          <Icon size={28} strokeWidth={1.6} aria-hidden="true" />
-        </span>
-        <ArrowRight size={19} className="home-card-arrow" aria-hidden="true" />
-      </div>
-      <h2 id={`department-${page}-title`}>{tr(title)}</h2>
-      <p id={`department-${page}-description`}>
-        {tr(description)}
-        {pending && (
-          <span className={departmentStyles.status}>
-            {tr("departments.inPreparation")}
-          </span>
-        )}
-      </p>
-    </Link>
+      {departmentPages
+        .filter((page) => canAccessDepartment(user, page))
+        .map((page) => (
+          <WorkspaceCard
+            key={page}
+            page={page}
+            {...departments[page]}
+            tag={page === "logistics" ? "departments.inPreparation" : undefined}
+            action="departments.openWorkspace"
+          />
+        ))}
+    </WorkspaceLanding>
   );
 }

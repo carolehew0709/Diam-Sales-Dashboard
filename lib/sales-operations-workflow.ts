@@ -1,4 +1,5 @@
 import { isDehkOrder, opsLineKey } from "./sales-operations-pricing";
+import { pipelineFx } from "./pipeline";
 import type { SalesOperationsSnapshot } from "./sales-operations-types";
 import { teamReportingName } from "./team-actuals";
 import type { Store } from "./types";
@@ -159,7 +160,13 @@ export function operationsWorkflowView(
 
 export type OperationsWorkflowView = NonNullable<
   ReturnType<typeof operationsWorkflowView>
->;
+> & {
+  arBalances?: {
+    entity: OperationsEntity;
+    dates: string[];
+    kEUR: number | null;
+  }[];
+};
 
 export function filterOperationsWorkflow(
   workflow: OperationsWorkflowView,
@@ -183,6 +190,7 @@ export function filterOperationsWorkflow(
   return {
     ...workflow,
     entities: [entity],
+    arBalances: workflow.arBalances?.filter((row) => row.entity === entity),
     stages: {
       orders: forEntity("orders"),
       shipments: forEntity("shipments"),
@@ -190,6 +198,40 @@ export function filterOperationsWorkflow(
       receipts: forEntity("receipts"),
     },
   };
+}
+
+export function operationsAmountKEUR(
+  amount: number | null,
+  currency: keyof typeof pipelineFx | "CNY" | "PENDING" | null,
+) {
+  if (amount === null || currency === null || currency === "PENDING")
+    return null;
+  const rate = pipelineFx[currency === "CNY" ? "RMB" : currency];
+  return amount / rate / 1000;
+}
+
+export function operationsSumKEUR(amounts: (number | null)[]) {
+  const known = amounts.filter((amount): amount is number => amount !== null);
+  return known.length ? known.reduce((sum, amount) => sum + amount, 0) : null;
+}
+
+export function operationsOrderPeriods(workflow: OperationsWorkflowView) {
+  const { records, sources } = workflow.stages.orders;
+  const year = workflow.asOf.slice(0, 4);
+  const month = workflow.asOf.slice(0, 7);
+  const periods = [year, month].map((prefix) => {
+    const first = prefix.length === 4 ? `${prefix}-01-01` : `${prefix}-01`;
+    const from = workflow.from > first ? workflow.from : first;
+    return {
+      from,
+      through: workflow.asOf,
+      hasSource: sources.length > 0,
+      ...operationsStageTotals(
+        records.filter((row) => row.date.startsWith(prefix)),
+      ),
+    };
+  });
+  return { ytd: periods[0], month: periods[1] };
 }
 
 export function operationsStageTotals(rows: OperationsWorkflowRecord[]) {
@@ -209,5 +251,10 @@ export function operationsStageTotals(rows: OperationsWorkflowRecord[]) {
     documents: documents.size,
     missing,
     amounts: [...amounts].sort(([a], [b]) => a.localeCompare(b)),
+    kEUR: operationsSumKEUR(
+      [...amounts].map(([currency, amount]) =>
+        operationsAmountKEUR(amount, currency),
+      ),
+    ),
   };
 }

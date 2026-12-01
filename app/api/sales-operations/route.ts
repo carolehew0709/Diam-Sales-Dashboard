@@ -14,7 +14,12 @@ import {
 } from "@/lib/sales-operations-types";
 import { archiveWorkbook } from "@/lib/workbook-intake";
 import type { User } from "@/lib/types";
-import { operationsWorkflowView } from "@/lib/sales-operations-workflow";
+import {
+  operationsAmountKEUR,
+  operationsSumKEUR,
+  operationsWorkflowView,
+} from "@/lib/sales-operations-workflow";
+import { defaultReceivablesFilters, getReceivables } from "@/lib/receivables";
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
 
 const ddc = entities.find(({ id }) => id === "ddc")!;
@@ -45,16 +50,34 @@ export async function GET(request: Request) {
       const scopes: OperationsEntity[] = [];
       if (canSeeDdc) scopes.push("DDC");
       if (canSeeDehk) scopes.push("DEHK");
+      const workflow = operationsWorkflowView(
+        state.salesOperationsWorkflow,
+        snapshot,
+        scopes,
+        state.teamActualData,
+      );
+      const arBalances = canAccessModule(user, "ar-aging")
+        ? scopes.map((entity) => {
+            const ar = getReceivables(state, user, {
+              ...defaultReceivablesFilters,
+              bu: entity,
+            });
+            return {
+              entity,
+              dates: ar.asOfDates,
+              kEUR: operationsSumKEUR(
+                ar.totals.map((row) =>
+                  operationsAmountKEUR(row.ar, row.currency),
+                ),
+              ),
+            };
+          })
+        : undefined;
       return {
         ok: true,
         publishable,
         data: null,
-        workflow: operationsWorkflowView(
-          state.salesOperationsWorkflow,
-          snapshot,
-          scopes,
-          state.teamActualData,
-        ),
+        workflow: workflow && { ...workflow, arBalances },
       };
     }
     if (!canSeeDdc) throw new ApiError(403, "common.noAccess");

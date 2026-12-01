@@ -44,6 +44,8 @@ const required = [
   "制单时间",
 ];
 
+export const pipelineParserVersion = 2;
+
 function dateValue(value: unknown) {
   if (typeof value === "number") {
     const parsed = XLSX.SSF.parse_date_code(value);
@@ -113,6 +115,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     const created = dateValue(cell("制单时间")?.v);
     const decided = dateValue(cell("输赢日期")?.v);
     const modified = dateValue(cell("最后修改日期")?.v);
+    const expectedClose = dateValue(cell("预计成交日期")?.v);
     const amount = cell("预计收入");
     const value = amount?.v;
     if (
@@ -126,6 +129,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
       !currency ||
       !created ||
       (text("输赢日期") && !decided) ||
+      (text("预计成交日期") && !expectedClose) ||
       amount?.t === "e" ||
       (amount?.f && typeof value !== "number") ||
       (value !== undefined &&
@@ -156,6 +160,9 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
       id,
       name,
       project,
+      projectName: text("项目编号.项目名称"),
+      salesperson: text("销售员"),
+      expectedClose,
       entityId: entity.id,
       status,
       currency,

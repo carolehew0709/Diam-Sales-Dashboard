@@ -23,6 +23,8 @@ import { SalesOperationsImport } from "./sales-operations-import";
 import { SalesOperationsWorkflow } from "./sales-operations-workflow";
 import {
   filterOperationsWorkflow,
+  operationsAmountKEUR,
+  operationsSumKEUR,
   type OperationsWorkflowView,
 } from "@/lib/sales-operations-workflow";
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
@@ -88,8 +90,10 @@ export function SalesOperations() {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const money = (amount: number | null) =>
-    amount === null ? "—" : precise.format(amount);
+  const money = (amount: number | null, currency: OpsValueCurrency) => {
+    const value = operationsAmountKEUR(amount, currency);
+    return value === null ? "—" : `${precise.format(value)} kEUR`;
+  };
   const inCurrency = (row: { currency: OpsValueCurrency }) =>
     currency === "all" || row.currency === currency;
   const currencyTotals = data?.currencies.filter(inCurrency) ?? [];
@@ -363,10 +367,10 @@ export function SalesOperations() {
                         </th>
                         <td>{currencyName(row.currency)}</td>
                         <td>{row.orders}</td>
-                        <td>{money(row.ordered)}</td>
-                        <td>{money(row.shipped)}</td>
+                        <td>{money(row.ordered, row.currency)}</td>
+                        <td>{money(row.shipped, row.currency)}</td>
                         {"week" in row && <td>{row.shipmentDocuments}</td>}
-                        <td>{money(row.open)}</td>
+                        <td>{money(row.open, row.currency)}</td>
                       </tr>
                     );
                   })}
@@ -463,11 +467,6 @@ function OpsSummary({
   const { tr, locale } = useI18n();
   const number = new Intl.NumberFormat(locale);
   const kFormat = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-  const cash = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   const missing = totals.reduce(
@@ -523,59 +522,47 @@ function OpsSummary({
       className={`${styles.metrics} ${ops.metricGrid}`}
       aria-label={tr("salesOps.orderSummary")}
     >
-      {cards.map(({ key, measure, Icon, caption }) => (
-        <article key={key} className={`${styles.metric} ${ops.metricCard}`}>
-          <header className={ops.metricHeading}>
-            <span aria-hidden="true">
-              <Icon size={17} strokeWidth={1.8} />
-            </span>
-            <h2>{tr(`salesOps.${key}`)}</h2>
-          </header>
-          {key === "orderCount" && (
-            <strong className={ops.orderCount}>
-              {number.format(
-                currency === "all" ? data.orderCount : (totals[0]?.orders ?? 0),
-              )}
-            </strong>
-          )}
-          <div
-            className={
-              key === "orderCount" ? ops.metricSupporting : ops.metricFigures
-            }
-          >
-            {(measure === "matchedCash" && data.coverage
-              ? data.receiptTotals.map((row) => ({
-                  currency: row.currency,
-                  amount: row.matchedCash,
-                }))
-              : displayedAmounts.map((row) => ({
-                  currency: row.currency,
-                  amount: row[measure],
-                }))
-            ).map((row) => (
-              <div className={ops.metricFigure} key={row.currency}>
-                <strong>
-                  {row.amount === null
-                    ? "—"
-                    : measure === "matchedCash"
-                      ? cash.format(row.amount)
-                      : kFormat.format(row.amount / 1000)}
-                </strong>
-                <small>
-                  {measure === "matchedCash" ? "" : "k"}
-                  {opsCurrencyLabel[row.currency]}
-                </small>
-              </div>
-            ))}
-            {measure !== "matchedCash" && !displayedAmounts.length && (
-              <div className={ops.metricFigure}>
-                <strong>—</strong>
-              </div>
+      {cards.map(({ key, measure, Icon, caption }) => {
+        const values =
+          measure === "matchedCash" && data.coverage
+            ? data.receiptTotals.map((row) =>
+                operationsAmountKEUR(row.matchedCash, row.currency),
+              )
+            : displayedAmounts.map((row) =>
+                operationsAmountKEUR(row[measure], row.currency),
+              );
+        const value = operationsSumKEUR(values);
+        return (
+          <article key={key} className={`${styles.metric} ${ops.metricCard}`}>
+            <header className={ops.metricHeading}>
+              <span aria-hidden="true">
+                <Icon size={17} strokeWidth={1.8} />
+              </span>
+              <h2>{tr(`salesOps.${key}`)}</h2>
+            </header>
+            {key === "orderCount" && (
+              <strong className={ops.orderCount}>
+                {number.format(
+                  currency === "all"
+                    ? data.orderCount
+                    : (totals[0]?.orders ?? 0),
+                )}
+              </strong>
             )}
-          </div>
-          <p className={ops.metricCaption}>{caption}</p>
-        </article>
-      ))}
+            <div
+              className={
+                key === "orderCount" ? ops.metricSupporting : ops.metricFigures
+              }
+            >
+              <div className={ops.metricFigure}>
+                <strong>{value === null ? "—" : kFormat.format(value)}</strong>
+                <small>kEUR</small>
+              </div>
+            </div>
+            <p className={ops.metricCaption}>{caption}</p>
+          </article>
+        );
+      })}
     </section>
   );
 }

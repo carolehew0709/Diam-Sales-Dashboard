@@ -13,6 +13,7 @@ import {
 } from "@/lib/pipeline";
 import { useI18n } from "./i18n-provider";
 import { PipelineImport } from "./pipeline-import";
+import { PipelineWorkspace } from "./pipeline-workspace";
 import { PipelineTrend } from "./pipeline-trend";
 import {
   PipelineStatusPanel,
@@ -398,6 +399,7 @@ export function PipelineApp() {
               <p className={styles.note}>{tr("pipeline.monthNote")}</p>
             </section>
             <PipelineTrend series={movement.trend} context={chartContext} />
+            <PipelineWorkspace rows={rows} />
             <section className={styles.panel}>
               <h2>{tr("pipeline.keyProjects")}</h2>
               {keyRows.length ? (

@@ -222,6 +222,21 @@
   margin-top: 10px;
 }
 
+.rankingPanels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: 1rem;
+}
+
+.rankingPanels > section {
+  min-width: 0;
+}
+
+.tableStack {
+  display: grid;
+  gap: 0.2rem;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

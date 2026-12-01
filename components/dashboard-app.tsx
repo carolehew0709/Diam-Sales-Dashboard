@@ -299,14 +299,30 @@ function SalesPageHeading({ data, page }: { data: Dashboard; page: SalesPage }) 
   );
 }
 
-const ExecutiveOverview = memo(function ExecutiveOverview({
+function selectSalesEntity(
+  data: Dashboard,
+  setFilters: Dispatch<SetStateAction<Filters>>,
+  id: string,
+) {
+  setFilters((requested) => ({
+    ...requested,
+    bu:
+      id === "all"
+        ? "all"
+        : (data.entities.find((e) => e.id === id)?.businessUnit ?? "all"),
+    entity: "all",
+    customer: "all",
+  }));
+}
+
+const SalesPeriodSummary = memo(function SalesPeriodSummary({
   data,
   setFilters,
 }: {
   data: Dashboard;
   setFilters: Dispatch<SetStateAction<Filters>>;
 }) {
-  const { tr, display, locale } = useI18n();
+  const { tr, display } = useI18n();
   // Keep the last complete snapshot and its source labels while filters load.
   const filters = data.filters;
   const t = data.totals;
@@ -316,44 +332,21 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
     data.rows.some((r) => r.snapshot?.baseOverride != null);
   const partial = (key: Dashboard["partialKeys"][number]) =>
     data.partialKeys.includes(key) ? tr("metric.partialSource") : "";
-  const selectEntity = (id: string) =>
-    setFilters((requested) => ({
-      ...requested,
-      region: requested.region,
-      bu:
-        id === "all"
-          ? "all"
-          : (data.entities.find((e) => e.id === id)?.businessUnit ?? "all"),
-      entity: "all",
-      customer: "all",
-    }));
-  const totalRows = [
-    {
-      id: filters.region,
-      name: tr(data.graphics.teamKpiSource ? "teamKpi.subtotal" : "strip.total", { region: display(filters.region) }),
-      description: tr("notes.sources", {
-        count: data.regionRows.filter((r) => r.snapshot).length,
-        total: data.regionRows.length,
-      }),
-      metrics: data.regionTotal,
-      scenarioAmount: sumKnown(data.regionRows.map((row) => selectedSalesScenario(row, filters))),
-    },
-    ...data.regionRows.map((r) => ({
-      id: r.entity.id,
-      name: r.entity.code,
-      description: r.entity.description,
-      metrics: r.metrics,
-      scenarioAmount: selectedSalesScenario(r, filters),
-      week: r.snapshot?.week,
-    })),
-  ];
+  const selectEntity = (id: string) => selectSalesEntity(data, setFilters, id);
   const dimensionScoped =
     (!!filters.salesTeam && filters.salesTeam !== "all") ||
     (!!filters.customer && filters.customer !== "all");
   return (
     <>
       {dimensionScoped && (
-        <p className="apac-notice">{tr(data.graphics.teamKpiSource ? "teamKpi.scope" : "filters.dimensionLimitation",data.graphics.teamKpiSource ?? {})}</p>
+        <p className="apac-notice">
+          {tr(
+            data.graphics.teamKpiSource
+              ? "teamKpi.scope"
+              : "filters.dimensionLimitation",
+            data.graphics.teamKpiSource ?? {},
+          )}
+        </p>
       )}
       {data.regionRows.length > 0 && (
         <section
@@ -370,22 +363,23 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           <button
             onClick={() => selectEntity("all")}
             className={
-              filters.bu === "all" && filters.entity === "all"
-                ? "selected"
-                : ""
+              filters.bu === "all" && filters.entity === "all" ? "selected" : ""
             }
           >
             <small>
-              {tr(data.graphics.teamKpiSource ? "teamKpi.subtotal" : "strip.total", { region: display(filters.region) })}
+              {tr(
+                data.graphics.teamKpiSource
+                  ? "teamKpi.subtotal"
+                  : "strip.total",
+                { region: display(filters.region) },
+              )}
               {filters.year}
             </small>
             <strong>
               {formatK(
                 filters.scenario === "Sales"
                   ? sumKnown(
-                      data.regionRows.map((r) =>
-                        chinaStripAmount(r, filters),
-                      ),
+                      data.regionRows.map((r) => chinaStripAmount(r, filters)),
                     )
                   : data.regionTotal.base,
               )}{" "}
@@ -432,7 +426,7 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
                     </>
                   )}
                   {r.snapshot
-                    ? `W${data.graphics.teamKpiSource ? r.snapshot.teamActualSource?.week ?? r.snapshot.week : r.snapshot.week} · ${r.metrics.budget === null ? tr("china.budgetReview") : tr("china.sourceReview")}`
+                    ? `W${data.graphics.teamKpiSource ? (r.snapshot.teamActualSource?.week ?? r.snapshot.week) : r.snapshot.week} · ${r.metrics.budget === null ? tr("china.budgetReview") : tr("china.sourceReview")}`
                     : tr("china.pending")}
                 </span>
               </button>
@@ -448,7 +442,9 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
         id="analysis"
       >
         <MetricCard
-          label={tr(data.graphics.teamKpiSource ? "teamActual.budget" : "metric.budget")}
+          label={tr(
+            data.graphics.teamKpiSource ? "teamActual.budget" : "metric.budget",
+          )}
           value={formatK(t.budget)}
           period={
             t.budget !== null && !t.budgetComplete
@@ -488,7 +484,13 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           <div className="kpi-sales-split">
             <div>
               <span>{tr("metric.salesDate")}</span>
-              <strong>{formatK(sumKnown(data.rows.map((row) => actualSalesForYear(row, filters))))}</strong>
+              <strong>
+                {formatK(
+                  sumKnown(
+                    data.rows.map((row) => actualSalesForYear(row, filters)),
+                  ),
+                )}
+              </strong>
             </div>
             <div>
               <span>{tr("metric.ob")}</span>
@@ -537,7 +539,12 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           unit="FY"
           value={display(percent(t.coverage))}
           note={
-            tr(data.graphics.teamKpiSource ? "teamKpi.coverageNote" : "notes.coverage", { year: filters.year }) +
+            tr(
+              data.graphics.teamKpiSource
+                ? "teamKpi.coverageNote"
+                : "notes.coverage",
+              { year: filters.year },
+            ) +
             (t.coverage !== null && !t.budgetComplete
               ? tr("notes.provisionalBudgetCalculation")
               : "")
@@ -556,15 +563,18 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           period={tr("metric.byYear")}
           periodDetail={String(filters.year)}
           value={formatK(t.gap)}
-          note={tr(data.graphics.teamKpiSource ? "teamKpi.gapNote" : "notes.gap", {
-            year: filters.year,
-            note:
-              t.gap === null
-                ? tr("notes.reviewSuffix")
-                : !t.budgetComplete
-                  ? tr("notes.provisionalBudgetCalculation")
-                  : "",
-          })}
+          note={tr(
+            data.graphics.teamKpiSource ? "teamKpi.gapNote" : "notes.gap",
+            {
+              year: filters.year,
+              note:
+                t.gap === null
+                  ? tr("notes.reviewSuffix")
+                  : !t.budgetComplete
+                    ? tr("notes.provisionalBudgetCalculation")
+                    : "",
+            },
+          )}
         />
         <MetricCard
           label={tr("metric.remaining")}
@@ -587,6 +597,46 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           })}
         />
       </section>
+    </>
+  );
+});
+
+const ExecutiveOverview = memo(function ExecutiveOverview({
+  data,
+  setFilters,
+}: {
+  data: Dashboard;
+  setFilters: Dispatch<SetStateAction<Filters>>;
+}) {
+  const { tr, display } = useI18n();
+  const filters = data.filters;
+  const totalRows = [
+    {
+      id: filters.region,
+      name: tr(
+        data.graphics.teamKpiSource ? "teamKpi.subtotal" : "strip.total",
+        { region: display(filters.region) },
+      ),
+      description: tr("notes.sources", {
+        count: data.regionRows.filter((r) => r.snapshot).length,
+        total: data.regionRows.length,
+      }),
+      metrics: data.regionTotal,
+      scenarioAmount: sumKnown(
+        data.regionRows.map((row) => selectedSalesScenario(row, filters)),
+      ),
+    },
+    ...data.regionRows.map((r) => ({
+      id: r.entity.id,
+      name: r.entity.code,
+      description: r.entity.description,
+      metrics: r.metrics,
+      scenarioAmount: selectedSalesScenario(r, filters),
+      week: r.snapshot?.week,
+    })),
+  ];
+  return (
+    <>
       <section className="briefing-strip">
         <div className="briefing-title">
           <span className="briefing-mark">↗</span>
@@ -601,9 +651,7 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
             {tr("overview.budgetsMissing")}
           </span>
           <span>
-            <b>
-              {data.rows.filter((r) => r.metrics.prospect === null).length}
-            </b>{" "}
+            <b>{data.rows.filter((r) => r.metrics.prospect === null).length}</b>{" "}
             {tr("overview.prospectPending")}
           </span>
           <span>
@@ -619,7 +667,9 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
       </section>
       <section className="dashboard-grid dashboard-grid-main sales-overview-grid">
         <SalesMonthlyGraphic data={data} standalone />
-        {data.graphics.monthlyTarget && <MonthlyTargetGraphic target={data.graphics.monthlyTarget} />}
+        {data.graphics.monthlyTarget && (
+          <MonthlyTargetGraphic target={data.graphics.monthlyTarget} />
+        )}
       </section>
       <SalesGraphics data={data} />
       <section
@@ -638,7 +688,9 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
           <summary>{tr("graphics.annualDetails")}</summary>
           <MetricsTable
             rows={totalRows}
-            onSelect={(id) => selectEntity(id === "china" ? "all" : id)}
+            onSelect={(id) =>
+              selectSalesEntity(data, setFilters, id === "china" ? "all" : id)
+            }
           />
         </details>
       </section>
@@ -694,15 +746,21 @@ const DashboardView = memo(function DashboardView({
   const { tr, locale } = useI18n();
   const [customerMonth, setCustomerMonth] = useState("");
   const filters = data.filters;
+  const summary = <SalesPeriodSummary data={data} setFilters={setFilters} />;
   return (
     <>
       <SalesPageHeading data={data} page={page} />
       {page === "sales-team" ? (
-        <SalesTeamWorkspace data={data} />
+        <SalesTeamWorkspace data={data} summary={summary} />
       ) : (
-        <DashboardFilters data={data} />
+        <>
+          <DashboardFilters data={data} />
+          {(page === "overview" || page === "customer") && summary}
+        </>
       )}
-      {page === "overview" && <ExecutiveOverview data={data} setFilters={setFilters} />}
+      {page === "overview" && (
+        <ExecutiveOverview data={data} setFilters={setFilters} />
+      )}
       {(page === "overview" || page === "customer") && (
         <CustomerGraphics
           filters={filters}

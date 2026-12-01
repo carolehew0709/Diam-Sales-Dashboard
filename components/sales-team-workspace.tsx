@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dashboard } from "@/lib/dashboard";
 import { dashboardFilterKey } from "@/lib/dashboard-presentation";
 import { DashboardFilters } from "./dashboard-filters";
@@ -12,7 +12,13 @@ import { useWorkbookGroup } from "./use-workbook-group";
 import pageStyles from "./sales-performance.module.css";
 import styles from "./sales-trend-workspace.module.css";
 
-export function SalesTeamWorkspace({ data }: { data: Dashboard }) {
+export function SalesTeamWorkspace({
+  data,
+  summary,
+}: {
+  data: Dashboard;
+  summary: ReactNode;
+}) {
   const { tr } = useI18n();
   const { bu, entity: entityId, region, year, salesType } = data.filters;
   const scopeKey = JSON.stringify([region, year, salesType]);
@@ -127,6 +133,7 @@ export function SalesTeamWorkspace({ data }: { data: Dashboard }) {
   return (
     <>
       <DashboardFilters data={data} teamFilters={teamFilters} />
+      {summary}
       <section
         id="sales-team-section"
         className={`graphics-section ${pageStyles.section}`}

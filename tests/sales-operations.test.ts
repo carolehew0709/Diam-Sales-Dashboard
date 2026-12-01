@@ -12,6 +12,7 @@ import type {
 import {
   filterOperationsWorkflow,
   operationsStageTotals,
+  operationsOrderPeriods,
   operationsWorkflowView,
 } from "../lib/sales-operations-workflow";
 import type {
@@ -202,7 +203,19 @@ test("the workflow uses independent order, outbound, invoice and receipt Entity 
     documents: 2,
     missing: 1,
     amounts: [["USD", 40]],
+    kEUR: 40 / 1.1 / 1000,
   });
+  const periods = operationsOrderPeriods(view);
+  assert.equal(periods.ytd.from, view.from);
+  assert.equal(periods.ytd.through, view.asOf);
+  assert.equal(
+    periods.month.documents,
+    new Set(
+      view.stages.orders.records
+        .filter((row) => row.date.startsWith(view.asOf.slice(0, 7)))
+        .map((row) => `${row.entity}:${row.document}`),
+    ).size,
+  );
   const ddcSelection = filterOperationsWorkflow(view, "DDC");
   assert.ok(
     ddcSelection.stages.orders.records.every((row) => row.entity === "DDC"),
@@ -285,6 +298,7 @@ test("partial receipt exports add verified documents without replacing the cover
     documents: 2,
     missing: 0,
     amounts: [["CNY", 32]],
+    kEUR: 32 / 7.7 / 1000,
   });
 });
 

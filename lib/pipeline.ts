@@ -24,6 +24,9 @@ export type Opportunity = {
   id: string;
   project: string;
   name: string;
+  projectName?: string;
+  salesperson?: string;
+  expectedClose?: string | null;
   team: string;
   brand: string;
   customerGroup: string;
@@ -46,6 +49,7 @@ export type PipelineSnapshot = {
   fileName: string;
   sheet: string;
   fingerprint: string;
+  parserVersion?: number;
   rows: Opportunity[];
   sourceExceptions?: PipelineSourceExceptions;
 };

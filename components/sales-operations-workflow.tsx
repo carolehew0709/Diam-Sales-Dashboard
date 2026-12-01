@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ClipboardList, FileText, Truck, Wallet, X } from "lucide-react";
+import Link from "next/link";
+import { pipelineFx } from "@/lib/pipeline";
 import { opsWeek, opsWeekNumber } from "@/lib/sales-operations";
 import {
   operationsStages,
@@ -10,6 +12,9 @@ import {
 } from "@/lib/sales-operations-workflow-types";
 import {
   operationsStageTotals,
+  operationsAmountKEUR,
+  operationsOrderPeriods,
+  operationsSumKEUR,
   type OperationsWorkflowView,
 } from "@/lib/sales-operations-workflow";
 import { useI18n } from "./i18n-provider";
@@ -39,9 +44,19 @@ export function SalesOperationsWorkflow({
   const { tr, locale } = useI18n();
   const [stage, setStage] = useState<OperationsStage>("orders");
   const thousands = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
+    maximumFractionDigits: 2,
   });
+  const money = (value: number | null) =>
+    value === null ? "—" : thousands.format(value);
+  const periods = operationsOrderPeriods(data);
+  const month = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${data.asOf}T00:00:00Z`));
+  const arTotal = operationsSumKEUR(
+    data.arBalances?.map(({ kEUR }) => kEUR) ?? [],
+  );
   return (
     <>
       <section
@@ -53,6 +68,9 @@ export function SalesOperationsWorkflow({
           const totals = operationsStageTotals(source.records);
           const missing = scopeMissing(source);
           const Icon = stageIcons[key];
+          const showsAr =
+            key === "receipts" && Boolean(data.arBalances?.length);
+          const primaryAmount = key === "receipts" ? arTotal : totals.kEUR;
           return (
             <article
               className={`${styles.metric} ${ops.metricCard} ${stage === key ? ops.currentStage : ""}`}
@@ -74,19 +92,45 @@ export function SalesOperationsWorkflow({
                 </h2>
               </header>
               <div className={ops.stageFigures}>
-                <strong>
-                  {source.sources.length
-                    ? new Intl.NumberFormat(locale).format(totals.documents)
-                    : "—"}
-                </strong>
-                {totals.amounts.map(([code, amount]) => (
-                  <div className={ops.metricSupporting} key={code}>
-                    <div className={ops.metricFigure}>
-                      <strong>{thousands.format(amount / 1000)}</strong>
-                      <small>k{opsCurrencyLabel[code]}</small>
-                    </div>
+                <div className={ops.metricFigures}>
+                  <div className={ops.metricFigure}>
+                    <strong>{money(primaryAmount)}</strong>
+                    <small>kEUR</small>
                   </div>
-                ))}
+                </div>
+                {showsAr && (
+                  <div className={ops.metricSupporting}>
+                    <Link
+                      className={ops.orderButton}
+                      href={`/${locale}/ar-aging`}
+                    >
+                      {tr("salesOps.arBalance")}
+                    </Link>
+                    <small>
+                      {data.arBalances
+                        ?.map(
+                          ({ entity, dates }) =>
+                            `${entity} · ${dates.join(" / ") || "—"}`,
+                        )
+                        .join(" · ")}
+                    </small>
+                  </div>
+                )}
+                {key === "receipts" && !showsAr && (
+                  <small>{tr("salesOps.arUnavailable")}</small>
+                )}
+                {key === "receipts" && (
+                  <small>
+                    {tr("salesOps.erpCash", { amount: money(totals.kEUR) })}
+                  </small>
+                )}
+                <small>
+                  {tr("salesOps.documentCount", {
+                    count: source.sources.length
+                      ? new Intl.NumberFormat(locale).format(totals.documents)
+                      : "—",
+                  })}
+                </small>
               </div>
               <p className={ops.metricCaption}>
                 {missing.length
@@ -108,11 +152,61 @@ export function SalesOperationsWorkflow({
           );
         })}
       </section>
+      <p className={styles.note}>{tr("pipeline.incomeBasis", pipelineFx)}</p>
       <WorkflowRegister
         key={`${stage}/${data.entities.join("+")}/${data.from}/${data.asOf}`}
         data={data}
         stage={stage}
       />
+      <section
+        className={styles.metrics}
+        aria-label={tr("salesOps.orderPeriods")}
+      >
+        {(
+          [
+            [
+              tr("salesOps.ytdOrders", { year: data.asOf.slice(0, 4) }),
+              periods.ytd,
+            ],
+            [tr("salesOps.monthOrders", { month }), periods.month],
+          ] as const
+        ).map(([title, period]) => (
+          <article className={styles.metric} key={title}>
+            <h2 className={styles.metricTitle}>{title}</h2>
+            <div className={styles.metricIncome}>
+              <strong>{money(period.kEUR)}</strong>
+              <small>kEUR</small>
+            </div>
+            <span>
+              {tr("salesOps.periodCount", {
+                count: period.hasSource
+                  ? new Intl.NumberFormat(locale).format(period.documents)
+                  : "—",
+              })}
+            </span>
+            <small className={styles.note}>
+              {tr("salesOps.orderCoverage", {
+                from: period.from,
+                through: period.through,
+              })}
+            </small>
+            {period.missing > 0 && (
+              <small className={styles.note}>
+                {tr("salesOps.workflowMissingAmounts", {
+                  count: period.missing,
+                })}
+              </small>
+            )}
+            {scopeMissing(data.stages.orders).length > 0 && (
+              <small className={styles.note}>
+                {tr("salesOps.workflowMissing", {
+                  entities: scopeMissing(data.stages.orders).join(" / "),
+                })}
+              </small>
+            )}
+          </article>
+        ))}
+      </section>
     </>
   );
 }
@@ -262,7 +356,7 @@ function WorkflowRegister({
               )}
             {currencies.length > 1 &&
               select(
-                tr("salesOps.currency"),
+                tr("salesOps.sourceCurrency"),
                 currency,
                 setCurrency,
                 currencies.map((code) => [
@@ -288,12 +382,7 @@ function WorkflowRegister({
           </div>
           <p className={styles.note}>
             {tr("salesOps.workflowFiltered", { count: count.documents })}{" "}
-            {count.amounts
-              .map(
-                ([code, amount]) =>
-                  `${money(amount)} ${opsCurrencyLabel[code]}`,
-              )
-              .join(" · ")}
+            {count.kEUR !== null && `· ${money(count.kEUR)} kEUR`}
           </p>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
@@ -312,7 +401,7 @@ function WorkflowRegister({
                             "salesOps.originalOrder",
                           ] as const)
                         : []),
-                      "salesOps.currency",
+                      "salesOps.sourceCurrency",
                       "salesOps.workflowAmount",
                     ] as const
                   ).map((key) => (
@@ -327,7 +416,7 @@ function WorkflowRegister({
                   .slice(page * pageSize, (page + 1) * pageSize)
                   .map(([key, entries]) => {
                     const row = entries[0];
-                    const amounts = operationsStageTotals(entries).amounts;
+                    const amount = operationsStageTotals(entries).kEUR;
                     return (
                       <tr key={key}>
                         <th scope="row">
@@ -354,7 +443,7 @@ function WorkflowRegister({
                           </>
                         )}
                         <td>{currencyName(row.currency)}</td>
-                        <td>{money(amounts[0]?.[1] ?? null)}</td>
+                        <td>{money(amount)}</td>
                       </tr>
                     );
                   })}
@@ -473,7 +562,7 @@ function WorkflowDetail({
                   "salesOps.item",
                   "team.label",
                   "salesOps.quantity",
-                  "salesOps.currency",
+                  "salesOps.sourceCurrency",
                   "salesOps.workflowAmount",
                   "salesOps.sourceRow",
                 ] as const
@@ -491,7 +580,7 @@ function WorkflowDetail({
                 <td>{row.team ?? tr("team.unassigned")}</td>
                 <td>{row.quantity ?? "—"}</td>
                 <td>{currencyName(row.currency)}</td>
-                <td>{money(row.amount)}</td>
+                <td>{money(operationsAmountKEUR(row.amount, row.currency))}</td>
                 <td>{row.sourceRow}</td>
               </tr>
             ))}

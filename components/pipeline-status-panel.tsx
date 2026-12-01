@@ -12,6 +12,7 @@ import { useI18n } from "./i18n-provider";
 import { GraphicCard } from "./graphic-card";
 import { ChartMark } from "./chart-interaction";
 import { useWorkbookGroup } from "./use-workbook-group";
+import { PipelineStageTeamTable } from "./pipeline-workspace";
 import styles from "./commercial.module.css";
 
 export function PipelineStatusSummary({
@@ -275,7 +276,14 @@ export function PipelineStatusPanel(props: Props) {
           ))}
         </div>
       </div>
-      <PipelineStatusSummary rows={rows} byStage={props.byStage} />
+      {props.byStage ? (
+        <PipelineStageTeamTable
+          rows={rows}
+          title={tr("pipeline.salesStages")}
+        />
+      ) : (
+        <PipelineStatusSummary rows={rows} />
+      )}
       <p className={styles.note}>
         {tr(
           props.byStage

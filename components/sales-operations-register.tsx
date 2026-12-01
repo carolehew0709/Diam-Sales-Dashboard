@@ -10,6 +10,7 @@ import {
   type OpsOrderSelection,
   type SalesOperationsView,
 } from "@/lib/sales-operations";
+import { operationsAmountKEUR } from "@/lib/sales-operations-workflow";
 import { useI18n } from "./i18n-provider";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
@@ -140,9 +141,9 @@ export function OrderRegister({
               row.currency === "PENDING"
                 ? tr("salesOps.pricePending")
                 : opsCurrencyLabel[row.currency],
-              money(row.ordered),
-              money(row.shipped),
-              money(row.open),
+              money(row.ordered, row.currency),
+              money(row.shipped, row.currency),
+              money(row.open, row.currency),
               row.openLines,
               row.receivableCount || "—",
               row.invoiceCount || "—",
@@ -314,8 +315,8 @@ export function DocumentRegister({
               row.date,
               row.receivable,
               code,
-              money(row.received),
-              money(row.settled),
+              money(row.received, row.currency),
+              money(row.settled, row.currency),
               row.receivableEntry,
               ...context,
             ],
@@ -331,16 +332,22 @@ export function DocumentRegister({
               row.date,
               row.due || "—",
               code,
-              money(row.amount),
-              money(row.settled),
-              money(row.balance),
+              money(row.amount, row.currency),
+              money(row.settled, row.currency),
+              money(row.balance, row.currency),
               settlementLabel(row.status, tr),
               ...context,
             ],
           };
         return {
           key: `${row.document}/${row.currency}`,
-          cells: [row.document, row.date, code, money(row.amount), ...context],
+          cells: [
+            row.document,
+            row.date,
+            code,
+            money(row.amount, row.currency),
+            ...context,
+          ],
         };
       });
   return (
@@ -433,8 +440,10 @@ function useMoney(locale: string) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return (amount: number | null) =>
-    amount === null ? "—" : number.format(amount);
+  return (amount: number | null, currency: OpsValueCurrency) => {
+    const value = operationsAmountKEUR(amount, currency);
+    return value === null ? "—" : `${number.format(value)} kEUR`;
+  };
 }
 
 function SearchInput({

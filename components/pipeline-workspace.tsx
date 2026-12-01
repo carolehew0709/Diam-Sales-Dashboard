@@ -1,0 +1,334 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import {
+  pipelineStages,
+  pipelineStatuses,
+  type Opportunity,
+} from "@/lib/pipeline";
+import {
+  contributionRanking,
+  forecast,
+  groupPipelineRows,
+  stageTeamTotals,
+} from "@/lib/pipeline-workspace";
+import { useI18n } from "./i18n-provider";
+import styles from "./commercial.module.css";
+
+function Table({
+  title,
+  columns,
+  rows,
+}: {
+  title: string;
+  columns: string[];
+  rows: { key: string; cells: ReactNode[] }[];
+}) {
+  const { tr } = useI18n();
+  return (
+    <div
+      className={styles.tableWrap}
+      tabIndex={0}
+      role="region"
+      aria-label={title}
+    >
+      <table className={styles.table} aria-label={title}>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column} scope="col">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ key, cells }) => (
+            <tr key={key}>
+              <th scope="row">{cells[0]}</th>
+              {cells.slice(1).map((cell, index) => (
+                <td key={index}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+          {!rows.length && (
+            <tr>
+              <td colSpan={columns.length}>{tr("pipeline.detail.empty")}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function useFormats() {
+  const { locale } = useI18n();
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const percent = new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
+  return {
+    amount: (value: number | null) =>
+      value === null ? "—" : number.format(value),
+    rate: (value: number | null) =>
+      value === null ? "—" : percent.format(value),
+  };
+}
+
+export function PipelineStageTeamTable({
+  rows,
+  title,
+}: {
+  rows: Opportunity[];
+  title: string;
+}) {
+  const { tr } = useI18n();
+  const { amount, rate } = useFormats();
+  const groups = groupPipelineRows(rows, (row) => row.stage ?? "");
+  const teams = [...new Set(rows.map((row) => row.team))].sort();
+  return (
+    <>
+      <Table
+        title={title}
+        columns={[
+          tr("pipeline.stage"),
+          ...teams.map((team) => team || tr("pipeline.unspecified")),
+          tr("pipeline.projects"),
+          tr("pipeline.detail.amount"),
+          tr("pipeline.detail.winRate"),
+        ]}
+        rows={[
+          ...pipelineStages,
+          ...(groups.has("") ? ([""] as const) : []),
+        ].map((stage) => {
+          const value = stageTeamTotals(groups.get(stage) ?? [], teams);
+          return {
+            key: stage,
+            cells: [
+              stage
+                ? tr(`pipeline.stage.${stage}`)
+                : tr("pipeline.unspecified"),
+              ...value.byTeam,
+              value.projects,
+              amount(value.kEUR),
+              rate(value.winRate),
+            ],
+          };
+        })}
+      />
+      <p className={styles.note}>{tr("pipeline.detail.stageBasis")}</p>
+    </>
+  );
+}
+
+function ExpectedClose({ rows }: { rows: Opportunity[] }) {
+  const { tr, locale } = useI18n();
+  const { amount } = useFormats();
+  const [yearChoice, setYear] = useState("");
+  const dated = rows.filter((row) => row.expectedClose);
+  const years = [
+    ...new Set(dated.map((row) => row.expectedClose!.slice(0, 4))),
+  ].sort();
+  const year = years.includes(yearChoice) ? yearChoice : years[0];
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const key = `${year}-${String(index + 1).padStart(2, "0")}`;
+    const label = new Intl.DateTimeFormat(locale, {
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2026, index, 1)));
+    return { key, label };
+  });
+  const teams = groupPipelineRows(
+    dated.filter((row) => row.expectedClose!.startsWith(year)),
+    (row) => row.team,
+  );
+  const title = tr("pipeline.detail.expectedClose");
+  return (
+    <section className={styles.panel}>
+      <div className={styles.sectionHeading}>
+        <h2>{title}</h2>
+        {year && (
+          <label className={styles.week}>
+            {tr("pipeline.detail.year")}
+            <select
+              aria-label={tr("pipeline.detail.year")}
+              value={year}
+              onChange={(event) => setYear(event.target.value)}
+            >
+              {years.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {year ? (
+        <Table
+          title={title}
+          columns={[
+            tr("pipeline.salesTeam"),
+            ...months.map(({ label }) => label),
+          ]}
+          rows={[...teams]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([team, records]) => {
+              const byMonth = groupPipelineRows(records, (row) =>
+                row.expectedClose!.slice(0, 7),
+              );
+              return {
+                key: team,
+                cells: [
+                  team || tr("pipeline.unspecified"),
+                  ...months.map(({ key }) => {
+                    const bucket = byMonth.get(key);
+                    const value = bucket ? forecast(bucket) : null;
+                    return bucket ? (
+                      <span className={styles.tableStack}>
+                        <strong>{bucket.length}</strong>
+                        <span>
+                          {value === null ? "—" : `${amount(value)} kEUR`}
+                        </span>
+                      </span>
+                    ) : (
+                      "—"
+                    );
+                  }),
+                ],
+              };
+            })}
+        />
+      ) : (
+        <p className={styles.note}>{tr("pipeline.detail.empty")}</p>
+      )}
+      <p className={styles.note}>
+        {tr("pipeline.detail.closeBasis", {
+          count: rows.length - dated.length,
+        })}
+      </p>
+    </section>
+  );
+}
+
+export function PipelineWorkspace({ rows }: { rows: Opportunity[] }) {
+  const { tr } = useI18n();
+  const { amount, rate } = useFormats();
+  const opportunities = tr("pipeline.detail.opportunities");
+  const amountTitle = tr("pipeline.detail.amount");
+  const groupDetails = (field: "salesperson" | "brand") =>
+    [...groupPipelineRows(rows, (row) => row[field] || "")]
+      .filter(([key]) => key || rows.some((row) => !!row[field]))
+      .map(([key, records]) => ({ key, records, value: forecast(records) }))
+      .sort(
+        (a, b) =>
+          (b.value ?? -Infinity) - (a.value ?? -Infinity) ||
+          a.key.localeCompare(b.key),
+      );
+  const peopleTitle = tr("pipeline.detail.people");
+  const brandsTitle = tr("pipeline.detail.brands");
+  return (
+    <>
+      <div className={styles.rankingPanels}>
+        {(["project", "brand"] as const).map((by) => {
+          const title = tr(
+            by === "project"
+              ? "pipeline.detail.topProjects"
+              : "pipeline.detail.topBrands",
+          );
+          return (
+            <section className={styles.panel} key={by}>
+              <h2>{title}</h2>
+              <Table
+                title={title}
+                columns={[
+                  tr(
+                    by === "project"
+                      ? "pipeline.detail.project"
+                      : "pipeline.detail.brand",
+                  ),
+                  opportunities,
+                  amountTitle,
+                  tr("pipeline.detail.contribution"),
+                ]}
+                rows={contributionRanking(rows, by).map(
+                  ({ key, label, code, count, value, share }) => ({
+                    key,
+                    cells: [
+                      <span className={styles.tableStack}>
+                        {label}
+                        {code && code !== label && <small>{code}</small>}
+                      </span>,
+                      count,
+                      amount(value),
+                      rate(share),
+                    ],
+                  }),
+                )}
+              />
+              <p className={styles.note}>
+                {tr("pipeline.detail.contributionBasis")}
+              </p>
+            </section>
+          );
+        })}
+      </div>
+      <ExpectedClose rows={rows} />
+      <section className={styles.panel}>
+        <h2>{peopleTitle}</h2>
+        <Table
+          title={peopleTitle}
+          columns={[
+            tr("pipeline.detail.salesperson"),
+            opportunities,
+            tr("pipeline.detail.pipeline"),
+            tr("pipeline.detail.won"),
+            tr("pipeline.detail.ongoing"),
+          ]}
+          rows={groupDetails("salesperson").map(({ key, records, value }) => ({
+            key,
+            cells: [
+              key || tr("pipeline.unspecified"),
+              records.length,
+              amount(value),
+              ...(["won", "active"] as const).map((status) => {
+                const subset = records.filter((row) => row.status === status);
+                return amount(subset.length ? forecast(subset) : 0);
+              }),
+            ],
+          }))}
+        />
+      </section>
+      <section className={styles.panel}>
+        <h2>{brandsTitle}</h2>
+        <Table
+          title={brandsTitle}
+          columns={[
+            tr("pipeline.detail.brand"),
+            opportunities,
+            amountTitle,
+            tr("pipeline.status"),
+          ]}
+          rows={groupDetails("brand").map(({ key, records, value }) => ({
+            key,
+            cells: [
+              key || tr("pipeline.unspecified"),
+              records.length,
+              amount(value),
+              pipelineStatuses
+                .flatMap((status) => {
+                  const count = records.filter(
+                    (row) => row.status === status,
+                  ).length;
+                  return count
+                    ? [`${tr(`pipeline.status.${status}`)} ${count}`]
+                    : [];
+                })
+                .join(" · "),
+            ],
+          }))}
+        />
+      </section>
+    </>
+  );
+}

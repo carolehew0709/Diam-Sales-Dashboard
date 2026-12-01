@@ -8,6 +8,10 @@ import {
   projectTotals,
 } from "../lib/pipeline-projects";
 import type { Opportunity } from "../lib/pipeline";
+import {
+  contributionRanking,
+  stageTeamTotals,
+} from "../lib/pipeline-workspace";
 const row = (id: string, patch: Partial<Opportunity> = {}): Opportunity => ({
   id,
   project: "P1",
@@ -26,6 +30,48 @@ const row = (id: string, patch: Partial<Opportunity> = {}): Opportunity => ({
   keyProject: false,
   sourceRow: 2,
   ...patch,
+});
+
+test("project and brand rankings keep opportunity amounts at source grain and distinct project counts by Entity", () => {
+  const rows = [
+    row("one", {
+      projectName: "First",
+      amount: 7700,
+      currency: "RMB",
+      status: "won",
+    }),
+    row("two", { amount: 2200, currency: "USD", status: "lost" }),
+    row("three", { entityId: "ddc", team: "Other", brand: "Second" }),
+    row("missing", { brand: "", team: "Other", amount: null, status: "won" }),
+  ];
+  assert.deepEqual(
+    contributionRanking(rows, "project").map(({ label, value, share }) => [
+      label,
+      value,
+      share,
+    ]),
+    [
+      ["First", 3, 0.75],
+      ["P1", 1, 0.25],
+    ],
+  );
+  assert.deepEqual(
+    contributionRanking(rows, "brand").map(({ label, value }) => [
+      label,
+      value,
+    ]),
+    [
+      ["Brand", 3],
+      ["Second", 1],
+    ],
+  );
+  assert.deepEqual(stageTeamTotals(rows, ["Team", "Other"]), {
+    byTeam: [1, 2],
+    projects: 2,
+    kEUR: 4,
+    missing: 1,
+    winRate: 2 / 3,
+  });
 });
 
 test("Pipeline overview separates project counts from opportunity rates and includes all eligible opportunities in the average", () => {

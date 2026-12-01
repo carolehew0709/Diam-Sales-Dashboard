@@ -11,6 +11,7 @@ import {
 } from "@/lib/pipeline";
 import {
   parsePipelineWorkbook,
+  pipelineParserVersion,
   validPipelineDate,
 } from "@/lib/pipeline-workbook";
 import { storage, storageStatus } from "@/lib/storage";
@@ -108,7 +109,9 @@ export async function POST(request: Request) {
         )
         .digest("hex");
     const sameFile = (source: PipelineSnapshot) =>
-      source.asOf === asOf && source.fingerprint === fingerprint;
+      source.asOf === asOf &&
+      source.fingerprint === fingerprint &&
+      source.parserVersion === pipelineParserVersion;
     if (commitment === null) {
       const previous = ((await storage.read()).pipelineSnapshots ?? []).filter(
         inScope,
@@ -164,6 +167,7 @@ export async function POST(request: Request) {
           asOf,
           fileName: file.name,
           fingerprint,
+          parserVersion: pipelineParserVersion,
           sheet: parsed.sheet,
           sourceExceptions: parsed.exceptions[entityId],
           rows: parsed.rows.filter((r) => r.entityId === entityId),

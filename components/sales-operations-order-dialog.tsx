@@ -3,7 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { SalesOperationsOrder } from "@/lib/sales-operations";
-import type { OpsAmountBasis } from "@/lib/sales-operations-types";
+import type {
+  OpsAmountBasis,
+  OpsValueCurrency,
+} from "@/lib/sales-operations-types";
+import { operationsAmountKEUR } from "@/lib/sales-operations-workflow";
 import { useI18n } from "./i18n-provider";
 import { settlementLabel } from "./sales-operations-register";
 import styles from "./commercial.module.css";
@@ -42,8 +46,10 @@ export function SalesOperationsOrderDialog({
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const money = (amount: number | null) =>
-    amount === null ? "—" : nf.format(amount);
+  const money = (amount: number | null, currency: OpsValueCurrency) => {
+    const value = operationsAmountKEUR(amount, currency);
+    return value === null ? "—" : `${nf.format(value)} kEUR`;
+  };
   const currency = (code: string) =>
     code === "CNY"
       ? "RMB"
@@ -120,13 +126,13 @@ export function SalesOperationsOrderDialog({
                       ? `${row.originalPrice.originalOrder} · ${tr("salesOps.sourceRow")} ${row.originalPrice.sourceRows.join(", ")}`
                       : "—",
                     row.originalPrice
-                      ? unitPrice.format(row.originalPrice.grossUnitPrice)
+                      ? `${unitPrice.format(operationsAmountKEUR(row.originalPrice.grossUnitPrice, row.originalPrice.currency)!)} kEUR`
                       : "—",
                   ]
                 : []),
-              money(row.ordered),
-              money(row.shipped),
-              money(row.open),
+              money(row.ordered, row.currency),
+              money(row.shipped, row.currency),
+              money(row.open, row.currency),
               row.sourceRow,
             ])}
           />
@@ -147,7 +153,7 @@ export function SalesOperationsOrderDialog({
               row.line,
               row.quantity,
               ...(detail.useOriginalPrices ? [currency(row.currency)] : []),
-              money(row.amount),
+              money(row.amount, row.currency),
               row.sourceRow,
             ])}
             empty={tr("salesOps.noShipment")}
@@ -184,9 +190,9 @@ export function SalesOperationsOrderDialog({
                 .map(({ line }) => line)
                 .join(", "),
               currency(row.currency),
-              money(row.amount),
-              money(row.settled),
-              money(row.balance),
+              money(row.amount, row.currency),
+              money(row.settled, row.currency),
+              money(row.balance, row.currency),
               settlementLabel(row.status, tr),
               row.invoices.join(" / ") || "—",
             ])}
@@ -209,8 +215,8 @@ export function SalesOperationsOrderDialog({
               row.receivable,
               row.date,
               currency(row.currency),
-              money(row.received),
-              money(row.settled),
+              money(row.received, row.currency),
+              money(row.settled, row.currency),
               row.receivableEntry,
             ])}
             empty={tr("salesOps.noPaymentMatch")}

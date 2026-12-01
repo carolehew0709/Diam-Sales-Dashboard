@@ -28,6 +28,7 @@ export function ImportPortal({
     [error, setError] = useState("");
   const [canWrite, setCanWrite] = useState<boolean | null>(null);
   const [publicationRevision, setPublicationRevision] = useState(0);
+  const [sourceKind, setSourceKind] = useState("");
   const [salesPeriods, setSalesPeriods] = useState<
     { entityId: string; year: number; week: number }[]
   >([]);
@@ -103,6 +104,7 @@ export function ImportPortal({
     try {
       const form = new FormData();
       form.set("file", file);
+      if (sourceKind) form.set("sourceKind", sourceKind);
       const r = await fetch("/api/import/analyze", {
           method: "POST",
           body: form,
@@ -180,6 +182,13 @@ export function ImportPortal({
           <h2>{tr("import.upload")}</h2>
           <p>{tr("intake.supported")}</p>
           <p className="muted">{tr("intake.independent")}</p>
+          <label className="filter-field">
+            {tr("target.importKind")}
+            <select value={sourceKind} disabled={pending} onChange={(event) => setSourceKind(event.target.value)}>
+              <option value="">{tr("target.autoDetect")}</option>
+              <option value="monthly-target">{tr("target.monthly")}</option>
+            </select>
+          </label>
           <label className="upload-zone">
             {tr("import.choose")}
             <input

@@ -2,8 +2,10 @@ import * as XLSX from "xlsx";
 import { resolveEntity } from "./entities";
 import {
   isoDate,
+  pipelineExcludedStatuses,
   type Opportunity,
   type PipelineCurrency,
+  type PipelineSourceExceptions,
   type PipelineStage,
   type PipelineStatus,
 } from "./pipeline";
@@ -16,6 +18,8 @@ const settlement: Record<string, PipelineCurrency> = {
   欧元: "EUR",
   美元: "USD",
   人民币: "RMB",
+  HKD: "HKD",
+  港币: "HKD",
 };
 const statuses: Record<string, PipelineStatus> = {
   执行中: "active",
@@ -81,6 +85,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
   const seen = new Set<string>();
   let currencyConflicts = 0;
   const rows: Opportunity[] = [];
+  const exceptions: Record<string, PipelineSourceExceptions> = {};
   for (let r = 1; r <= range.e.r; r++) {
     const cell = (name: string) => {
       const c = columns.get(name);
@@ -95,7 +100,11 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     const entity = resolveEntity(
       organization === "迪亚姆展示设备（昆山）有限公司" ? "DDC" : organization,
     );
-    const status = statuses[text("商业状态")];
+    const sourceStatus = text("商业状态");
+    const status = statuses[sourceStatus];
+    const excluded = pipelineExcludedStatuses.find(
+      (key) => key === sourceStatus,
+    );
     const currency = settlement[text("结算币别.名称").toUpperCase()];
     const reportedCurrency = settlement[text("币别.名称").toUpperCase()];
     const conflicting = Boolean(
@@ -112,7 +121,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
       !project ||
       seen.has(id) ||
       !entity ||
-      !Object.hasOwn(statuses, text("商业状态")) ||
+      (!Object.hasOwn(statuses, sourceStatus) && !excluded) ||
       !Object.hasOwn(settlement, text("结算币别.名称").toUpperCase()) ||
       !currency ||
       !created ||
@@ -130,6 +139,11 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     if ([created, decided, modified].some((date) => date && date > asOf))
       throw new Error(`pipeline.dateBeforeSource:${r + 1}`);
     seen.add(id);
+    if (excluded) {
+      const counts = (exceptions[entity.id] ??= {});
+      counts[excluded] = (counts[excluded] ?? 0) + 1;
+      continue;
+    }
     if (conflicting) currencyConflicts++;
     const brand = text("品牌.名称");
     const group = text("客户组") || text("客户集团") || text("Customer Group");
@@ -150,7 +164,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
       amount: typeof value === "number" ? value : null,
       stage: Object.hasOwn(stages, stage) ? stages[stage] : null,
       brand,
-      team: text("销售组"),
+      team: text("Sales Team") || text("销售组"),
       customer: text("客户"),
       customerGroup: group || brand,
       keyProject: /^(true|yes|y|1|是|重点)$/i.test(key),
@@ -158,5 +172,5 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     });
   }
   if (!rows.length) throw new Error("pipeline.templateError");
-  return { sheet, rows, currencyConflicts };
+  return { sheet, rows, currencyConflicts, exceptions };
 }

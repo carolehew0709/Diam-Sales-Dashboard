@@ -6,6 +6,7 @@ import {
   pipelineIncomeKEUR,
   weekLabel,
   type pipelineTotals,
+  type PipelineSourceExceptions,
 } from "@/lib/pipeline";
 import { isMessageKey } from "@/lib/i18n";
 import { useI18n } from "./i18n-provider";
@@ -22,6 +23,7 @@ type Review = {
     entity: string;
     previous: string | null;
     next: ReturnType<typeof pipelineTotals>;
+    sourceExceptions?: PipelineSourceExceptions;
   }[];
 };
 
@@ -131,7 +133,7 @@ export function PipelineImport({
             {file?.name} · {review.sheet} · {review.asOf} ·{" "}
             {weekLabel(review.week)}
           </strong>
-          {review.scopes.map(({ entity, previous, next }) => {
+          {review.scopes.map(({ entity, previous, next, sourceExceptions }) => {
             const kEUR = pipelineIncomeKEUR(next.amounts);
             return (
               <p key={entity}>
@@ -148,6 +150,16 @@ export function PipelineImport({
                   missing: next.withoutAmount,
                 })}{" "}
                 · {kEUR === null ? "—" : number.format(kEUR)} kEUR
+                {sourceExceptions && (
+                  <span>
+                    {" "}
+                    ·{" "}
+                    {tr("pipeline.sourceExceptions", {
+                      expired: sourceExceptions["失效"] ?? 0,
+                      approved: sourceExceptions["已审核"] ?? 0,
+                    })}
+                  </span>
+                )}
               </p>
             );
           })}
@@ -155,6 +167,7 @@ export function PipelineImport({
             {tr("pipeline.incomeBasis", {
               rmb: number.format(pipelineFx.RMB),
               usd: number.format(pipelineFx.USD),
+              hkd: number.format(pipelineFx.HKD),
             })}
           </p>
           {review.currencyConflicts > 0 && (

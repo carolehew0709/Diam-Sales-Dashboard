@@ -11,6 +11,7 @@ import { canExportData, canAccessModule } from "@/lib/permissions";
 import { filtersFrom, getDashboardSnapshot, months } from "@/lib/dashboard";
 import { translate } from "@/lib/i18n";
 import { monthlyPerformanceSeries } from "@/lib/performance-chart";
+import { monthlyTargetPoints } from "@/lib/monthly-target";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
@@ -329,6 +330,14 @@ export async function GET(request: Request) {
         ).join(" / "),
       ]),
     ]);
+    const target = d.graphics.monthlyTarget;
+    if (target)
+      add("Monthly Sales Target", [
+        [`${target.year} · China · ${target.annual} kEUR`, `${target.sourceFile} · ${target.sourceSheet}!${target.sourceRange}`],
+        [],
+        ["Month", "Monthly Target (kEUR)", "Cumulative Target (kEUR)"],
+        ...monthlyTargetPoints(target).map((p, i) => [months[i], p.monthly, p.ytd]),
+      ]);
     add("Management Checks", [
       ["Entity", "Check"],
       ...d.checks.map((c) => [c.entity, c.message]),

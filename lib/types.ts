@@ -1,6 +1,7 @@
 import type { TeamActualData } from "./team-actual-types";
 import type { ReceivableRecord } from "./receivables-types";
 import type { CustomerAnalysis } from "./graphics-types";
+import type { MonthlyTarget } from "./monthly-target";
 export type Role =
   "superadmin" | "region_admin" | "editor" | "viewer" | "audit_viewer";
 export type Permission = "view" | "edit";
@@ -106,6 +107,7 @@ export type Finding = {
   params?: Record<string, string | number>;
 };
 export type PublicationSlice = {
+  monthlyTargets?: MonthlyTarget[];
   monthlySalesCloses?: MonthlySalesClose[];
   budgetVersions?: BudgetVersion[];
   correctionVersions?: CorrectionVersion[];
@@ -162,6 +164,7 @@ export type CorrectionVersion = {
   revokedAt?: string;
 };
 export type ImportBatch = {
+  monthlyTargets?: MonthlyTarget[];
   monthlySalesCloses?: MonthlySalesClose[];
   receivablesEntityIds?: string[];
   adjustment?: {
@@ -211,6 +214,7 @@ export type AuditEvent = {
   subject: string;
 };
 export type Store = {
+  monthlyTargets?: MonthlyTarget[];
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;
   salesOperationsWorkflow?: import("./sales-operations-workflow-types").OperationsWorkflowSources;
   pipelineSnapshots?: import("./pipeline").PipelineSnapshot[];

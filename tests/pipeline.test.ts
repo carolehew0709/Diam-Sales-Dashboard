@@ -83,7 +83,7 @@ const rows = [
   ],
 ];
 
-function workbook(records = rows) {
+function workbook(records: (string | number | null)[][] = rows) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     book,
@@ -92,6 +92,25 @@ function workbook(records = rows) {
   );
   return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
+
+test("ERP administrative statuses stay outside funnel and HKD uses the approved fixed conversion", () => {
+  const hkd = [...rows[0]];
+  hkd[5] = "港币";
+  hkd[6] = 8700;
+  const expired = [...rows[1]];
+  expired[4] = "失效";
+  const approved = [...rows[2]];
+  approved[4] = "已审核";
+  const parsed = parsePipelineWorkbook(
+    workbook([hkd, expired, approved]),
+    "2026-11-16",
+  );
+  assert.deepEqual(parsed.exceptions, { dhk: { 失效: 1 }, ddc: { 已审核: 1 } });
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].currency, "HKD");
+  const converted = pipelineIncomeKEUR(pipelineTotals(parsed.rows).amounts);
+  assert.ok(converted !== null && Math.abs(converted - 1) < 1e-9);
+});
 
 test("Pipeline movement values convert the same dated opportunities used by the counts", () => {
   const [created, lost, recent] = parsePipelineWorkbook(

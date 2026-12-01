@@ -16,6 +16,8 @@ import { parseDdcAging } from "@/lib/ddc-aging-parser";
 import { parseDehkReceiveWorkbook } from "@/lib/dehk-receive-parser";
 import { parsePaymentStatusWorkbook } from "@/lib/payment-status-parser";
 import { parseMonthlySalesWorkbook } from "@/lib/monthly-sales-parser";
+import { parseMonthlyTargetWorkbook } from "@/lib/monthly-target-parser";
+import { monthlyTargetEntities } from "@/lib/monthly-target";
 export async function POST(request: Request) {
   return api(async () => {
     sameOrigin(request);
@@ -44,10 +46,12 @@ export async function POST(request: Request) {
       | "customerAnalysis"
       | "teamActualData"
       | "monthlySalesCloses"
+      | "monthlyTargets"
     >;
     const bytes = Buffer.from(await file.arrayBuffer());
-    const kind = form.get("sourceKind") === "monthly-sales"
-      ? "monthly-sales"
+    const requestedKind = form.get("sourceKind");
+    const kind = requestedKind === "monthly-sales" || requestedKind === "monthly-target"
+      ? requestedKind
       : identifyWorkbook(bytes);
     const customerMonth = form.get("customerMonth");
     const customerBasis = form.get("customerBasis");
@@ -60,7 +64,9 @@ export async function POST(request: Request) {
     ) throw new ApiError(400, "Invalid customer source review options");
     try {
       parsed =
-        kind === "monthly-sales"
+        kind === "monthly-target"
+          ? parseMonthlyTargetWorkbook(bytes, file.name)
+          : kind === "monthly-sales"
           ? parseMonthlySalesWorkbook(bytes, file.name)
           : kind === "team-actual"
           ? parseTeamActualWorkbook(bytes, file.name)!
@@ -158,7 +164,9 @@ export async function POST(request: Request) {
         fileName: file.name,
         sourceType: "Excel",
         status: "review",
-        entityIds: parsed.monthlySalesCloses
+        entityIds: parsed.monthlyTargets
+          ? monthlyTargetEntities
+          : parsed.monthlySalesCloses
           ? parsed.monthlySalesCloses.map((close) => close.entityId)
           : parsed.teamActualData
           ? [...new Set(parsed.teamActualData.rows.map((r) => r.entityId))]

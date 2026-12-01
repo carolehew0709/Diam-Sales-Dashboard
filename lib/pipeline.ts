@@ -3,7 +3,12 @@ import { canView, canAccessModule } from "./permissions";
 import type { User } from "./types";
 
 export const pipelineStatuses = ["active", "won", "lost"] as const;
-export const pipelineCurrencies = ["EUR", "RMB", "USD"] as const;
+export const pipelineCurrencies = ["EUR", "RMB", "USD", "HKD"] as const;
+export const pipelineExcludedStatuses = ["失效", "已审核"] as const;
+export type PipelineExcludedStatus = (typeof pipelineExcludedStatuses)[number];
+export type PipelineSourceExceptions = Partial<
+  Record<PipelineExcludedStatus, number>
+>;
 export const pipelineStages = [
   "quote",
   "design",
@@ -42,6 +47,7 @@ export type PipelineSnapshot = {
   sheet: string;
   fingerprint: string;
   rows: Opportunity[];
+  sourceExceptions?: PipelineSourceExceptions;
 };
 
 export type PipelineFilters = {
@@ -61,7 +67,8 @@ export const pipelineFilters: PipelineFilters = {
 };
 
 export const hasPipelineAccess = (user: User) =>
-  canAccessModule(user, "pipeline") && entities.some((entity) => canView(user, entity));
+  canAccessModule(user, "pipeline") &&
+  entities.some((entity) => canView(user, entity));
 
 const DAY = 86_400_000;
 export const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -87,7 +94,9 @@ export function pipelineForWeek(
   user: User,
   requested: string | null,
 ) {
-  const scope = entities.filter((entity) => hasPipelineAccess(user) && canView(user, entity));
+  const scope = entities.filter(
+    (entity) => hasPipelineAccess(user) && canView(user, entity),
+  );
   const allowed = new Set(scope.map((entity) => entity.id));
   const ordered = snapshots
     .filter((s) => allowed.has(s.entityId))
@@ -140,7 +149,8 @@ export function pipelineRows(
 }
 
 function opportunityIncome(rows: Opportunity[]) {
-  const amounts: Record<PipelineCurrency, number | null> = {
+  const amounts: Record<Exclude<PipelineCurrency, "HKD">, number | null> &
+    Partial<Record<"HKD", number | null>> = {
     EUR: null,
     RMB: null,
     USD: null,
@@ -164,15 +174,15 @@ export function pipelineTotals(rows: Opportunity[]) {
 }
 
 // Fixed reporting rates: native currency units per EUR.
-export const pipelineFx = { EUR: 1, RMB: 7.7, USD: 1.1 } as const;
+export const pipelineFx = { EUR: 1, RMB: 7.7, USD: 1.1, HKD: 8.7 } as const;
 
 export function pipelineIncomeKEUR(
-  amounts: Record<PipelineCurrency, number | null>,
+  amounts: ReturnType<typeof opportunityIncome>["amounts"],
 ) {
   let eur: number | null = null;
   for (const currency of pipelineCurrencies) {
     const amount = amounts[currency];
-    if (amount !== null) eur = (eur ?? 0) + amount / pipelineFx[currency];
+    if (amount != null) eur = (eur ?? 0) + amount / pipelineFx[currency];
   }
   return eur === null ? null : eur / 1000;
 }

@@ -38,6 +38,7 @@ import { canAccessPage } from "@/lib/permissions";
 import { ImportPortal } from "@/components/import-portal";
 import { AdminPanel } from "@/components/admin-panel";
 import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
+import { MonthlyTargetGraphic } from "@/components/monthly-target-graphic";
 import { SalesTeamWorkspace } from "@/components/sales-team-workspace";
 import {
   SalesGraphics,
@@ -618,6 +619,7 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
       </section>
       <section className="dashboard-grid dashboard-grid-main sales-overview-grid">
         <SalesMonthlyGraphic data={data} standalone />
+        {data.graphics.monthlyTarget && <MonthlyTargetGraphic target={data.graphics.monthlyTarget} />}
       </section>
       <SalesGraphics data={data} />
       <section

@@ -27,6 +27,7 @@ export const snapshotScope = (
 ) => `sales:${s.entityId}:${s.year}:${s.week}`;
 const monthlySalesScope = (close: MonthlySalesClose) =>
   `monthly-sales:${close.entityId}:${close.year}`;
+const monthlyTargetScope = ({ year }: { year: number }) => `monthly-target:china:${year}`;
 export const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function content(value: unknown): unknown {
@@ -48,6 +49,7 @@ export function batchScopes(batch: ImportBatch) {
   if (batch.teamActualData) return ["team-actual:current"];
   if (batch.monthlySalesCloses)
     return batch.monthlySalesCloses.map(monthlySalesScope);
+  if (batch.monthlyTargets) return batch.monthlyTargets.map(monthlyTargetScope);
   if (batch.customerAnalysis)
     return [`customer:${batch.customerAnalysis.month}`];
   if (batch.receivablesKind)
@@ -67,12 +69,20 @@ export function slice(
     | "receivables"
     | "teamActualData"
     | "monthlySalesCloses"
+    | "monthlyTargets"
     | "budgetVersions"
     | "correctionVersions"
   >,
   scopes: string[],
 ): PublicationSlice {
   return {
+    ...(scopes.some((scope) => scope.startsWith("monthly-target:"))
+      ? {
+          monthlyTargets: (state.monthlyTargets ?? []).filter((target) =>
+            scopes.includes(monthlyTargetScope(target)),
+          ),
+        }
+      : {}),
     ...(scopes.some((scope) => scope.startsWith("monthly-sales:"))
       ? {
           monthlySalesCloses: (state.monthlySalesCloses ?? []).filter((close) =>
@@ -144,6 +154,10 @@ export function replaceSlice(
     state.monthlySalesCloses = (state.monthlySalesCloses ?? [])
       .filter((close) => !scopes.includes(monthlySalesScope(close)))
       .concat(data.monthlySalesCloses);
+  if (data.monthlyTargets)
+    state.monthlyTargets = (state.monthlyTargets ?? [])
+      .filter((target) => !scopes.includes(monthlyTargetScope(target)))
+      .concat(data.monthlyTargets);
   state.snapshots = state.snapshots
     .filter((s) => !scopes.includes(snapshotScope(s)))
     .concat(data.snapshots);
@@ -357,6 +371,8 @@ export function previewImport(
       reportingBefore: reportingTotals(state, before, batch),
       reportingAfter: reportingTotals(state, after, batch),
       raw: sample ?? null,
+      targetBefore: before.monthlyTargets?.[0] ?? null,
+      targetAfter: after.monthlyTargets?.[0] ?? null,
       recordChanges: batch.adjustedRecordId
         ? Object.entries(after.receivables[0] ?? {})
             .filter(
@@ -426,7 +442,9 @@ export function previewImport(
     selectedScopes: changedScopes,
     reviewVersion,
     findings,
-    affected: batch.monthlySalesCloses
+    affected: batch.monthlyTargets
+      ? ["China monthly Sales Target", "Sales exports"]
+      : batch.monthlySalesCloses
       ? ["Monthly / cumulative charts", "Sales exports"]
       : batch.teamActualData
         ? [
@@ -531,7 +549,7 @@ export function publishReviewed(
   batch.publishedAt = now;
   batch.publishedBy = actor.id;
   batch.revision = ++state.revision;
-  if (batch.snapshots.length || batch.monthlySalesCloses)
+  if (batch.snapshots.length || batch.monthlySalesCloses || batch.monthlyTargets)
     state.dataUpdatedAt = now;
   if (batch.receivablesKind) state.receivablesUpdatedAt = now;
   state.audit.push({
@@ -662,7 +680,7 @@ export function restoreReviewed(
   batch.publication!.restoredBy = actor.id;
   batch.status = "restored";
   state.revision++;
-  if (batch.snapshots.length || batch.monthlySalesCloses)
+  if (batch.snapshots.length || batch.monthlySalesCloses || batch.monthlyTargets)
     state.dataUpdatedAt = now;
   if (batch.receivablesKind) state.receivablesUpdatedAt = now;
   state.audit.push({

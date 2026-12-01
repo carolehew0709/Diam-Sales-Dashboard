@@ -43,7 +43,10 @@ export async function POST(request: Request) {
   return api(async () => {
     sameOrigin(request);
     const user = await currentUser();
-    if (!hasPipelineAccess(user) || !entities.some((entity) => canPublish(user, entity)))
+    if (
+      !hasPipelineAccess(user) ||
+      !entities.some((entity) => canPublish(user, entity))
+    )
       throw new ApiError(403, "common.noAccess");
     if (!storageStatus().writable)
       throw new ApiError(503, "pipeline.storageUnavailable");
@@ -78,7 +81,12 @@ export async function POST(request: Request) {
       }
     })();
     const week = weekStart(asOf);
-    const entityIds = [...new Set(parsed.rows.map((r) => r.entityId))].sort();
+    const entityIds = [
+      ...new Set([
+        ...parsed.rows.map((r) => r.entityId),
+        ...Object.keys(parsed.exceptions),
+      ]),
+    ].sort();
     const allowed = entities.filter(
       (entity) => entityIds.includes(entity.id) && canPublish(user, entity),
     );
@@ -117,6 +125,7 @@ export async function POST(request: Request) {
         ),
         scopes: allowed.map((entity) => ({
           entity: entity.code,
+          sourceExceptions: parsed.exceptions[entity.id],
           previous:
             previous
               .filter((s) => s.entityId === entity.id)
@@ -156,6 +165,7 @@ export async function POST(request: Request) {
           fileName: file.name,
           fingerprint,
           sheet: parsed.sheet,
+          sourceExceptions: parsed.exceptions[entityId],
           rows: parsed.rows.filter((r) => r.entityId === entityId),
         })),
       ];

@@ -7,6 +7,7 @@ import { entities } from "@/lib/entities";
 import { summarizeReceipts } from "@/lib/receivables";
 import { ReceiptBalances } from "./receipt-balances";
 import { isMessageKey } from "@/lib/i18n";
+import { months } from "@/lib/dashboard";
 type Preview = ReturnType<typeof previewImport>;
 type Restore = ReturnType<typeof previewRestore>;
 export function ImportReviewControls({
@@ -25,6 +26,7 @@ export function ImportReviewControls({
     const parts = scope.split(":");
     if (parts[0] === "sales")
       return `${entities.find((e) => e.id === parts[1])?.code ?? parts[1]} · ${parts[2]} · W${parts[3]}`;
+    if (parts[0] === "monthly-target") return tr("target.title", { year: parts[2] });
     if (parts[0] === "monthly-sales") {
       const close = batch.monthlySalesCloses?.find((row) => row.entityId === parts[1]);
       return `${tr("review.monthlySales")} · ${entities.find((e) => e.id === parts[1])?.code ?? parts[1]} · ${parts[2]}${close ? `-01 → ${parts[2]}-${String(close.monthly.length).padStart(2, "0")}` : ""}`;
@@ -259,7 +261,9 @@ export function ImportReviewControls({
                               <small>{tr("review.unchanged")}</small>
                             )}
                           </td>
-                          {[o.before, o.after].map((v, i) => (
+                          {o.targetAfter ? [o.targetBefore, o.targetAfter].map((target, i) => (
+                            <td key={i}>{target ? `${tr("target.annual")} ${target.annual.toLocaleString(undefined, { maximumFractionDigits: 5 })} kEUR` : tr("review.noSource")}</td>
+                          )) : [o.before, o.after].map((v, i) => (
                             <td key={i}>
                               {Object.entries(v)
                                 .filter(([k]) =>
@@ -321,6 +325,25 @@ export function ImportReviewControls({
                   </tbody>
                 </table>
               </div>
+              {preview.options.map(({ scope, targetBefore, targetAfter }) => (
+                targetAfter && preview.selectedScopes.includes(scope) && (
+                  <details key={scope} open>
+                    <summary>{scopeLabel(scope)} · {targetAfter.sourceSheet}!{targetAfter.sourceRange}</summary>
+                    <div className="table-wrap">
+                      <table className="bu-table">
+                        <thead><tr><th>{tr("common.month")}</th><th>{tr("review.before")} (kEUR)</th><th>{tr("review.after")} (kEUR)</th></tr></thead>
+                        <tbody>{targetAfter.monthly.map((value, i) => (
+                          <tr key={months[i]}>
+                            <td>{display(months[i])}</td>
+                            <td>{targetBefore?.monthly[i]?.toLocaleString(undefined, { maximumFractionDigits: 5 }) ?? "—"}</td>
+                            <td>{value.toLocaleString(undefined, { maximumFractionDigits: 5 })}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  </details>
+                )
+              ))}
               {preview.options
                 .filter(
                   (o) =>

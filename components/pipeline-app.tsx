@@ -6,7 +6,6 @@ import type { MessageKey } from "@/lib/i18n";
 import {
   pipelineFilters,
   pipelineFx,
-  pipelineIncomeKEUR,
   pipelineRows,
   weekLabel,
   type PipelineData,
@@ -176,6 +175,15 @@ export function PipelineApp() {
         `${data?.scope.find((e) => e.id === s.entityId)?.code} · ${s.asOf}`,
     )
     .join(" / ");
+  const number = new Intl.NumberFormat(locale);
+  const income = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const excluded = current.reduce(
+    (counts, { sourceExceptions }) => ({
+      expired: counts.expired + (sourceExceptions?.["失效"] ?? 0),
+      approved: counts.approved + (sourceExceptions?.["已审核"] ?? 0),
+    }),
+    { expired: 0, approved: 0 },
+  );
   const chartContext = [
     scopeText,
     filters.team,
@@ -187,8 +195,6 @@ export function PipelineApp() {
       value === "__missing__" ? tr("pipeline.unspecified") : value,
     )
     .join(" · ");
-  const number = new Intl.NumberFormat(locale);
-  const income = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const month = new Intl.DateTimeFormat(locale, {
     month: "long",
     year: "numeric",
@@ -299,8 +305,14 @@ export function PipelineApp() {
               {tr("pipeline.incomeBasis", {
                 rmb: income.format(pipelineFx.RMB),
                 usd: income.format(pipelineFx.USD),
+                hkd: income.format(pipelineFx.HKD),
               })}
             </p>
+            {(excluded.expired > 0 || excluded.approved > 0) && (
+              <p className={styles.note}>
+                {tr("pipeline.sourceExceptions", excluded)}
+              </p>
+            )}
             {movement.undatedLosses > 0 && (
               <p className={styles.note}>
                 {tr("pipeline.undated", { count: movement.undatedLosses })}

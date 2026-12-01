@@ -23,6 +23,7 @@ import { salesGraphicSeries } from "./sales-graphics";
 import { customerAnalysisView } from "./customer-analysis";
 import { customerMonthlyView, monthlySalesComparison } from "./customer-monthly";
 import { monthlyPerformanceAxis } from "./performance-chart";
+import { monthlyTargetView } from "./monthly-target";
 import type {
   Amount,
   Filters,
@@ -620,6 +621,7 @@ export function getDashboardSnapshot(
     ].sort(),
     filters,
     graphics: {
+      monthlyTarget: monthlyTargetView(state, user, filters),
       performanceAxes,
       salesComparison,
       series: salesGraphicSeries(

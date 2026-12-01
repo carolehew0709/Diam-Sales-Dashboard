@@ -37,6 +37,8 @@ Eight sheets: Executive Summary, Weekly Review, Data Weekly, Orderbook Detail, E
 
 ## Frontend
 
+The signed-in home page at `/{locale}/home` shows departments available to the account. Sales contains Sales Performance, AR Aging, Pipeline and Sales Operations. Extra Tools contains Quotation. Engineering contains the independently permissioned Engineering Dashboard. Logistics has a preparation page for Super Admin. Existing module URLs support direct links and check the same permissions as department navigation.
+
 The reference's stylesheet and section structure provide the dark topbar, typography stacks, warm canvas, six KPI cards, briefing strip, wide cumulative/narrow gap layout, monthly/invoicing panels, commercial detail, matrix, BU table and checks. APAC additions include hierarchical filters and the persistent China/entity strip. Original source URLs, credentials and session material are excluded from the repository. No fake brand sales or made-up region totals are presented.
 
 ## Data update date

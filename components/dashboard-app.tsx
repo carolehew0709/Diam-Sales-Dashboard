@@ -2,6 +2,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
+  isDepartmentPage,
   loginDestination,
   isSalesPage,
   pagePath,
@@ -29,6 +30,7 @@ import {
 } from "./dashboard-filters";
 import { useDataReveal } from "./use-data-reveal";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { DepartmentWorkspace } from "@/components/department-workspace";
 import { WorkspaceHome } from "@/components/workspace-home";
 import { PipelineApp } from "@/components/pipeline-app";
 import { SalesOperations } from "@/components/sales-operations";
@@ -1035,7 +1037,13 @@ export default function Home() {
       pipelineSection={route.pipelineSection}
     >
       {view === "home" ? (
+        <DepartmentWorkspace user={user} />
+      ) : view === "sales" && canAccessPage(user, view) ? (
         <WorkspaceHome user={user} />
+      ) : ((isDepartmentPage(view) && view !== "sales") ||
+          view === "engineering-dashboard") &&
+        canAccessPage(user, view) ? (
+        <DepartmentWorkspace user={user} department={view} />
       ) : (
         <main className={`page-shell ${view === "admin" ? commercial.admin : ""}`}>
           {requiresDashboard && error && (

@@ -12,7 +12,7 @@ import {
   workspaceModules,
   userAccessPolicy,
 } from "../lib/permissions";
-import { salesPages } from "../lib/routes";
+import { departmentPages, salesPages } from "../lib/routes";
 import { securityChanged } from "../lib/account-management";
 import { entities } from "../lib/entities";
 import { hasPipelineAccess, pipelineForWeek } from "../lib/pipeline";
@@ -63,14 +63,54 @@ test("Finance readers have only their selected modules and China Entity scope", 
 });
 
 test("An account without Sales Performance access cannot open any Sales subpage", () => {
-  const arOnly: User = { ...finance, access: { modules: ["ar-aging"], export: true } };
-  for (const page of salesPages) assert.equal(canAccessPage(arOnly, page), false);
+  const arOnly: User = {
+    ...finance,
+    access: { modules: ["ar-aging"], export: true },
+  };
+  for (const page of salesPages)
+    assert.equal(canAccessPage(arOnly, page), false);
+});
+
+test("Department navigation and direct links follow the same module grants", () => {
+  const allowed = (user: User) =>
+    departmentPages.filter((page) => canAccessPage(user, page));
+  const india: User = {
+    ...finance,
+    role: "editor",
+    permissions: { ddi: ["view", "edit"] },
+    access: { modules: ["overview"], export: true },
+  };
+  const engineer: User = {
+    ...finance,
+    permissions: {},
+    access: { modules: ["engineering-dashboard"], export: false },
+  };
+  const admin: User = { ...finance, role: "superadmin", access: undefined };
+  assert.deepEqual(allowed(admin), departmentPages);
+  assert.deepEqual(allowed(india), ["sales"]);
+  assert.deepEqual(allowed(finance), ["sales"]);
+  assert.deepEqual(allowed(engineer), ["engineering"]);
+  assert.equal(canAccessPage(engineer, "engineering-dashboard"), true);
+  assert.equal(canAccessPage(engineer, "overview"), false);
+  assert.equal(canAccessPage(engineer, "quotation"), false);
+  assert.equal(canAccessPage(finance, "engineering-dashboard"), false);
+  assert.equal(
+    canAccessPage({ ...finance, access: undefined }, "engineering-dashboard"),
+    false,
+  );
+  assert.deepEqual(
+    allowed({ ...finance, access: { modules: ["quotation"], export: true } }),
+    ["extra-tools"],
+  );
+  assert.deepEqual(allowed({ ...admin, disabled: true }), []);
 });
 
 test("Account access editing preserves legacy defaults and disabled account configuration", () => {
   const legacy = { ...finance, access: undefined };
   assert.deepEqual(userAccessPolicy(legacy), {
-    modules: workspaceModules,
+    modules: workspaceModules.filter(
+      (module) => module !== "engineering-dashboard",
+    ),
     export: true,
   });
   assert.deepEqual(userAccessPolicy({ ...finance, disabled: true }), {
@@ -86,7 +126,7 @@ test("Account access editing preserves legacy defaults and disabled account conf
   );
   const policy = userAccessPolicy(legacy);
   policy.modules.pop();
-  assert.equal(workspaceModules.length, 5);
+  assert.equal(workspaceModules.length, 6);
 });
 
 test("Module and export changes revoke sessions without treating module order as a permission change", () => {
@@ -121,7 +161,10 @@ test("Module and export changes revoke sessions without treating module order as
   assert.equal(
     securityChanged(
       { ...finance, access: undefined },
-      { ...finance, access: { modules: [...workspaceModules], export: true } },
+      {
+        ...finance,
+        access: userAccessPolicy({ ...finance, access: undefined }),
+      },
     ),
     false,
   );
@@ -140,7 +183,10 @@ test("Module policies validate their fields and preserve existing account permis
   const legacy = { ...finance, access: undefined };
   assert.equal(canExportData(legacy), true);
   for (const module of workspaceModules)
-    assert.equal(canAccessModule(legacy, module), true);
+    assert.equal(
+      canAccessModule(legacy, module),
+      module !== "engineering-dashboard",
+    );
   assert.equal(
     canAccessModule({ ...finance, disabled: true }, "overview"),
     false,

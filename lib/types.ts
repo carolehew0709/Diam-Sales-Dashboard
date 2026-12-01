@@ -5,7 +5,13 @@ import type { MonthlyTarget } from "./monthly-target";
 export type Role =
   "superadmin" | "region_admin" | "editor" | "viewer" | "audit_viewer";
 export type Permission = "view" | "edit";
-export type WorkspaceModule = "overview" | "pipeline" | "sales-operations" | "ar-aging" | "quotation";
+export type WorkspaceModule =
+  | "overview"
+  | "pipeline"
+  | "sales-operations"
+  | "ar-aging"
+  | "quotation"
+  | "engineering-dashboard";
 export type User = {
   id: string;
   name: string;

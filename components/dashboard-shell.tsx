@@ -3,6 +3,7 @@ import { useI18n } from "@/components/i18n-provider";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  isDepartmentPage,
   isSalesPage,
   pagePath,
   pipelineSections,
@@ -20,7 +21,7 @@ import { AccountMenu } from "./account-menu";
 import { LanguageSwitcher } from "./language-switcher";
 import { hasReceivablesAccess } from "@/lib/receivables";
 import { hasPipelineAccess } from "@/lib/pipeline";
-import { canAccessModule, canExportData } from "@/lib/permissions";
+import { canAccessDepartment, canAccessModule, canExportData } from "@/lib/permissions";
 import { ExportAccess } from "./export-access";
 import styles from "./dashboard-shell.module.css";
 export function DashboardShell({
@@ -41,6 +42,13 @@ export function DashboardShell({
   const { tr, locale } = useI18n();
   const header = useDashboardNavigation(page, locale);
   const onSalesPage = isSalesPage(page);
+  const salesWorkspace = page === "sales";
+  const departmentPage = isDepartmentPage(page);
+  const tools = page === "extra-tools" || page === "quotation";
+  const engineering = page === "engineering" || page === "engineering-dashboard";
+  const showSalesNavigation =
+    page !== "home" && !tools && !engineering &&
+    (!departmentPage || salesWorkspace) && canAccessDepartment(user, "sales");
   const salesAccess = canAccessModule(user, "overview");
   const quotation = page === "quotation";
   const pipeline = page === "pipeline";
@@ -64,7 +72,7 @@ export function DashboardShell({
   return (
     <ExportAccess.Provider value={canExportData(user)}>
       <header
-        className={`topbar dashboard-header ${styles.header} ${page === "home" || quotation || salesOps ? "home-header" : ""}`}
+        className={`topbar dashboard-header ${styles.header} ${page === "home" || departmentPage || engineering || quotation || salesOps ? "home-header" : ""}`}
         ref={header}
       >
         <div className="brand">
@@ -93,7 +101,31 @@ export function DashboardShell({
           >
             <House size={13} aria-hidden="true" /> {tr("nav.home")}
           </Link>
-          {salesAccess && (
+          {showSalesNavigation && (
+            <Link
+              href={pagePath(locale, "sales")}
+              aria-current={salesWorkspace ? "page" : undefined}
+            >
+              {tr("departments.sales")}
+            </Link>
+          )}
+          {tools && canAccessDepartment(user, "extra-tools") && (
+            <Link
+              href={pagePath(locale, "extra-tools")}
+              aria-current={page === "extra-tools" ? "page" : undefined}
+            >
+              {tr("departments.extraTools")}
+            </Link>
+          )}
+          {engineering && canAccessDepartment(user, "engineering") && (
+            <Link
+              href={pagePath(locale, "engineering")}
+              aria-current={page === "engineering" ? "page" : undefined}
+            >
+              {tr("departments.engineering")}
+            </Link>
+          )}
+          {showSalesNavigation && salesAccess && (
             <Link
               href={pagePath(locale, "overview")}
               aria-current={onSalesPage ? "page" : undefined}
@@ -101,7 +133,7 @@ export function DashboardShell({
               {tr("nav.performance")}
             </Link>
           )}
-          {hasReceivablesAccess(user) && (
+          {showSalesNavigation && hasReceivablesAccess(user) && (
             <Link
               href={pagePath(locale, "ar-aging")}
               scroll={false}
@@ -118,7 +150,7 @@ export function DashboardShell({
               {tr("quote.title")}
             </Link>
           )}
-          {pipelineAccess && (
+          {showSalesNavigation && pipelineAccess && (
             <Link
               href={pagePath(locale, "pipeline")}
               aria-current={pipeline ? "page" : undefined}
@@ -126,7 +158,7 @@ export function DashboardShell({
               {tr("pipeline.title")}
             </Link>
           )}
-          {canAccessModule(user, "sales-operations") && (
+          {showSalesNavigation && canAccessModule(user, "sales-operations") && (
             <Link
               href={pagePath(locale, "sales-operations")}
               aria-current={salesOps ? "page" : undefined}
@@ -159,7 +191,8 @@ export function DashboardShell({
           </nav>
         )}
         <div className="topbar-actions">
-          {page !== "home" &&
+          {showSalesNavigation &&
+            !salesWorkspace &&
             !standalone &&
             ["superadmin", "region_admin", "editor"].includes(user.role) && (
               <Link

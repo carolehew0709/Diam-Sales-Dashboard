@@ -1,33 +1,58 @@
 import type { Entity, User, WorkspaceModule } from "./types";
-import { isSalesPage, type Page } from "./routes";
+import {
+  isDepartmentPage,
+  isSalesPage,
+  type DepartmentPage,
+  type Page,
+} from "./routes";
 
-export const workspaceModules: WorkspaceModule[] = [
+const salesModules: WorkspaceModule[] = [
   "overview",
   "pipeline",
   "sales-operations",
   "ar-aging",
-  "quotation",
 ];
+export const workspaceModules: WorkspaceModule[] = [
+  ...salesModules,
+  "quotation",
+  "engineering-dashboard",
+];
+
+function configuredModule(user: User, module: WorkspaceModule) {
+  return user.access
+    ? user.access.modules.includes(module)
+    : module !== "engineering-dashboard" || user.role === "superadmin";
+}
 
 /** Configured access for editing, including disabled accounts and legacy defaults. */
 export function userAccessPolicy(user: User): NonNullable<User["access"]> {
   return {
-    modules: workspaceModules.filter(
-      (module) =>
-        user.access === undefined || user.access.modules.includes(module),
+    modules: workspaceModules.filter((module) =>
+      configuredModule(user, module),
     ),
     export: user.access?.export !== false,
   };
 }
 
 export function canAccessModule(user: User, module: WorkspaceModule) {
-  return (
-    !user.disabled &&
-    (user.access === undefined || user.access.modules.includes(module))
-  );
+  return !user.disabled && configuredModule(user, module);
+}
+
+export function canAccessDepartment(user: User, page: DepartmentPage) {
+  switch (page) {
+    case "sales":
+      return salesModules.some((module) => canAccessModule(user, module));
+    case "engineering":
+      return canAccessModule(user, "engineering-dashboard");
+    case "extra-tools":
+      return canAccessModule(user, "quotation");
+    case "logistics":
+      return canManageUsers(user);
+  }
 }
 
 export function canAccessPage(user: User, page: Page) {
+  if (isDepartmentPage(page)) return canAccessDepartment(user, page);
   const module =
     isSalesPage(page) || page === "analysis" || page === "business-units"
       ? "overview"

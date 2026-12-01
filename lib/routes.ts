@@ -30,8 +30,21 @@ export const pipelineSectionLabels: Record<PipelineSection, MessageKey> = {
 export function isPipelineSection(value: string): value is PipelineSection {
   return pipelineSections.some((section) => section === value);
 }
+export const departmentPages = [
+  "sales",
+  "engineering",
+  "logistics",
+  "extra-tools",
+] as const;
+export type DepartmentPage = (typeof departmentPages)[number];
+
+export function isDepartmentPage(value: string): value is DepartmentPage {
+  return departmentPages.some((page) => page === value);
+}
 export const pages = [
   "home",
+  ...departmentPages,
+  "engineering-dashboard",
   ...salesPages,
   "ar-aging",
   "pipeline",

@@ -12,6 +12,7 @@ const labels: Record<WorkspaceModule, MessageKey> = {
   "sales-operations": "nav.salesOperations",
   "ar-aging": "ar.nav",
   quotation: "quote.title",
+  "engineering-dashboard": "departments.engineeringDashboard",
 };
 
 export function AccountModuleAccess({

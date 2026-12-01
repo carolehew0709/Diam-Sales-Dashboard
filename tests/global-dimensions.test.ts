@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import source from "../data/apac-dashboard.json";
 import customerSource from "../data/customer-analysis.json";
-import { defaultFilters, filtersFrom, getDashboardSnapshot } from "../lib/dashboard";
+import { actualSalesForYear, defaultFilters, filtersFrom, getDashboardSnapshot } from "../lib/dashboard";
 import { customerAnalysisView } from "../lib/customer-analysis";
 import { customerMetrics } from "../lib/customer-metrics";
 import { customerName, orderCustomerName, orderCustomerKey, salesTeamState } from "../lib/sales-teams";
 import { reportingState } from "../lib/intercompany";
 import { emptySnapshot } from "../lib/workbook-parser";
-import { dashboardFilterKey, customerAnalysisQuery } from "../lib/dashboard-presentation";
+import { dashboardFilterKey, customerAnalysisQuery, scopedSalesHeadline } from "../lib/dashboard-presentation";
 import type { Store, User } from "../lib/types";
 
 const admin: User = { id: "test", name: "Test", email: "test@example.com", role: "superadmin", region: "APAC", crossRegionView: false, permissions: {} };
@@ -67,6 +67,23 @@ test("customer identity participates in stale-export cancellation and parsed/que
   assert.notEqual(customerAnalysisQuery(filters, ""), customerAnalysisQuery(defaultFilters, ""));
   assert.equal(filtersFrom(new URL("https://example.com/api/dashboard?customer=Coty")).customer, "Coty");
   assert.equal(dashboardFilterKey({ ...defaultFilters, customer: undefined }), dashboardFilterKey(defaultFilters));
+});
+
+test("scoped headlines show only attributable sales or Prospect", () => {
+  const amounts = { sales: null, base: null, orderbook: 11 };
+  assert.deepEqual(scopedSalesHeadline(defaultFilters, amounts), { label: "metric.ob", value: 11 });
+  assert.deepEqual(scopedSalesHeadline({ scenario: "Sales" }, amounts), { label: "metric.salesDate", value: null });
+  const actual = { ...amounts, sales: 30, base: 41 };
+  assert.deepEqual(scopedSalesHeadline(defaultFilters, actual), { label: "metric.baseOB", value: 41 });
+  assert.deepEqual(scopedSalesHeadline({ scenario: "Sales" }, actual), { label: "metric.salesDate", value: 30 });
+
+  const scoped = getDashboardSnapshot(state, admin, { ...defaultFilters, customer: "SEPHORA" });
+  const row = scoped.rows.find((candidate) => candidate.snapshot)!;
+  const snapshot = {
+    ...row.snapshot!,
+    policyMetrics: { "2026:all": { sales: 999 } },
+  };
+  assert.equal(actualSalesForYear({ ...row, snapshot }, defaultFilters), null);
 });
 
 test("dimension projection keeps unknown delivery allocations missing", () => {

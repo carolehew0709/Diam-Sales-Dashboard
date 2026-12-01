@@ -40,6 +40,7 @@ import { AdminPanel } from "@/components/admin-panel";
 import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
 import { MonthlyTargetGraphic } from "@/components/monthly-target-graphic";
 import { SalesTeamWorkspace } from "@/components/sales-team-workspace";
+import { SalesDimensionWorkspace } from "@/components/sales-dimension-workspace";
 import {
   SalesGraphics,
   BusinessUnitGraphics,
@@ -55,6 +56,7 @@ import { salesNumber } from "@/lib/chart-tooltip";
 import styles from "./sales-performance.module.css";
 import {
   dashboardFilterKey,
+  scopedSalesHeadline,
   showProspectForecast,
 } from "@/lib/dashboard-presentation";
 import {
@@ -336,6 +338,22 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
   const dimensionScoped =
     (!!filters.salesTeam && filters.salesTeam !== "all") ||
     (!!filters.customer && filters.customer !== "all");
+  const salesOnly = filters.scenario === "Sales";
+  const salesToDate = sumKnown(
+    data.rows.map((row) => actualSalesForYear(row, filters)),
+  );
+  const headline = scopedSalesHeadline(filters, {
+    sales: salesToDate,
+    base: t.base,
+    orderbook: t.orderbook,
+  });
+  const regionHeadline = scopedSalesHeadline(filters, {
+    sales: sumKnown(
+      data.regionRows.map((row) => actualSalesForYear(row, filters)),
+    ),
+    base: data.regionTotal.base,
+    orderbook: data.regionTotal.orderbook,
+  });
   return (
     <>
       {dimensionScoped && (
@@ -377,18 +395,24 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
             </small>
             <strong>
               {formatK(
-                filters.scenario === "Sales"
-                  ? sumKnown(
-                      data.regionRows.map((r) => chinaStripAmount(r, filters)),
-                    )
-                  : data.regionTotal.base,
+                dimensionScoped
+                  ? regionHeadline.value
+                  : salesOnly
+                    ? sumKnown(
+                        data.regionRows.map((r) =>
+                          chinaStripAmount(r, filters),
+                        ),
+                      )
+                    : data.regionTotal.base,
               )}{" "}
               <em>kEUR</em>
             </strong>
             <span>
-              {filters.scenario === "Sales"
-                ? tr("metric.salesDate")
-                : tr("china.known")}
+              {dimensionScoped && regionHeadline.label !== "metric.baseOB"
+                ? tr(regionHeadline.label)
+                : salesOnly
+                  ? tr("metric.salesDate")
+                  : tr("china.known")}
             </span>
           </button>
           {[...data.regionRows]
@@ -397,40 +421,54 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
                 ["dhk", "ddc", "dcp"].indexOf(a.entity.id) -
                 ["dhk", "ddc", "dcp"].indexOf(b.entity.id),
             )
-            .map((r) => (
-              <button
-                key={r.entity.id}
-                className={
-                  filters.bu === r.entity.businessUnit ? "selected" : ""
-                }
-                onClick={() => selectEntity(r.entity.id)}
-              >
-                <small>
-                  {r.entity.code} · {display(r.entity.description)}
-                </small>
-                <strong>
-                  {formatK(chinaStripAmount(r, filters))} <em>kEUR</em>
-                </strong>
-                <span>
-                  {filters.scenario === "Sales" ? (
-                    `${tr("metric.salesDate")} · `
-                  ) : (
-                    <>
-                      {r.entity.id === "ddc" &&
-                        filters.year === 2026 &&
-                        `${tr("metric.baseOB")} · `}
-                      {r.entity.id === "dcp" &&
-                        filters.year === 2026 &&
-                        r.snapshot?.sourceCells.dcpReporting &&
-                        `${tr(filters.salesType === "external" ? "metric.baseOB" : "metric.salesDate")} · `}
-                    </>
-                  )}
-                  {r.snapshot
-                    ? `W${data.graphics.teamKpiSource ? (r.snapshot.teamActualSource?.week ?? r.snapshot.week) : r.snapshot.week} · ${r.metrics.budget === null ? tr("china.budgetReview") : tr("china.sourceReview")}`
-                    : tr("china.pending")}
-                </span>
-              </button>
-            ))}
+            .map((r) => {
+              const rowHeadline = scopedSalesHeadline(filters, {
+                sales: actualSalesForYear(r, filters),
+                base: r.metrics.base,
+                orderbook: r.metrics.orderbook,
+              });
+              return (
+                <button
+                  key={r.entity.id}
+                  className={
+                    filters.bu === r.entity.businessUnit ? "selected" : ""
+                  }
+                  onClick={() => selectEntity(r.entity.id)}
+                >
+                  <small>
+                    {r.entity.code} · {display(r.entity.description)}
+                  </small>
+                  <strong>
+                    {formatK(
+                      dimensionScoped
+                        ? rowHeadline.value
+                        : chinaStripAmount(r, filters),
+                    )}{" "}
+                    <em>kEUR</em>
+                  </strong>
+                  <span>
+                    {dimensionScoped ? (
+                      `${tr(rowHeadline.label)} · `
+                    ) : salesOnly ? (
+                      `${tr("metric.salesDate")} · `
+                    ) : (
+                      <>
+                        {r.entity.id === "ddc" &&
+                          filters.year === 2026 &&
+                          `${tr("metric.baseOB")} · `}
+                        {r.entity.id === "dcp" &&
+                          filters.year === 2026 &&
+                          r.snapshot?.sourceCells.dcpReporting &&
+                          `${tr(filters.salesType === "external" ? "metric.baseOB" : "metric.salesDate")} · `}
+                      </>
+                    )}
+                    {r.snapshot
+                      ? `W${data.graphics.teamKpiSource ? (r.snapshot.teamActualSource?.week ?? r.snapshot.week) : r.snapshot.week} · ${r.metrics.budget === null ? tr("china.budgetReview") : tr("china.sourceReview")}`
+                      : tr("china.pending")}
+                  </span>
+                </button>
+              );
+            })}
         </section>
       )}
       {!data.rows.length && (
@@ -477,20 +515,22 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
           }
         />
         <MetricCard
-          label={tr("metric.baseOB")}
-          value={formatK(t.base)}
-          note={tr("notes.base", { note: partial("base") })}
+          label={tr(dimensionScoped ? headline.label : "metric.baseOB")}
+          value={formatK(dimensionScoped ? headline.value : t.base)}
+          note={
+            dimensionScoped && headline.label !== "metric.baseOB"
+              ? tr(
+                  headline.label === "metric.ob"
+                    ? "filters.scopeProspectNote"
+                    : "filters.scopeSalesNote",
+                )
+              : tr("notes.base", { note: partial("base") })
+          }
         >
           <div className="kpi-sales-split">
             <div>
               <span>{tr("metric.salesDate")}</span>
-              <strong>
-                {formatK(
-                  sumKnown(
-                    data.rows.map((row) => actualSalesForYear(row, filters)),
-                  ),
-                )}
-              </strong>
+              <strong>{formatK(salesToDate)}</strong>
             </div>
             <div>
               <span>{tr("metric.ob")}</span>
@@ -745,35 +785,55 @@ const DashboardView = memo(function DashboardView({
 }) {
   const { tr, locale } = useI18n();
   const [customerMonth, setCustomerMonth] = useState("");
-  const filters = data.filters;
-  const summary = <SalesPeriodSummary data={data} setFilters={setFilters} />;
+  const customerCharts = (
+    source: Dashboard,
+    variant: "overview" | "customer",
+  ) => (
+    <CustomerGraphics
+      filters={source.filters}
+      revision={source.revision}
+      latest={source.latestCustomerAnalysis}
+      variant={variant}
+      month={customerMonth}
+      setMonth={setCustomerMonth}
+    >
+      {variant === "customer" && <KeyCustomerOrders data={source} />}
+    </CustomerGraphics>
+  );
   return (
     <>
-      <SalesPageHeading data={data} page={page} />
-      {page === "sales-team" ? (
-        <SalesTeamWorkspace data={data} summary={summary} />
+      {page === "sales-team" || page === "customer" ? (
+        <SalesDimensionWorkspace
+          key={page}
+          data={data}
+          includeTeam={page === "sales-team"}
+          heading={(visible) => <SalesPageHeading data={visible} page={page} />}
+        >
+          {(visible) => (
+            <>
+              <SalesPeriodSummary data={visible} setFilters={setFilters} />
+              {page === "sales-team" ? (
+                <SalesTeamWorkspace data={data} visible={visible} />
+              ) : (
+                customerCharts(visible, "customer")
+              )}
+            </>
+          )}
+        </SalesDimensionWorkspace>
       ) : (
         <>
+          <SalesPageHeading data={data} page={page} />
           <DashboardFilters data={data} />
-          {(page === "overview" || page === "customer") && summary}
+          {page === "overview" && (
+            <>
+              <SalesPeriodSummary data={data} setFilters={setFilters} />
+              <ExecutiveOverview data={data} setFilters={setFilters} />
+              {customerCharts(data, "overview")}
+            </>
+          )}
+          {page === "management-checks" && <ManagementChecks data={data} />}
         </>
       )}
-      {page === "overview" && (
-        <ExecutiveOverview data={data} setFilters={setFilters} />
-      )}
-      {(page === "overview" || page === "customer") && (
-        <CustomerGraphics
-          filters={filters}
-          revision={data.revision}
-          latest={data.latestCustomerAnalysis}
-          variant={page}
-          month={customerMonth}
-          setMonth={setCustomerMonth}
-        >
-          {page === "customer" && <KeyCustomerOrders data={data} />}
-        </CustomerGraphics>
-      )}
-      {page === "management-checks" && <ManagementChecks data={data} />}
       <footer className="apac-footer">
         <span>{tr("footer.title")}</span>
         <span>

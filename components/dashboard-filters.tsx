@@ -63,16 +63,21 @@ export function Segmented({
 /** Draft controls update immediately; the memoized dashboard keeps its applied snapshot. */
 export function DashboardFilters({
   data,
-  teamFilters,
+  dimensionFilters,
+  dimensionLayout,
+  scopePending = false,
+  scenarioProspect = data.totals.prospect,
 }: {
   data: Dashboard;
-  teamFilters?: ReactNode;
+  dimensionFilters?: ReactNode;
+  dimensionLayout?: "team" | "customer";
+  scopePending?: boolean;
+  scenarioProspect?: number | null;
 }) {
   const state = useContext(DashboardFilterState);
   if (!state) throw new Error("DashboardFilterState is required");
   const { filters: requestedFilters, setFilters, pending } = state;
   const { tr, display } = useI18n();
-  const t = data.totals;
   const filterBar = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = filterBar.current;
@@ -97,9 +102,9 @@ export function DashboardFilters({
   return (
     <>
       <section
-        className={`filter-bar sales-filter-bar ${styles.globalFilters}${teamFilters ? ` ${styles.teamFilters}` : ""}`}
+        className={`filter-bar sales-filter-bar ${styles.globalFilters} ${dimensionLayout === "team" ? styles.teamFilters : dimensionLayout === "customer" ? styles.customerFilters : ""}`}
         ref={filterBar}
-        data-updating={pending || undefined}
+        data-updating={pending || scopePending || undefined}
         aria-label={tr("filters.global")}
       >
         <div className="filter-field">
@@ -152,7 +157,7 @@ export function DashboardFilters({
             ))}
           </select>
         </div>
-        {teamFilters}
+        {dimensionFilters}
         <Segmented
           label={tr("filters.years")}
           value={String(requestedFilters.year)}
@@ -179,7 +184,7 @@ export function DashboardFilters({
             {
               value: "Sales + Prospect",
               label: tr(
-                t.prospect !== null && t.prospect !== 0
+                scenarioProspect !== null && scenarioProspect !== 0
                   ? "metric.salesProspectP1"
                   : "metric.salesProspect",
               ),
@@ -209,7 +214,7 @@ export function DashboardFilters({
             })
           }
         />
-        <UpdateStatus pending={pending} />
+        <UpdateStatus pending={pending || scopePending} />
       </section>
       <p className={styles.roundingNote}>{tr("graphics.roundedDisplay")}</p>
     </>

@@ -310,6 +310,7 @@ function CustomerGraphicsView({
           <label className="graphics-month-select">
             {tr("graphics.sourceMonth")}
             <select
+              title={tr("graphics.sourceMonthScope")}
               value={selectedMonth || view.months[0]}
               onChange={(e) => setMonth(e.target.value)}
             >

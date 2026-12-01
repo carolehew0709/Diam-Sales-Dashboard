@@ -41,3 +41,15 @@ export function showProspectForecast(
     metrics.scenario !== metrics.base
   );
 }
+
+/** Give a sourced partial amount its own label instead of calling it a combined total. */
+export function scopedSalesHeadline(
+  filters: Pick<Filters, "scenario">,
+  amounts: { sales: Amount; base: Amount; orderbook: Amount },
+) {
+  if (filters.scenario === "Sales")
+    return { label: "metric.salesDate", value: amounts.sales } as const;
+  if (amounts.sales === null && amounts.orderbook !== null)
+    return { label: "metric.ob", value: amounts.orderbook } as const;
+  return { label: "metric.baseOB", value: amounts.base } as const;
+}

@@ -268,7 +268,9 @@ export function actualSalesForYear(
   row: { snapshot?: Snapshot; metrics: Metric },
   filters: Pick<Filters, "year" | "salesType">,
 ): Amount {
-  const approvedSales = row.snapshot?.policyMetrics?.[`${filters.year}:${filters.salesType}`]?.sales;
+  const approvedSales = !row.snapshot?.teamScope
+    ? row.snapshot?.policyMetrics?.[`${filters.year}:${filters.salesType}`]?.sales
+    : undefined;
   if (approvedSales !== undefined) return approvedSales;
   return row.snapshot?.year === filters.year ? row.metrics.sales : null;
 }

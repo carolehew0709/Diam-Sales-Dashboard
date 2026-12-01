@@ -26,6 +26,11 @@ cost totals. If the quotation uses a different currency, enter its conversion
 rate per EUR. Line amounts use the two-decimal quoted price, and the quotation
 total is the sum of the line amounts.
 
+An optional additional quoted amount per unit uses the quotation currency and
+is added after the cost markup, before rounding the unit price to two decimals.
+Quantity units and item remarks carry through to the Excel export. Additional
+amounts retain their input precision in the calculation.
+
 The Excel export includes item details, pictures, quantity, cost per unit,
 quoted unit price, line amount and total. The cost is a snapshot of the browser
 calculation. The workbook formulas let the exported price, line amount and

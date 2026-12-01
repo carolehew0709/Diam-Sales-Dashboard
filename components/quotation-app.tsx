@@ -133,6 +133,8 @@ export default function QuotationApp() {
         markupLabel: tr("quote.markup"),
         currency,
         totalLabel: tr("quote.total"),
+        additionalChargeLabel: tr("quote.additionalCharge"),
+        remarkLabel: tr("quote.remark"),
       });
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const link = document.createElement("a");
@@ -151,6 +153,7 @@ export default function QuotationApp() {
     costSource: "quote.badCostSource",
     costUnits: "quote.badCostUnits",
     exchange: "quote.badExchange",
+    additionalCharge: "quote.badAdditionalCharge",
   };
 
   return (

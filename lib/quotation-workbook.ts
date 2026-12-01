@@ -17,6 +17,9 @@ export type QuoteLine = {
   picture: { data: string; width: number; height: number } | null;
   size: string;
   quantity: string;
+  quantityUnit?: string;
+  additionalCharge?: string;
+  remark?: string;
   sheet: string;
   source: string;
   costUnits: string;
@@ -246,7 +249,9 @@ export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, 
   const cost = addresses.reduce((sum, address) => sum + toNumber(calc.value(address)), 0) * fx / count;
   if (!Number.isFinite(cost) || cost < 0) throw new Error("costSource");
   const margin = Number(markup);
-  const candidate = cost * (1 + margin / 100);
+  const additionalCharge = Number(line.additionalCharge ?? 0);
+  if (!Number.isFinite(additionalCharge) || additionalCharge < 0) throw new Error("additionalCharge");
+  const candidate = cost * (1 + margin / 100) + additionalCharge;
   const unit = markup.trim() !== "" && margin >= 0 && Number.isFinite(candidate) ? candidate : null;
   const unitCents = unit === null ? null : Math.round((unit + Number.EPSILON * unit) * 100);
   const quantity = Number(line.quantity);

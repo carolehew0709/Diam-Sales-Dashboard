@@ -74,6 +74,19 @@ export function QuotationCostEditor({ sheet, line, update, standards, updateStan
           </label>
         </div>
       </div>
+      <div className={styles.costControls}>
+        <label>{tr("quote.additionalCharge")}
+          <input type="number" min="0" step="any" value={line.additionalCharge ?? ""} placeholder="0"
+            onChange={(event) => update({ additionalCharge: event.target.value })} />
+        </label>
+        <label>{tr("quote.quantityUnit")}
+          <input value={line.quantityUnit ?? ""} onChange={(event) => update({ quantityUnit: event.target.value })} />
+        </label>
+        <label>{tr("quote.remark")}
+          <textarea value={line.remark ?? ""} onChange={(event) => update({ remark: event.target.value })} />
+        </label>
+      </div>
+      <p className={styles.note}>{tr("quote.additionalChargeHint")}</p>
       <p className={styles.note}>{tr("quote.costSourceHint")}</p>
       {rates.length > 0 && (
         <section className={styles.rates} aria-labelledby="quote-standards">

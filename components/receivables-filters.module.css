@@ -243,3 +243,6 @@
   color: inherit;
   font: inherit;
 }
+.anchor {
+  scroll-margin-top: calc(var(--dashboard-header-height, 72px) + 92px);
+}

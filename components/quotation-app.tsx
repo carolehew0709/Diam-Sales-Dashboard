@@ -2,12 +2,13 @@
 
 import { useContext, useMemo, useRef, useState } from "react";
 import { ExportAccess } from "./export-access";
-import { Calculator, Download, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
+import { Download, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type QuoteLine } from "@/lib/quotation-workbook";
 import { QuotationCostEditor } from "./quotation-cost-editor";
 import styles from "./quotation.module.css";
+import commercial from "./commercial.module.css";
 
 const columns = ["item", "description", "picture", "size", "quantity", "cost", "unit", "amount"] as const;
 const currencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
@@ -154,9 +155,9 @@ export default function QuotationApp() {
 
   return (
     <div className={styles.workspace}>
-      <header className={styles.hero}>
+      <header className={commercial.header}>
         <div>
-          <h1><Calculator size={27} aria-hidden="true" />{tr("quote.title")}</h1>
+          <h1>{tr("quote.title")}</h1>
           <p>{tr("quote.intro")}</p>
         </div>
         <label className={styles.filePicker}>

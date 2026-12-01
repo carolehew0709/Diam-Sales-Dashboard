@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import {
   pipelineStages,
   pipelineStatuses,
+  type PipelineStage,
   type Opportunity,
 } from "@/lib/pipeline";
 import {
@@ -19,10 +20,12 @@ function Table({
   title,
   columns,
   rows,
+  sticky = false,
 }: {
   title: string;
   columns: string[];
   rows: { key: string; cells: ReactNode[] }[];
+  sticky?: boolean;
 }) {
   const { tr } = useI18n();
   return (
@@ -32,7 +35,10 @@ function Table({
       role="region"
       aria-label={title}
     >
-      <table className={styles.table} aria-label={title}>
+      <table
+        className={`${styles.table} ${sticky ? styles.stickyTable : ""}`}
+        aria-label={title}
+      >
         <thead>
           <tr>
             {columns.map((column) => (
@@ -86,31 +92,32 @@ export function PipelineStageTeamTable({
 }) {
   const { tr } = useI18n();
   const { amount, rate } = useFormats();
-  const groups = groupPipelineRows(rows, (row) => row.stage ?? "");
-  const teams = [...new Set(rows.map((row) => row.team))].sort();
+  const teams = [...groupPipelineRows(rows, (row) => row.team)].sort(
+    ([a], [b]) => a.localeCompare(b),
+  );
+  const stages: (PipelineStage | "")[] = [...pipelineStages];
+  if (rows.some((row) => !row.stage)) stages.push("");
   return (
     <>
       <Table
         title={title}
+        sticky
         columns={[
-          tr("pipeline.stage"),
-          ...teams.map((team) => team || tr("pipeline.unspecified")),
+          tr("pipeline.salesTeam"),
+          ...stages.map((stage) =>
+            stage ? tr(`pipeline.stage.${stage}`) : tr("pipeline.unspecified"),
+          ),
           tr("pipeline.projects"),
           tr("pipeline.detail.amount"),
           tr("pipeline.detail.winRate"),
         ]}
-        rows={[
-          ...pipelineStages,
-          ...(groups.has("") ? ([""] as const) : []),
-        ].map((stage) => {
-          const value = stageTeamTotals(groups.get(stage) ?? [], teams);
+        rows={teams.map(([team, records]) => {
+          const value = stageTeamTotals(records, stages);
           return {
-            key: stage,
+            key: team,
             cells: [
-              stage
-                ? tr(`pipeline.stage.${stage}`)
-                : tr("pipeline.unspecified"),
-              ...value.byTeam,
+              team || tr("pipeline.unspecified"),
+              ...value.byStage,
               value.projects,
               amount(value.kEUR),
               rate(value.winRate),
@@ -123,7 +130,7 @@ export function PipelineStageTeamTable({
   );
 }
 
-function ExpectedClose({ rows }: { rows: Opportunity[] }) {
+export function ExpectedClose({ rows }: { rows: Opportunity[] }) {
   const { tr, locale } = useI18n();
   const { amount } = useFormats();
   const [yearChoice, setYear] = useState("");
@@ -167,6 +174,7 @@ function ExpectedClose({ rows }: { rows: Opportunity[] }) {
       {year ? (
         <Table
           title={title}
+          sticky
           columns={[
             tr("pipeline.salesTeam"),
             ...months.map(({ label }) => label),
@@ -211,9 +219,71 @@ function ExpectedClose({ rows }: { rows: Opportunity[] }) {
   );
 }
 
-export function PipelineWorkspace({ rows }: { rows: Opportunity[] }) {
+export function PipelineContributions({ rows }: { rows: Opportunity[] }) {
   const { tr } = useI18n();
   const { amount, rate } = useFormats();
+  const opportunities = tr("pipeline.detail.opportunities");
+  const amountTitle = tr("pipeline.detail.amount");
+  return (
+    <div className={styles.rankingPanels}>
+      {(["project", "brand"] as const).map((by) => {
+        const title = tr(
+          by === "project"
+            ? "pipeline.detail.topProjects"
+            : "pipeline.detail.topBrands",
+        );
+        return (
+          <section className={styles.panel} key={by}>
+            <h2>{title}</h2>
+            <Table
+              title={title}
+              columns={[
+                tr(
+                  by === "project"
+                    ? "pipeline.detail.project"
+                    : "pipeline.detail.brand",
+                ),
+                opportunities,
+                amountTitle,
+                tr("pipeline.detail.contribution"),
+              ]}
+              rows={contributionRanking(rows, by).map(
+                ({ key, label, code, count, value, share }) => ({
+                  key,
+                  cells: [
+                    <span className={styles.tableStack}>
+                      {label}
+                      {code && code !== label && <small>{code}</small>}
+                    </span>,
+                    count,
+                    amount(value),
+                    <span className={styles.contribution}>
+                      {rate(share)}
+                      {share !== null && share > 0 && (
+                        <meter
+                          max={1}
+                          value={Math.min(1, share)}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>,
+                  ],
+                }),
+              )}
+            />
+            <p className={styles.note}>
+              {tr("pipeline.detail.contributionBasis")}
+            </p>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export function PipelineDetail({ rows }: { rows: Opportunity[] }) {
+  const { tr } = useI18n();
+  const { amount } = useFormats();
   const opportunities = tr("pipeline.detail.opportunities");
   const amountTitle = tr("pipeline.detail.amount");
   const groupDetails = (field: "salesperson" | "brand") =>
@@ -225,57 +295,32 @@ export function PipelineWorkspace({ rows }: { rows: Opportunity[] }) {
           (b.value ?? -Infinity) - (a.value ?? -Infinity) ||
           a.key.localeCompare(b.key),
       );
+  const [field, setField] = useState<"salesperson" | "brand">("salesperson");
   const peopleTitle = tr("pipeline.detail.people");
   const brandsTitle = tr("pipeline.detail.brands");
   return (
-    <>
-      <div className={styles.rankingPanels}>
-        {(["project", "brand"] as const).map((by) => {
-          const title = tr(
-            by === "project"
-              ? "pipeline.detail.topProjects"
-              : "pipeline.detail.topBrands",
-          );
-          return (
-            <section className={styles.panel} key={by}>
-              <h2>{title}</h2>
-              <Table
-                title={title}
-                columns={[
-                  tr(
-                    by === "project"
-                      ? "pipeline.detail.project"
-                      : "pipeline.detail.brand",
-                  ),
-                  opportunities,
-                  amountTitle,
-                  tr("pipeline.detail.contribution"),
-                ]}
-                rows={contributionRanking(rows, by).map(
-                  ({ key, label, code, count, value, share }) => ({
-                    key,
-                    cells: [
-                      <span className={styles.tableStack}>
-                        {label}
-                        {code && code !== label && <small>{code}</small>}
-                      </span>,
-                      count,
-                      amount(value),
-                      rate(share),
-                    ],
-                  }),
-                )}
-              />
-              <p className={styles.note}>
-                {tr("pipeline.detail.contributionBasis")}
-              </p>
-            </section>
-          );
-        })}
+    <section className={styles.panel}>
+      <div
+        className={styles.segments}
+        role="group"
+        aria-label={tr("pipeline.section.detail")}
+      >
+        <button
+          type="button"
+          aria-pressed={field === "salesperson"}
+          onClick={() => setField("salesperson")}
+        >
+          {peopleTitle}
+        </button>
+        <button
+          type="button"
+          aria-pressed={field === "brand"}
+          onClick={() => setField("brand")}
+        >
+          {brandsTitle}
+        </button>
       </div>
-      <ExpectedClose rows={rows} />
-      <section className={styles.panel}>
-        <h2>{peopleTitle}</h2>
+      {field === "salesperson" ? (
         <Table
           title={peopleTitle}
           columns={[
@@ -298,9 +343,7 @@ export function PipelineWorkspace({ rows }: { rows: Opportunity[] }) {
             ],
           }))}
         />
-      </section>
-      <section className={styles.panel}>
-        <h2>{brandsTitle}</h2>
+      ) : (
         <Table
           title={brandsTitle}
           columns={[
@@ -328,7 +371,7 @@ export function PipelineWorkspace({ rows }: { rows: Opportunity[] }) {
             ],
           }))}
         />
-      </section>
-    </>
+      )}
+    </section>
   );
 }

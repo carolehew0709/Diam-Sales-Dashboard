@@ -13,7 +13,11 @@ import {
 } from "@/lib/pipeline";
 import { useI18n } from "./i18n-provider";
 import { PipelineImport } from "./pipeline-import";
-import { PipelineWorkspace } from "./pipeline-workspace";
+import {
+  ExpectedClose,
+  PipelineContributions,
+  PipelineDetail,
+} from "./pipeline-workspace";
 import { PipelineTrend } from "./pipeline-trend";
 import {
   PipelineStatusPanel,
@@ -117,9 +121,18 @@ function FilterBar({
   );
 }
 
+const pipelineViews = [
+  "overview",
+  "status",
+  "contributions",
+  "forecast",
+  "detail",
+] as const;
+
 export function PipelineApp() {
   const { tr, locale } = useI18n();
   const [data, setData] = useState<PipelineData | null>(null);
+  const [view, setView] = useState<(typeof pipelineViews)[number]>("overview");
   const [week, setWeek] = useState("");
   const [filters, setFilters] = useState(pipelineFilters);
   const [publishable, setPublishable] = useState(false);
@@ -214,8 +227,16 @@ export function PipelineApp() {
     year: "numeric",
     timeZone: "UTC",
   });
+  const importControls = publishable && (
+    <PipelineImport
+      onPublish={(next) => {
+        setWeek(next);
+        setVersion((value) => value + 1);
+      }}
+    />
+  );
   return (
-    <div className={styles.workspace}>
+    <div className={`${styles.workspace} ${styles.pipeline}`}>
       <header className={styles.header}>
         <div>
           <h1>{tr("pipeline.title")}</h1>
@@ -229,7 +250,10 @@ export function PipelineApp() {
               value={week}
               onChange={(event) => setWeek(event.target.value)}
             >
-              <option value="">{tr("pipeline.latest")}</option>
+              <option value="">
+                {tr("pipeline.latest")} ·{" "}
+                {weekLabel(data.weeks[0]).split(" · ")[1]}
+              </option>
               {data.weeks.map((date) => (
                 <option value={date} key={date}>
                   {weekLabel(date)}
@@ -239,14 +263,6 @@ export function PipelineApp() {
           </label>
         )}
       </header>
-      {publishable && (
-        <PipelineImport
-          onPublish={(next) => {
-            setWeek(next);
-            setVersion((value) => value + 1);
-          }}
-        />
-      )}
       {error && (
         <div className={styles.panel} role="alert">
           {tr("pipeline.requestFailed")}{" "}
@@ -277,81 +293,156 @@ export function PipelineApp() {
         )}
         {movement && overview && (
           <>
-            <div className={styles.source}>
-              <strong>{weekLabel(data!.week)}</strong>
-              <span>{scopeText}</span>
-              <span>
-                {[...new Set(current.map((s) => s.fileName))].join(" / ")}
-              </span>
-            </div>
-            <div className={styles.metrics}>
-              {(
-                [
-                  [
-                    "pipeline.ytdAdded",
-                    overview.added,
-                    tr("pipeline.averageOpportunity", {
-                      amount: amount(overview.average),
-                    }),
-                  ],
-                  ["pipeline.ongoingProjects", overview.ongoing, ""],
-                  [
-                    "pipeline.wonProjects",
-                    overview.won,
-                    tr("pipeline.winRate", { rate: rate(overview.won.rate) }),
-                  ],
-                  [
-                    "pipeline.lostProjects",
-                    overview.lost,
-                    tr("pipeline.lossRate", { rate: rate(overview.lost.rate) }),
-                  ],
-                ] as const
-              ).map(([title, value, detail]) => (
-                <article key={title} className={styles.metric}>
-                  <h2 className={styles.metricTitle}>{tr(title)}</h2>
-                  <div className={styles.metricIncome}>
-                    <strong>{amount(value.kEUR)}</strong>
-                    <small>kEUR</small>
-                  </div>
-                  <span>
-                    {tr("pipeline.projectCount", {
-                      count: number.format(value.projects),
-                    })}
-                  </span>
-                  {detail && <b className={styles.metricDetail}>{detail}</b>}
-                  {value.missing > 0 && (
-                    <small className={styles.note}>
-                      {tr("pipeline.incomeMissing", { count: value.missing })}
-                    </small>
+            <div className={styles.pipelineToolbar}>
+              <nav className={styles.viewNav} aria-label={tr("pipeline.title")}>
+                {pipelineViews.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-current={view === item ? "true" : undefined}
+                    onClick={() => setView(item)}
+                  >
+                    {tr(`pipeline.section.${item}`)}
+                  </button>
+                ))}
+              </nav>
+              <details className={styles.sourceDetails}>
+                <summary>
+                  {tr(
+                    publishable
+                      ? "pipeline.section.sourceImport"
+                      : "pipeline.section.source",
                   )}
-                </article>
-              ))}
+                </summary>
+                <div className={styles.sourceBody}>
+                  <strong>{weekLabel(data!.week)}</strong>
+                  <p>{scopeText}</p>
+                  <p>
+                    {[...new Set(current.map((s) => s.fileName))].join(" / ")}
+                  </p>
+                  <p>{tr("pipeline.overviewBasis")}</p>
+                  <p>{tr("pipeline.incomeBasis", pipelineFx)}</p>
+                  {(excluded.expired > 0 || excluded.approved > 0) && (
+                    <p>{tr("pipeline.sourceExceptions", excluded)}</p>
+                  )}
+                  {movement.undatedLosses > 0 && (
+                    <p>
+                      {tr("pipeline.undated", {
+                        count: movement.undatedLosses,
+                      })}
+                    </p>
+                  )}
+                </div>
+                {importControls}
+              </details>
             </div>
-            <p className={styles.note}>{tr("pipeline.overviewBasis")}</p>
-            <p className={styles.note}>
-              {tr("pipeline.incomeBasis", {
-                rmb: income.format(pipelineFx.RMB),
-                usd: income.format(pipelineFx.USD),
-                hkd: income.format(pipelineFx.HKD),
-              })}
-            </p>
-            {(excluded.expired > 0 || excluded.approved > 0) && (
-              <p className={styles.note}>
-                {tr("pipeline.sourceExceptions", excluded)}
-              </p>
+            {view === "overview" && (
+              <>
+                <div className={styles.metrics}>
+                  {(
+                    [
+                      [
+                        "pipeline.ytdAdded",
+                        overview.added,
+                        tr("pipeline.averageOpportunity", {
+                          amount: amount(overview.average),
+                        }),
+                      ],
+                      ["pipeline.ongoingProjects", overview.ongoing, ""],
+                      [
+                        "pipeline.wonProjects",
+                        overview.won,
+                        tr("pipeline.winRate", {
+                          rate: rate(overview.won.rate),
+                        }),
+                      ],
+                      [
+                        "pipeline.lostProjects",
+                        overview.lost,
+                        tr("pipeline.lossRate", {
+                          rate: rate(overview.lost.rate),
+                        }),
+                      ],
+                    ] as const
+                  ).map(([title, value, detail]) => (
+                    <article key={title} className={styles.metric}>
+                      <h2 className={styles.metricTitle}>{tr(title)}</h2>
+                      <div className={styles.metricIncome}>
+                        <strong>{amount(value.kEUR)}</strong>
+                        <small>kEUR</small>
+                      </div>
+                      <span>
+                        {tr("pipeline.projectCount", {
+                          count: number.format(value.projects),
+                        })}
+                      </span>
+                      {detail && (
+                        <b className={styles.metricDetail}>{detail}</b>
+                      )}
+                      {value.missing > 0 && (
+                        <small className={styles.note}>
+                          {tr("pipeline.incomeMissing", {
+                            count: value.missing,
+                          })}
+                        </small>
+                      )}
+                    </article>
+                  ))}
+                </div>
+                <PipelineStatusPanel
+                  rows={rows}
+                  reference={reference}
+                  asOf={asOf}
+                  context={chartContext}
+                />
+                <PipelineTrend series={movement.trend} context={chartContext} />
+                <section className={styles.panel}>
+                  <div className={styles.sectionHeading}>
+                    <h2>{tr("pipeline.monthComparison")}</h2>
+                    <span className={styles.status}>
+                      {tr("pipeline.added")}
+                    </span>
+                  </div>
+                  <div className={styles.months}>
+                    <div>
+                      <span>
+                        {month.format(
+                          new Date(`${movement.priorMonth}-01T00:00:00Z`),
+                        )}
+                      </span>
+                      <strong>{number.format(movement.priorMonthAdded)}</strong>
+                    </div>
+                    <div>
+                      <span>
+                        {month.format(
+                          new Date(`${movement.month}-01T00:00:00Z`),
+                        )}{" "}
+                        · {tr("pipeline.monthToDate")}
+                      </span>
+                      <strong>{number.format(movement.monthAdded)}</strong>
+                    </div>
+                    <div>
+                      <span>{tr("pipeline.monthDifference")}</span>
+                      <strong>
+                        {new Intl.NumberFormat(locale, {
+                          signDisplay: "exceptZero",
+                        }).format(
+                          movement.monthAdded - movement.priorMonthAdded,
+                        )}
+                      </strong>
+                    </div>
+                  </div>
+                  <p className={styles.note}>
+                    {tr("pipeline.monthLoss", {
+                      now: movement.monthLost,
+                      previous: movement.priorMonthLost,
+                    })}
+                  </p>
+                  <p className={styles.note}>{tr("pipeline.monthNote")}</p>
+                </section>
+              </>
             )}
-            {movement.undatedLosses > 0 && (
-              <p className={styles.note}>
-                {tr("pipeline.undated", { count: movement.undatedLosses })}
-              </p>
-            )}
-            <div className={styles.statusPanels}>
-              <PipelineStatusPanel
-                rows={rows}
-                reference={reference}
-                asOf={asOf}
-                context={chartContext}
-              />
+            {view === "status" && (
               <PipelineStatusPanel
                 rows={rows}
                 reference={reference}
@@ -359,58 +450,26 @@ export function PipelineApp() {
                 context={chartContext}
                 byStage
               />
-            </div>
-            <section className={styles.panel}>
-              <div className={styles.sectionHeading}>
-                <h2>{tr("pipeline.monthComparison")}</h2>
-                <span className={styles.status}>{tr("pipeline.added")}</span>
-              </div>
-              <div className={styles.months}>
-                <div>
-                  <span>
-                    {month.format(
-                      new Date(`${movement.priorMonth}-01T00:00:00Z`),
-                    )}
-                  </span>
-                  <strong>{number.format(movement.priorMonthAdded)}</strong>
-                </div>
-                <div>
-                  <span>
-                    {month.format(new Date(`${movement.month}-01T00:00:00Z`))} ·{" "}
-                    {tr("pipeline.monthToDate")}
-                  </span>
-                  <strong>{number.format(movement.monthAdded)}</strong>
-                </div>
-                <div>
-                  <span>{tr("pipeline.monthDifference")}</span>
-                  <strong>
-                    {new Intl.NumberFormat(locale, {
-                      signDisplay: "exceptZero",
-                    }).format(movement.monthAdded - movement.priorMonthAdded)}
-                  </strong>
-                </div>
-              </div>
-              <p className={styles.note}>
-                {tr("pipeline.monthLoss", {
-                  now: movement.monthLost,
-                  previous: movement.priorMonthLost,
-                })}
-              </p>
-              <p className={styles.note}>{tr("pipeline.monthNote")}</p>
-            </section>
-            <PipelineTrend series={movement.trend} context={chartContext} />
-            <PipelineWorkspace rows={rows} />
-            <section className={styles.panel}>
-              <h2>{tr("pipeline.keyProjects")}</h2>
-              {keyRows.length ? (
-                <PipelineStatusSummary rows={keyRows} />
-              ) : (
-                <p className={styles.note}>{tr("pipeline.noKey")}</p>
-              )}
-            </section>
+            )}
+            {view === "contributions" && <PipelineContributions rows={rows} />}
+            {view === "forecast" && <ExpectedClose rows={rows} />}
+            {view === "detail" && (
+              <>
+                <PipelineDetail rows={rows} />
+                <section className={styles.panel}>
+                  <h2>{tr("pipeline.keyProjects")}</h2>
+                  {keyRows.length ? (
+                    <PipelineStatusSummary rows={keyRows} />
+                  ) : (
+                    <p className={styles.note}>{tr("pipeline.noKey")}</p>
+                  )}
+                </section>
+              </>
+            )}
           </>
         )}
       </div>
+      {!movement && importControls}
     </div>
   );
 }

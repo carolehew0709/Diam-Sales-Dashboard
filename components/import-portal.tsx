@@ -7,6 +7,7 @@ import { ManualAdjustmentPanel } from "./manual-adjustment-panel";
 import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
 import type { ImportBatch, User } from "@/lib/types";
+import commercial from "./commercial.module.css";
 export function ImportPortal({
   currentUser,
   onClose,
@@ -126,7 +127,7 @@ export function ImportPortal({
   }
   return (
     <section className="apac-workspace import-workspace">
-      <div className="panel-heading">
+      <header className={commercial.header}>
         <div>
           <p className="panel-kicker">{tr("import.center")}</p>
           <h1>{tr("import.title")}</h1>
@@ -135,7 +136,7 @@ export function ImportPortal({
         <button className="apac-button" onClick={onClose}>
           {tr("common.backDashboard")}
         </button>
-      </div>
+      </header>
       <div
         className="import-mode-tabs"
         role="group"

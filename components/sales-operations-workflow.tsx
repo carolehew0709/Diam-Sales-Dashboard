@@ -152,7 +152,10 @@ export function SalesOperationsWorkflow({
           );
         })}
       </section>
-      <p className={styles.note}>{tr("pipeline.incomeBasis", pipelineFx)}</p>
+      <details className={styles.sourceDetails}>
+        <summary>{tr("salesOps.currencyBasis")}</summary>
+        <p className={styles.sourceBody}>{tr("pipeline.incomeBasis", pipelineFx)}</p>
+      </details>
       <WorkflowRegister
         key={`${stage}/${data.entities.join("+")}/${data.from}/${data.asOf}`}
         data={data}

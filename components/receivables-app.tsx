@@ -21,6 +21,7 @@ import type { ReceivablesFilters } from "@/lib/receivables-types";
 import { arAmountFormatter, arUnit } from "./receivables-display";
 import { formatUpdateDate } from "@/lib/dashboard";
 import styles from "./receivables-filters.module.css";
+import commercial from "./commercial.module.css";
 
 export function ReceivablesApp() {
   const { tr, locale } = useI18n();
@@ -155,7 +156,7 @@ export function ReceivablesApp() {
   const all = { value: "all", label: tr("ar.all") };
   return (
     <div ref={root} className="ar-workspace" aria-busy={pending && !error}>
-      <section className="ar-heading panel-heading">
+      <section className={`ar-heading ${commercial.header}`}>
         <div>
           <p className="panel-kicker">{tr("ar.kicker")}</p>
           <h1>{tr("ar.title")}</h1>
@@ -224,9 +225,6 @@ export function ReceivablesApp() {
         ])}
         <UpdateStatus pending={pending && !error} />
       </section>
-      <p className="ar-context">
-        {tr("ar.currencyNote")} {tr("ar.receiptNote")}
-      </p>
       {!data && !error && (
         <>
           <p className="ar-entry-status ui-feedback" role="status">
@@ -309,10 +307,7 @@ export function ReceivablesApp() {
               </a>
             )}
           </div>
-          {data.unclassifiedPayments > 0 && (
-            <p className="ar-context">{tr("ar.receiptClassification")}</p>
-          )}
-          <section className="ar-kpi-grid">
+          <section className="ar-kpi-grid" id="ar-overview">
             {(["ar", "due", "overdue", "unknown"] as const).map((key, i) => (
               <article
                 className={`kpi-card ar-kpi-card ${i === 2 ? "kpi-accent" : ""}`}
@@ -354,10 +349,24 @@ export function ReceivablesApp() {
               </article>
             ))}
           </section>
+          <nav className={commercial.viewNav} aria-label={tr("ar.title")}>
+            <a href="#ar-aging-profile">{tr("ar.agingProfile")}</a>
+            <a href="#ar-customer-ranking">{tr("ar.ranking")}</a>
+            <a href="#ar-balance-trends">{tr("ar.trend")}</a>
+            {data.paymentsAllowed && <a href="#ar-unknown-payment">{tr("ar.unknownPaymentTitle")}</a>}
+          </nav>
+          <details className={commercial.sourceDetails}>
+            <summary>{tr("pipeline.section.source")}</summary>
+            <div className={commercial.sourceBody}>
+              <p>{tr("ar.currencyNote")}</p>
+              <p>{tr("ar.receiptNote")}</p>
+              {data.unclassifiedPayments > 0 && <p>{tr("ar.receiptClassification")}</p>}
+            </div>
+          </details>
           {!data.sourceFiles.length && (
             <p className="apac-notice">{tr("ar.noSource")}</p>
           )}
-          <div className="ar-chart-grid">
+          <div className={`ar-chart-grid ${styles.anchor}`} id="ar-aging-profile">
             {data.chart.map((chart) => (
               <section className="panel" key={chart.currency}>
                 <div className="panel-heading">
@@ -411,7 +420,7 @@ export function ReceivablesApp() {
               </section>
             ))}
           </div>
-          <div className="ar-chart-grid">
+          <div className={`ar-chart-grid ${styles.anchor}`} id="ar-customer-ranking">
             {data.chart.map(({ currency }) => {
               const ranking = data.ranking.filter(
                 (row) => row.currency === currency,
@@ -519,11 +528,12 @@ export function ReceivablesApp() {
               );
             })}
           </div>
-          <ReceivablesTrends />
-          <UnknownPayments
-            allowed={data.paymentsAllowed}
-            rows={data.paymentFilterRows}
-          />
+          <div className={styles.anchor} id="ar-balance-trends">
+            <ReceivablesTrends />
+          </div>
+          <div className={styles.anchor} id="ar-unknown-payment">
+            <UnknownPayments allowed={data.paymentsAllowed} rows={data.paymentFilterRows} />
+          </div>
           <footer className="dashboard-footer">
             <span>
               {tr("ar.sources")}: {data.sourceFiles.join(" · ")}

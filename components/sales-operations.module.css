@@ -6,11 +6,6 @@
   font-size: 12px;
 }
 
-.pageHeader h1 {
-  font-size: clamp(34px, 4.8vw, 66px);
-  text-wrap: balance;
-}
-
 .headerActions {
   display: flex;
   flex-wrap: wrap;
@@ -140,7 +135,7 @@
   background: transparent;
   color: inherit;
   border: 0;
-  padding: 4px 0;
+  padding: 6px 0;
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -163,7 +158,7 @@
 .registerControls {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: flex-end;
   gap: 10px;
   margin-top: 14px;
 }

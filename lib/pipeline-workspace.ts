@@ -56,13 +56,13 @@ export function contributionRanking(
     .slice(0, 5);
 }
 
-export function stageTeamTotals(rows: Opportunity[], teams: string[]) {
-  const groups = groupPipelineRows(rows, (row) => row.team);
+export function stageTeamTotals(rows: Opportunity[], stages: string[]) {
+  const groups = groupPipelineRows(rows, (row) => row.stage ?? "");
   const won = rows.filter((row) => row.status === "won").length;
   const closed = won + rows.filter((row) => row.status === "lost").length;
   return {
-    byTeam: teams.map(
-      (team) => new Set(groups.get(team)?.map(projectKey)).size,
+    byStage: stages.map(
+      (stage) => new Set(groups.get(stage)?.map(projectKey)).size,
     ),
     ...projectTotals(rows),
     winRate: closed ? won / closed : null,

@@ -54,6 +54,7 @@ import { ChartWorkbookExport } from "./chart-workbook-export";
 import { SalesChartPresentation } from "./graphic-card";
 import { salesNumber } from "@/lib/chart-tooltip";
 import styles from "./sales-performance.module.css";
+import commercial from "./commercial.module.css";
 import {
   dashboardFilterKey,
   scopedSalesHeadline,
@@ -1035,7 +1036,7 @@ export default function Home() {
       {view === "home" ? (
         <WorkspaceHome user={user} />
       ) : (
-        <main className="page-shell">
+        <main className={`page-shell ${view === "admin" ? commercial.admin : ""}`}>
           {requiresDashboard && error && (
             <p className="apac-notice" role="alert">
               {display(error)}

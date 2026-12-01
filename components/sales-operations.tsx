@@ -121,7 +121,7 @@ export function SalesOperations() {
 
   return (
     <div className={styles.workspace}>
-      <header className={`${styles.header} ${ops.pageHeader}`}>
+      <header className={styles.header}>
         <div>
           <h1>{tr("salesOps.title")}</h1>
           <p>

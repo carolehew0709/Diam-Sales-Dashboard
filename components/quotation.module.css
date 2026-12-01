@@ -5,7 +5,6 @@
   margin-inline: auto;
   padding-block: 16px 56px;
 }
-.hero,
 .panel,
 .empty {
   min-width: 0;
@@ -13,24 +12,7 @@
   border-radius: 14px;
   background: var(--panel);
 }
-.hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 18px;
-  padding: 24px 28px;
-  background: linear-gradient(110deg, var(--panel) 35%, var(--gold-soft));
-}
-.hero h1 {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin: 0;
-  font-size: clamp(24px, 3vw, 33px);
-}
-.hero h1 svg { color: var(--gold-strong); }
-.hero p, .sectionHeading p, .rates p, .note {
+.sectionHeading p, .rates p, .note {
   margin: 7px 0 0;
   font-size: 12px;
   line-height: 1.55;
@@ -170,7 +152,7 @@
 .cellError { display: block; max-width: 180px; white-space: normal; font-size: 11px; }
 .error { margin: 0; }
 @media (max-width: 640px) {
-  .hero, .panel { padding: 14px; }
+  .panel { padding: 14px; }
   .costControls { width: 100%; }
   .costControls input, .costControls select { width: 114px; }
   .rateFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }

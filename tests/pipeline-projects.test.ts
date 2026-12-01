@@ -42,7 +42,13 @@ test("project and brand rankings keep opportunity amounts at source grain and di
     }),
     row("two", { amount: 2200, currency: "USD", status: "lost" }),
     row("three", { entityId: "ddc", team: "Other", brand: "Second" }),
-    row("missing", { brand: "", team: "Other", amount: null, status: "won" }),
+    row("missing", {
+      brand: "",
+      team: "Other",
+      stage: "design",
+      amount: null,
+      status: "won",
+    }),
   ];
   assert.deepEqual(
     contributionRanking(rows, "project").map(({ label, value, share }) => [
@@ -65,13 +71,19 @@ test("project and brand rankings keep opportunity amounts at source grain and di
       ["Second", 1],
     ],
   );
-  assert.deepEqual(stageTeamTotals(rows, ["Team", "Other"]), {
-    byTeam: [1, 2],
-    projects: 2,
-    kEUR: 4,
-    missing: 1,
-    winRate: 2 / 3,
-  });
+  assert.deepEqual(
+    stageTeamTotals(
+      rows.filter((r) => r.team === "Other"),
+      ["quote", "design"],
+    ),
+    {
+      byStage: [1, 1],
+      projects: 2,
+      kEUR: 1,
+      missing: 1,
+      winRate: 1,
+    },
+  );
 });
 
 test("Pipeline overview separates project counts from opportunity rates and includes all eligible opportunities in the average", () => {

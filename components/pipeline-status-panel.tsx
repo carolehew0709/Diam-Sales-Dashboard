@@ -259,58 +259,51 @@ export function PipelineStatusPanel(props: Props) {
         <h2>
           {tr(props.byStage ? "pipeline.salesStages" : "pipeline.weeklyStatus")}
         </h2>
-        <div
-          className={styles.segments}
-          role="group"
-          aria-label={tr("pipeline.period")}
-        >
-          {(["weekly", "ytd"] as const).map((value) => (
+        <div className={styles.statusControls}>
+          <div
+            className={styles.segments}
+            role="group"
+            aria-label={tr("pipeline.period")}
+          >
+            {(["weekly", "ytd"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={period === value}
+                onClick={() => setPeriod(value)}
+              >
+                {tr(value === "weekly" ? "pipeline.weekly" : "pipeline.ytd")}
+              </button>
+            ))}
+          </div>
+          <div
+            className={styles.segments}
+            role="group"
+            aria-label={tr("pipeline.trendMeasure")}
+          >
             <button
-              key={value}
               type="button"
-              aria-pressed={period === value}
-              onClick={() => setPeriod(value)}
+              aria-pressed={metric === "projects"}
+              onClick={() => setMetric("projects")}
             >
-              {tr(value === "weekly" ? "pipeline.weekly" : "pipeline.ytd")}
+              {tr("pipeline.projects")}
             </button>
-          ))}
+            <button
+              type="button"
+              aria-pressed={metric === "kEUR"}
+              onClick={() => setMetric("kEUR")}
+            >
+              kEUR
+            </button>
+          </div>
         </div>
       </div>
-      {props.byStage ? (
+      {props.byStage && (
         <PipelineStageTeamTable
           rows={rows}
           title={tr("pipeline.salesStages")}
         />
-      ) : (
-        <PipelineStatusSummary rows={rows} />
       )}
-      <p className={styles.note}>
-        {tr(
-          props.byStage
-            ? "pipeline.stageProjectNote"
-            : "pipeline.projectStatusNote",
-        )}
-      </p>
-      <div
-        className={styles.segments}
-        role="group"
-        aria-label={tr("pipeline.trendMeasure")}
-      >
-        <button
-          type="button"
-          aria-pressed={metric === "projects"}
-          onClick={() => setMetric("projects")}
-        >
-          {tr("pipeline.projects")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={metric === "kEUR"}
-          onClick={() => setMetric("kEUR")}
-        >
-          kEUR
-        </button>
-      </div>
       <div ref={root}>
         <StatusTrend {...props} period={period} metric={metric} />
       </div>

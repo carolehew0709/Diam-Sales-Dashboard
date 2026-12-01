@@ -321,7 +321,13 @@ export function PipelineApp() {
                     {[...new Set(current.map((s) => s.fileName))].join(" / ")}
                   </p>
                   <p>{tr("pipeline.overviewBasis")}</p>
-                  <p>{tr("pipeline.incomeBasis", pipelineFx)}</p>
+                  <p>
+                    {tr("pipeline.incomeBasis", {
+                      rmb: pipelineFx.RMB,
+                      usd: pipelineFx.USD,
+                      hkd: pipelineFx.HKD,
+                    })}
+                  </p>
                   {(excluded.expired > 0 || excluded.approved > 0) && (
                     <p>{tr("pipeline.sourceExceptions", excluded)}</p>
                   )}

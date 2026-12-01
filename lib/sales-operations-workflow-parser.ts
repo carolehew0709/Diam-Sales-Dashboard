@@ -58,6 +58,138 @@ const schemas = {
   },
 } as const;
 
+export function parseOperationsInvoices(
+  workbook: Workbook,
+  from: string,
+  asOf: string,
+): OperationsWorkflowDataset[] {
+  if (date(from) > date(asOf))
+    throw new Error("The reporting window is reversed");
+  const sheetName = "sheet1";
+  const sheet = XLSX.read(workbook.bytes, {
+    type: "buffer",
+    sheets: sheetName,
+    nodim: true,
+  }).Sheets[sheetName];
+  const value = (col: string, row: number) => {
+    const cell = sheet?.[col + row];
+    if (cell?.t === "e" || (cell?.f && cell.v == null))
+      throw new Error(
+        `${workbook.file}: invalid invoice source value at ${col}${row}`,
+      );
+    return cell?.v;
+  };
+  const required = {
+    A: "*单据编号",
+    B: "*单据状态",
+    M: "结算组织.名称",
+    Y: "价税合计",
+    Z: "*结算币种.货币代码",
+    AM: "销售组.名称",
+    BP: "单据类型.名称",
+    CE: "发票日期",
+    CZ: "付款客户.名称",
+    EV: "实际开票客户.名称",
+    EY: "开票客户.名称",
+  };
+  if (
+    !sheet?.["!ref"] ||
+    Object.entries(required).some(([col, name]) => text(value(col, 1)) !== name)
+  )
+    throw new Error(
+      `${workbook.file}: unsupported invoice amount export layout`,
+    );
+  const documents = new Map<
+    string,
+    {
+      record: OperationsWorkflowRecord;
+      teams: Set<string>;
+    }
+  >();
+  const last = XLSX.utils.decode_range(sheet["!ref"]).e.r + 1;
+  for (let row = 2; row <= last; row++) {
+    const document = text(value("A", row));
+    const kind = text(value("BP", row));
+    if (
+      !document ||
+      text(value("B", row)) !== "已审核" ||
+      (kind !== "标准销售应收" && kind !== "服务销售应收")
+    )
+      continue;
+    const issuer = organization(value("M", row));
+    const entity =
+      issuer === organizations.DDC
+        ? "DDC"
+        : issuer === organizations.DEHK
+          ? "DEHK"
+          : null;
+    if (!entity)
+      throw new Error(`${workbook.file}: unknown invoice Entity at row ${row}`);
+    const customer =
+      text(value("EV", row)) ||
+      text(value("EY", row)) ||
+      text(value("CZ", row));
+    if (entity === "DDC" && isDehkOrder({ customer })) continue;
+    const day = date(text(value("CE", row)).slice(0, 10));
+    if (day < from || day > asOf) continue;
+    const amount = number(value("Y", row));
+    if (!customer || amount === null)
+      throw new Error(
+        `${workbook.file}: missing invoice customer or amount at row ${row}`,
+      );
+    const code = currency(value("Z", row));
+    const team = text(value("AM", row));
+    const key = JSON.stringify([entity, document]);
+    const existing = documents.get(key);
+    if (existing) {
+      const record = existing.record;
+      if (
+        record.customer !== customer ||
+        record.date !== day ||
+        record.currency !== code ||
+        record.amount !== amount
+      )
+        throw new Error(
+          `${workbook.file}: conflicting invoice header at row ${row}`,
+        );
+      existing.teams.add(team);
+    } else
+      documents.set(key, {
+        record: {
+          entity,
+          document,
+          date: day,
+          customer,
+          currency: code,
+          amount,
+          team: team || null,
+          sourceRow: row,
+        },
+        teams: new Set([team]),
+      });
+  }
+  const fingerprint = createHash("sha256").update(workbook.bytes).digest("hex");
+  const records = [...documents.values()].map(({ record, teams }) =>
+    teams.size === 1 ? record : { ...record, team: null },
+  );
+  return (["DDC", "DEHK"] as const).flatMap((entity) => {
+    const selected = records.filter((record) => record.entity === entity);
+    return selected.length
+      ? [
+          {
+            entity,
+            from,
+            asOf,
+            file: workbook.file,
+            sheet: sheetName,
+            fingerprint,
+            records: selected,
+          },
+        ]
+      : [];
+  });
+}
+
 export function parseOperationsRegister(
   workbook: Workbook,
   kind: keyof typeof schemas,

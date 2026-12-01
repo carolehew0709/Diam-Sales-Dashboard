@@ -1,15 +1,18 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseOperationsRegister } from "../lib/sales-operations-workflow-parser";
+import {
+  parseOperationsInvoices,
+  parseOperationsRegister,
+} from "../lib/sales-operations-workflow-parser";
 import { operationsStageTotals } from "../lib/sales-operations-workflow";
 import type { OperationsWorkflowSources } from "../lib/sales-operations-workflow-types";
 
 async function main() {
-  const [from, asOf, ddcOrders, dehkOrders, ddcReceipts, output] =
+  const [from, asOf, ddcOrders, dehkOrders, ddcReceipts, output, invoices] =
     process.argv.slice(2);
   if (!output)
     throw new Error(
-      "Supply FROM AS_OF DDC_ORDERS DEHK_ORDERS DDC_RECEIPTS OUTPUT; review writes a private file only",
+      "Supply FROM AS_OF DDC_ORDERS DEHK_ORDERS DDC_RECEIPTS OUTPUT [INVOICES]; review writes a private file only",
     );
   const workbook = async (file: string) => ({
     file: path.basename(file),
@@ -41,7 +44,9 @@ async function main() {
         asOf,
       ),
     ],
-    invoices: [],
+    invoices: invoices
+      ? parseOperationsInvoices(await workbook(invoices), from, asOf)
+      : [],
   };
   await writeFile(output, JSON.stringify(sources), { flag: "wx", mode: 0o600 });
   const out = Object.fromEntries(

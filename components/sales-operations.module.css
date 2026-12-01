@@ -22,19 +22,48 @@
     linear-gradient(150deg, #f4eadb 0%, transparent 60%), var(--panel);
 }
 
-.metricGrid .metricCard:nth-child(2) {
+.metricGrid:not(.workflowMetrics) .metricCard:nth-child(2),
+.workflowMetrics .metricCard[data-stage="shipments"] {
   border-top-color: #54785f;
   background-image: linear-gradient(150deg, #e8efe7 0%, transparent 60%);
 }
 
-.metricGrid .metricCard:nth-child(3) {
+.metricGrid:not(.workflowMetrics) .metricCard:nth-child(3),
+.workflowMetrics .metricCard[data-stage="invoices"] {
   border-top-color: #a87743;
   background-image: linear-gradient(150deg, #f5ede0 0%, transparent 60%);
 }
 
-.metricGrid .metricCard:nth-child(4) {
+.metricGrid:not(.workflowMetrics) .metricCard:nth-child(4),
+.workflowMetrics .metricCard[data-stage="receipts"] {
   border-top-color: #587585;
   background-image: linear-gradient(150deg, #e9eff2 0%, transparent 60%);
+}
+
+.metricGrid.workflowMetrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.workflowMetrics .metricCard {
+  min-width: 0;
+  gap: 10px;
+  padding: 14px;
+}
+
+.workflowMetrics .metricFigures .metricFigure strong {
+  font-size: clamp(23px, 2.15vw, 35px);
+}
+
+@media (max-width: 1199px) {
+  .metricGrid.workflowMetrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .metricGrid.workflowMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .metricHeading {

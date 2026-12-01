@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as XLSX from "xlsx";
+import { parseOperationsInvoices } from "../lib/sales-operations-workflow-parser";
 import {
   opsSelectedOrders,
   salesOperationsOrder,
@@ -20,6 +22,82 @@ import type {
   OperationsWorkflowDataset,
   OperationsWorkflowRecord,
 } from "../lib/sales-operations-workflow-types";
+
+test("invoice amounts use approved gross receivable headers once and invoice dates", () => {
+  const header = {
+    A: "*单据编号",
+    B: "*单据状态",
+    M: "结算组织.名称",
+    Y: "价税合计",
+    Z: "*结算币种.货币代码",
+    AM: "销售组.名称",
+    BP: "单据类型.名称",
+    CE: "发票日期",
+    CZ: "付款客户.名称",
+    EV: "实际开票客户.名称",
+    EY: "开票客户.名称",
+  };
+  const columns = Object.keys(header) as (keyof typeof header)[];
+  const base = {
+    A: "1",
+    B: "已审核",
+    M: "迪亚姆展示设备（昆山）有限公司",
+    Y: 7700,
+    Z: "CNY",
+    AM: "Team A",
+    BP: "标准销售应收",
+    CE: "2026-11-20",
+    CZ: "External buyer",
+    EV: "",
+    EY: "",
+  };
+  const workbook = (extra: Partial<typeof base> = {}) => {
+    const rows = [
+      header,
+      base,
+      { ...base, AM: "Team B", ...extra },
+      { ...base, A: "2", EV: "DEHK LIMITED" },
+      { ...base, A: "3", M: "DEHK", Y: -1000, Z: "EUR", BP: "服务销售应收" },
+      { ...base, A: "4", CE: "2026-11-26" },
+      { ...base, A: "5", B: "暂存" },
+      { ...base, A: "6", BP: "其他应收" },
+    ];
+    const sheet = XLSX.utils.aoa_to_sheet(
+      rows.map((row) => {
+        const cells = [];
+        for (const column of columns)
+          cells[XLSX.utils.decode_col(column)] = row[column];
+        return cells;
+      }),
+    );
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "sheet1");
+    return {
+      file: "synthetic.xlsx",
+      bytes: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+    };
+  };
+  const data = parseOperationsInvoices(workbook(), "2026-10-01", "2026-11-25");
+  assert.deepEqual(
+    data.flatMap(({ records }) =>
+      records.map(({ entity, document, amount, team }) => [
+        entity,
+        document,
+        amount,
+        team,
+      ]),
+    ),
+    [
+      ["DDC", "1", 7700, null],
+      ["DEHK", "3", -1000, "Team A"],
+    ],
+  );
+  assert.throws(
+    () =>
+      parseOperationsInvoices(workbook({ Y: 1 }), "2026-10-01", "2026-11-25"),
+    /conflicting invoice header/,
+  );
+});
 
 const line: OpsOrderLine = {
   order: "order-1",

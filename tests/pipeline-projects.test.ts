@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  pipelineOverview,
   pipelineProjectMovement,
   projectPeriodRows,
   projectStatusTrend,
@@ -25,6 +26,33 @@ const row = (id: string, patch: Partial<Opportunity> = {}): Opportunity => ({
   keyProject: false,
   sourceRow: 2,
   ...patch,
+});
+
+test("Pipeline overview separates project counts from opportunity rates and includes all eligible opportunities in the average", () => {
+  const rows = [
+    row("ongoing", { amount: 4000 }),
+    row("won1", { project: "P2", status: "won", amount: 2000 }),
+    row("won2", { project: "P2", status: "won", amount: null }),
+    row("lost", { project: "P3", status: "lost", amount: 2000 }),
+  ];
+  const overview = pipelineOverview(rows, "2026-11-30");
+  assert.deepEqual(overview.added, { projects: 3, kEUR: 8, missing: 1 });
+  assert.equal(overview.ongoing.projects, 1);
+  assert.deepEqual(overview.won, {
+    projects: 1,
+    kEUR: 2,
+    missing: 1,
+    rate: 2 / 3,
+  });
+  assert.deepEqual(overview.lost, {
+    projects: 1,
+    kEUR: 2,
+    missing: 0,
+    rate: 1 / 3,
+  });
+  assert.equal(overview.average, 2);
+  assert.equal(pipelineOverview(rows.slice(0, 1), "2026-11-30").won.rate, null);
+  assert.equal(pipelineOverview([], "2026-11-30").average, null);
 });
 test("Project movements deduplicate Entity/project and use earliest creation without recounting added source rows", () => {
   const rows = [

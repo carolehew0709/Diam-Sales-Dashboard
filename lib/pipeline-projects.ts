@@ -50,6 +50,28 @@ export function projectTotals(rows: Opportunity[]) {
       .size,
   };
 }
+
+export function pipelineOverview(
+  rows: Opportunity[],
+  asOf: string,
+  reference = rows,
+) {
+  const available = rows.filter((row) => row.created <= asOf);
+  const won = available.filter((row) => row.status === "won");
+  const lost = available.filter((row) => row.status === "lost");
+  const decided = won.length + lost.length;
+  const total = pipelineIncomeKEUR(pipelineTotals(available).amounts);
+  return {
+    added: projectTotals(projectPeriodRows(available, reference, asOf, "ytd")),
+    ongoing: projectTotals(available.filter((row) => row.status === "active")),
+    won: { ...projectTotals(won), rate: decided ? won.length / decided : null },
+    lost: {
+      ...projectTotals(lost),
+      rate: decided ? lost.length / decided : null,
+    },
+    average: total === null ? null : total / available.length,
+  };
+}
 export function pipelineProjectMovement(
   rows: Opportunity[],
   asOf: string,

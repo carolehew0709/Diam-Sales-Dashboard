@@ -12,6 +12,7 @@ In Pipeline, an authorized publisher selects an XLSX export, enters the export's
 - Use the source creation and decision dates for YTD and weekly movement. The first export forms the YTD baseline. The event series can show movements before the first published status snapshot. Earlier stages and amounts require their own snapshots.
 - The movement cards sum expected income for the same opportunities as their counts. A nonempty group with no reported amount stays blank. The adjacent weekly status and sales stage panels deduplicate projects within each row.
 - The new-opportunity comparison uses the current month to date and full previous month from source dates. Status and income comparisons use the most recent published snapshot from the previous month for each Entity in scope. Missing comparisons stay blank. Integer y-axis ticks do not round the underlying chart data.
+- Overview shows YTD new, Ongoing, Won and Lost project cards. YTD uses the creation cohort. The three status cards use the selected snapshot, summing opportunity amounts and deduplicating Entity/project for their counts. Average equals known expected income divided by every included opportunity. Win and loss rates divide Won and Lost opportunity counts by their combined count. A zero denominator leaves rates blank.
 - The existing Entity view and publish permissions apply. The workbook and commercial detail stay out of Git.
 
 ## Sales Operation Management

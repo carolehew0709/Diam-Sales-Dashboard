@@ -18,7 +18,11 @@ import {
   PipelineStatusPanel,
   PipelineStatusSummary,
 } from "./pipeline-status-panel";
-import { pipelineProjectMovement, projectKey } from "@/lib/pipeline-projects";
+import {
+  pipelineOverview,
+  pipelineProjectMovement,
+  projectKey,
+} from "@/lib/pipeline-projects";
 import styles from "./commercial.module.css";
 
 const filterKeys = ["region", "entity", "team", "group", "customer"] as const;
@@ -169,6 +173,7 @@ export function PipelineApp() {
   );
   const reference = current.flatMap((s) => s.rows);
   const movement = asOf ? pipelineProjectMovement(rows, asOf, reference) : null;
+  const overview = asOf ? pipelineOverview(rows, asOf, reference) : null;
   const scopeText = current
     .map(
       (s) =>
@@ -177,6 +182,14 @@ export function PipelineApp() {
     .join(" / ");
   const number = new Intl.NumberFormat(locale);
   const income = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const percent = new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
+  const amount = (value: number | null) =>
+    value === null ? "—" : income.format(value);
+  const rate = (value: number | null) =>
+    value === null ? "—" : percent.format(value);
   const excluded = current.reduce(
     (counts, { sourceExceptions }) => ({
       expired: counts.expired + (sourceExceptions?.["失效"] ?? 0),
@@ -261,7 +274,7 @@ export function PipelineApp() {
             {tr(data.weeks.length ? "pipeline.noScope" : "pipeline.noSnapshot")}
           </p>
         )}
-        {movement && (
+        {movement && overview && (
           <>
             <div className={styles.source}>
               <strong>{weekLabel(data!.week)}</strong>
@@ -273,34 +286,47 @@ export function PipelineApp() {
             <div className={styles.metrics}>
               {(
                 [
-                  ["pipeline.ytdAdded", "ytdAdded"],
-                  ["pipeline.ytdLost", "ytdLost"],
-                  ["pipeline.weekAdded", "weekAdded"],
-                  ["pipeline.weekLost", "weekLost"],
+                  [
+                    "pipeline.ytdAdded",
+                    overview.added,
+                    tr("pipeline.averageOpportunity", {
+                      amount: amount(overview.average),
+                    }),
+                  ],
+                  ["pipeline.ongoingProjects", overview.ongoing, ""],
+                  [
+                    "pipeline.wonProjects",
+                    overview.won,
+                    tr("pipeline.winRate", { rate: rate(overview.won.rate) }),
+                  ],
+                  [
+                    "pipeline.lostProjects",
+                    overview.lost,
+                    tr("pipeline.lossRate", { rate: rate(overview.lost.rate) }),
+                  ],
                 ] as const
-              ).map(([title, key]) => {
-                const value = movement.income[key];
-                return (
-                  <article key={title} className={styles.metric}>
-                    <span>{tr(title)}</span>
-                    <strong>{number.format(movement[key])}</strong>
-                    <div className={styles.metricIncome}>
-                      <b>
-                        {value.kEUR === null ? "—" : income.format(value.kEUR)}{" "}
-                        kEUR
-                      </b>
-                      {value.missing > 0 && (
-                        <small>
-                          {tr("pipeline.incomeMissing", {
-                            count: value.missing,
-                          })}
-                        </small>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
+              ).map(([title, value, detail]) => (
+                <article key={title} className={styles.metric}>
+                  <h2 className={styles.metricTitle}>{tr(title)}</h2>
+                  <div className={styles.metricIncome}>
+                    <strong>{amount(value.kEUR)}</strong>
+                    <small>kEUR</small>
+                  </div>
+                  <span>
+                    {tr("pipeline.projectCount", {
+                      count: number.format(value.projects),
+                    })}
+                  </span>
+                  {detail && <b className={styles.metricDetail}>{detail}</b>}
+                  {value.missing > 0 && (
+                    <small className={styles.note}>
+                      {tr("pipeline.incomeMissing", { count: value.missing })}
+                    </small>
+                  )}
+                </article>
+              ))}
             </div>
+            <p className={styles.note}>{tr("pipeline.overviewBasis")}</p>
             <p className={styles.note}>
               {tr("pipeline.incomeBasis", {
                 rmb: income.format(pipelineFx.RMB),

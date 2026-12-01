@@ -667,6 +667,7 @@
   "engineering.engineerStageChart": "Engineering stages by selected engineer",
   "engineering.inProgress": "In progress",
   "engineering.status": "Countdown status",
+  "engineering.allCountdownStatuses": "All statuses",
   "engineering.countdownChart": "Countdown distribution",
   "engineering.workloadChart": "Engineer workload",
   "engineering.stageMissing": "Stage pending",

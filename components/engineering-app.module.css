@@ -3,7 +3,9 @@
   width: min(100%, 1560px);
   margin-inline: auto;
   padding: clamp(16px, 3vw, 38px);
-  padding-top: calc(var(--dashboard-header-height, 76px) + clamp(20px, 3vw, 38px));
+  padding-top: calc(
+    var(--dashboard-header-height, 76px) + clamp(20px, 3vw, 38px)
+  );
   display: grid;
   gap: clamp(16px, 2.2vw, 28px);
 }
@@ -12,7 +14,6 @@
 .panelHeader,
 .filters,
 .views,
-.chips,
 .pagination,
 .actions {
   display: flex;
@@ -148,7 +149,6 @@ button.stat,
   cursor: pointer;
 }
 
-.chips button[aria-pressed="true"],
 .selected {
   background: var(--panel-soft);
   box-shadow: inset 0 -2px var(--gold);
@@ -254,20 +254,8 @@ button.stat,
   margin: 0;
 }
 
-.chips {
-  gap: 5px;
-}
-
-.chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 31px;
-  font-size: 0.76rem;
-}
-
-.chips button strong {
-  color: var(--gold-strong);
+.listFilters {
+  margin-block: 12px;
 }
 
 .chartGrid {

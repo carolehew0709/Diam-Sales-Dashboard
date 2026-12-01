@@ -61,6 +61,7 @@ type Dashboard = {
 };
 const pageSize = 25;
 const allEngineers = "*";
+const countdownOptions = engineeringTiming.slice(0, 4);
 const defaultFilters: EngineeringFilters = { view: "team" };
 const engineeringLabel = (key: string) => `engineering.${key}` as MessageKey;
 
@@ -297,6 +298,8 @@ export function EngineeringApp() {
   );
   const showCharts =
     filters.view === "team" || (filters.view === "engineer" && filters.team);
+  const selectedCountdown =
+    filters.metric?.by === "timing" ? filters.metric.value : "";
   const stageBars = showCharts
     ? countBars("stage", [
         ...new Set(scope.map(({ row }) => engineeringStage(row.stage))),
@@ -689,30 +692,6 @@ export function EngineeringApp() {
                   </h2>
                   {scope.length > 0 && <p>{chartContext}</p>}
                 </div>
-                {showCharts && scope.length > 0 && (
-                  <div className={styles.chips}>
-                    {engineeringTiming.slice(0, 4).map((value) => (
-                      <button
-                        key={value}
-                        className="apac-button"
-                        aria-pressed={
-                          filters.metric?.by === "timing" &&
-                          filters.metric.value === value
-                        }
-                        onClick={() => drill({ by: "timing", value })}
-                      >
-                        {tr(engineeringLabel(value))}{" "}
-                        <strong>
-                          {
-                            scope.filter(
-                              ({ countdown }) => countdown.timing === value,
-                            ).length
-                          }
-                        </strong>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
               {showCharts && scope.length > 0 && (
                 <EngineeringChartSet
@@ -753,7 +732,7 @@ export function EngineeringApp() {
                   )}{" "}
                   <span className={styles.count}>{filtered.length}</span>
                 </h2>
-                {filters.metric && (
+                {filters.metric && !selectedCountdown && (
                   <button
                     className={`apac-button ${styles.activeFilter}`}
                     aria-label={tr("engineering.clearFilter")}
@@ -778,6 +757,40 @@ export function EngineeringApp() {
                   </a>
                 )}
             </div>
+            {showCharts && (
+              <div className={`${styles.filters} ${styles.listFilters}`}>
+                <label htmlFor="engineering-list-countdown">
+                  {tr("engineering.status")}
+                  <select
+                    id="engineering-list-countdown"
+                    value={selectedCountdown}
+                    onChange={({ target }) =>
+                      changeFilters({
+                        ...filters,
+                        metric: target.value
+                          ? { by: "timing", value: target.value }
+                          : undefined,
+                      })
+                    }
+                  >
+                    <option value="">
+                      {tr("engineering.allCountdownStatuses")}
+                    </option>
+                    {countdownOptions.map((value) => (
+                      <option key={value} value={value}>
+                        {tr(engineeringLabel(value))} (
+                        {
+                          scope.filter(
+                            ({ countdown }) => countdown.timing === value,
+                          ).length
+                        }
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
             {filtered.length === 0 ? (
               <p>
                 {tr(

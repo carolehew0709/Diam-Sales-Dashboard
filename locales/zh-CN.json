@@ -667,6 +667,7 @@
   "engineering.engineerStageChart": "所选工程师的工程状态分布",
   "engineering.inProgress": "进行中",
   "engineering.status": "倒计时状态",
+  "engineering.allCountdownStatuses": "全部状态",
   "engineering.countdownChart": "倒计时分布",
   "engineering.workloadChart": "工程师工作量",
   "engineering.stageMissing": "阶段待定",

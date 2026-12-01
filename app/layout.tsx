@@ -3,7 +3,7 @@ import DashboardApp from "@/components/dashboard-app";
 import { I18nProvider } from "@/components/i18n-provider";
 import { reloadScrollResetScript } from "@/lib/reload-scroll";
 export const metadata = {
-  title: "DIAM APAC · Sales Performance",
+  title: "DIAM APAC",
   description: "APAC sales performance and China entity reporting",
 };
 export default function RootLayout({

@@ -10,6 +10,8 @@ import {
   isDashboardSection,
   salesPages,
   isSalesPage,
+  pipelineSections,
+  pipelineSectionPath,
 } from "../lib/routes";
 test("every page has a bilingual address", () => {
   for (const locale of ["en", "zh-CN"] as const)
@@ -60,11 +62,22 @@ test("dashboard deep links preserve anchors while sign-in starts at home", () =>
 });
 
 test("Sales subsections have independent pages and former anchors reach their destination", () => {
-  assert.deepEqual(salesPages, ["overview", "sales-team", "customer", "management-checks"]);
+  assert.deepEqual(salesPages, [
+    "overview",
+    "sales-team",
+    "customer",
+    "management-checks",
+  ]);
   assert.equal(sectionPath("en", "sales-team-section"), "/en/sales-team");
   assert.equal(sectionPath("en", "customer-section"), "/en/customer");
-  assert.equal(sectionPath("zh-CN", "management-checks"), "/zh-CN/management-checks");
-  assert.equal(switchLanguagePath("/en/sales-team", "zh-CN"), "/zh-CN/sales-team");
+  assert.equal(
+    sectionPath("zh-CN", "management-checks"),
+    "/zh-CN/management-checks",
+  );
+  assert.equal(
+    switchLanguagePath("/en/sales-team", "zh-CN"),
+    "/zh-CN/sales-team",
+  );
   assert.equal(isSalesPage("analysis"), false);
 });
 
@@ -72,4 +85,24 @@ test("home is the default login destination and retains its locale", () => {
   assert.equal(loginDestination("zh-CN"), "/zh-CN/home");
   assert.equal(switchLanguagePath("/en/home", "zh-CN"), "/zh-CN/home");
   assert.equal(isDashboardSection("home"), false);
+});
+
+test("Pipeline section URLs share the Pipeline route and preserve the section across locales", () => {
+  assert.equal(pipelineSectionPath("en", "overview"), "/en/pipeline");
+  for (const section of pipelineSections.filter(
+    (item) => item !== "overview",
+  )) {
+    const path = pipelineSectionPath("en", section);
+    assert.deepEqual(parsePagePath(path), {
+      locale: "en",
+      page: "pipeline",
+      pipelineSection: section,
+    });
+    assert.equal(
+      switchLanguagePath(path, "zh-CN"),
+      pipelineSectionPath("zh-CN", section),
+    );
+  }
+  assert.equal(parsePagePath("/en/pipeline/unknown"), null);
+  assert.equal(parsePagePath("/en/pipeline/forecast/extra"), null);
 });

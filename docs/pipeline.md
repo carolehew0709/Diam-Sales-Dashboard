@@ -2,6 +2,8 @@
 
 Pipeline is based on an opportunity export from CRM. Sales Performance and its weekly Prospect allocations retain their own sources.
 
+The main Pipeline URL opens Overview. Sales Status, Contributions, Forecast and Details have their own links in the fixed section navigation. Switching sections keeps the reporting week and filters. The filter bar stays below the page title and pins under the navigation while scrolling.
+
 ## Import and scope
 
 In Pipeline, an authorized publisher selects an XLSX export, enters the export's snapshot date, reviews the affected Entities and amounts, and publishes. An original copy is saved in the private import archive. The dated copies are stored by Entity in the app's persistent store, and the dashboard uses the latest published date within the selected ISO week for each Entity with data that week. A partial workbook affects only the Entities present. A new publication for the same Entity and date replaces that date and preserves other dates. The server ties publication to the reviewed file, date and Entity scope, and checks publish authorization again inside the transaction. Invalid critical fields or duplicate opportunity IDs block import.

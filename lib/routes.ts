@@ -12,6 +12,24 @@ export const salesPageLabels: Record<SalesPage, MessageKey> = {
   customer: "common.customer",
   "management-checks": "nav.checks",
 };
+export const pipelineSections = [
+  "overview",
+  "sales-status",
+  "contributions",
+  "forecast",
+  "details",
+] as const;
+export type PipelineSection = (typeof pipelineSections)[number];
+export const pipelineSectionLabels: Record<PipelineSection, MessageKey> = {
+  overview: "pipeline.section.overview",
+  "sales-status": "pipeline.section.status",
+  contributions: "pipeline.section.contributions",
+  forecast: "pipeline.section.forecast",
+  details: "pipeline.section.detail",
+};
+export function isPipelineSection(value: string): value is PipelineSection {
+  return pipelineSections.some((section) => section === value);
+}
 export const pages = [
   "home",
   ...salesPages,
@@ -53,11 +71,22 @@ export function isPage(value: unknown): value is Page {
 export function pagePath(locale: Locale, page: Page) {
   return `/${locale}/${page}`;
 }
-export function parsePagePath(path: string) {
+export function pipelineSectionPath(locale: Locale, section: PipelineSection) {
+  const root = pagePath(locale, "pipeline");
+  return section === "overview" ? root : `${root}/${section}`;
+}
+export function parsePagePath(path: string): {
+  locale: Locale;
+  page: Page;
+  pipelineSection?: PipelineSection;
+} | null {
   const parts = path.split("/").filter(Boolean);
-  if (parts.length !== 2 || !isLocale(parts[0]) || !isPage(parts[1]))
-    return null;
-  return { locale: parts[0], page: parts[1] };
+  const [locale, page, section] = parts;
+  if (!isLocale(locale) || !isPage(page)) return null;
+  if (parts.length === 2) return { locale, page };
+  if (parts.length === 3 && page === "pipeline" && isPipelineSection(section))
+    return { locale, page, pipelineSection: section };
+  return null;
 }
 // Every sign-in starts at the workspace, including stale login links with next.
 export function loginDestination(locale: Locale): string {
@@ -67,5 +96,8 @@ export function switchLanguagePath(path: string, locale: Locale) {
   const url = new URL(path, "https://dashboard.invalid");
   const route = parsePagePath(url.pathname);
   if (route?.page === "login") url.searchParams.delete("next");
-  return pagePath(locale, route?.page ?? "home") + url.search + url.hash;
+  const translated = route?.pipelineSection
+    ? pipelineSectionPath(locale, route.pipelineSection)
+    : pagePath(locale, route?.page ?? "home");
+  return translated + url.search + url.hash;
 }

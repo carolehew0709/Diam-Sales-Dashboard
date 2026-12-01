@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { matchesRegion, regions } from "@/lib/entities";
 import type { MessageKey } from "@/lib/i18n";
+import type { PipelineSection } from "@/lib/routes";
 import {
   pipelineFilters,
   pipelineFx,
@@ -77,7 +78,10 @@ function FilterBar({
     ]);
   };
   return (
-    <div className={styles.filters} aria-label={tr("filters.global")}>
+    <section
+      className={`filter-bar ${styles.filters}`}
+      aria-label={tr("filters.global")}
+    >
       {filterKeys.map((key, index) => {
         const values = options(key, index);
         return (
@@ -117,22 +121,13 @@ function FilterBar({
           </label>
         );
       })}
-    </div>
+    </section>
   );
 }
 
-const pipelineViews = [
-  "overview",
-  "status",
-  "contributions",
-  "forecast",
-  "detail",
-] as const;
-
-export function PipelineApp() {
+export function PipelineApp({ section }: { section: PipelineSection }) {
   const { tr, locale } = useI18n();
   const [data, setData] = useState<PipelineData | null>(null);
-  const [view, setView] = useState<(typeof pipelineViews)[number]>("overview");
   const [week, setWeek] = useState("");
   const [filters, setFilters] = useState(pipelineFilters);
   const [publishable, setPublishable] = useState(false);
@@ -293,56 +288,42 @@ export function PipelineApp() {
         )}
         {movement && overview && (
           <>
-            <div className={styles.pipelineToolbar}>
-              <nav className={styles.viewNav} aria-label={tr("pipeline.title")}>
-                {pipelineViews.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-current={view === item ? "true" : undefined}
-                    onClick={() => setView(item)}
-                  >
-                    {tr(`pipeline.section.${item}`)}
-                  </button>
-                ))}
-              </nav>
-              <details className={styles.sourceDetails}>
-                <summary>
-                  {tr(
-                    publishable
-                      ? "pipeline.section.sourceImport"
-                      : "pipeline.section.source",
-                  )}
-                </summary>
-                <div className={styles.sourceBody}>
-                  <strong>{weekLabel(data!.week)}</strong>
-                  <p>{scopeText}</p>
+            <details className={styles.sourceDetails}>
+              <summary>
+                {tr(
+                  publishable
+                    ? "pipeline.section.sourceImport"
+                    : "pipeline.section.source",
+                )}
+              </summary>
+              <div className={styles.sourceBody}>
+                <strong>{weekLabel(data!.week)}</strong>
+                <p>{scopeText}</p>
+                <p>
+                  {[...new Set(current.map((s) => s.fileName))].join(" / ")}
+                </p>
+                <p>{tr("pipeline.overviewBasis")}</p>
+                <p>
+                  {tr("pipeline.incomeBasis", {
+                    rmb: pipelineFx.RMB,
+                    usd: pipelineFx.USD,
+                    hkd: pipelineFx.HKD,
+                  })}
+                </p>
+                {(excluded.expired > 0 || excluded.approved > 0) && (
+                  <p>{tr("pipeline.sourceExceptions", excluded)}</p>
+                )}
+                {movement.undatedLosses > 0 && (
                   <p>
-                    {[...new Set(current.map((s) => s.fileName))].join(" / ")}
-                  </p>
-                  <p>{tr("pipeline.overviewBasis")}</p>
-                  <p>
-                    {tr("pipeline.incomeBasis", {
-                      rmb: pipelineFx.RMB,
-                      usd: pipelineFx.USD,
-                      hkd: pipelineFx.HKD,
+                    {tr("pipeline.undated", {
+                      count: movement.undatedLosses,
                     })}
                   </p>
-                  {(excluded.expired > 0 || excluded.approved > 0) && (
-                    <p>{tr("pipeline.sourceExceptions", excluded)}</p>
-                  )}
-                  {movement.undatedLosses > 0 && (
-                    <p>
-                      {tr("pipeline.undated", {
-                        count: movement.undatedLosses,
-                      })}
-                    </p>
-                  )}
-                </div>
-                {importControls}
-              </details>
-            </div>
-            {view === "overview" && (
+                )}
+              </div>
+              {importControls}
+            </details>
+            {section === "overview" && (
               <>
                 <div className={styles.metrics}>
                   {(
@@ -448,7 +429,7 @@ export function PipelineApp() {
                 </section>
               </>
             )}
-            {view === "status" && (
+            {section === "sales-status" && (
               <PipelineStatusPanel
                 rows={rows}
                 reference={reference}
@@ -457,9 +438,11 @@ export function PipelineApp() {
                 byStage
               />
             )}
-            {view === "contributions" && <PipelineContributions rows={rows} />}
-            {view === "forecast" && <ExpectedClose rows={rows} />}
-            {view === "detail" && (
+            {section === "contributions" && (
+              <PipelineContributions rows={rows} />
+            )}
+            {section === "forecast" && <ExpectedClose rows={rows} />}
+            {section === "details" && (
               <>
                 <PipelineDetail rows={rows} />
                 <section className={styles.panel}>

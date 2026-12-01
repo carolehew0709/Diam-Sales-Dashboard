@@ -5,9 +5,13 @@ import Link from "next/link";
 import {
   isSalesPage,
   pagePath,
+  pipelineSections,
+  pipelineSectionLabels,
+  pipelineSectionPath,
   salesPageLabels,
   salesPages,
   type Page,
+  type PipelineSection,
 } from "@/lib/routes";
 import { useDashboardNavigation } from "./use-dashboard-navigation";
 import { FileUp, House } from "lucide-react";
@@ -23,12 +27,14 @@ export function DashboardShell({
   user,
   onLogout,
   page,
+  pipelineSection = "overview",
   salesExport,
   children,
 }: {
   user: User;
   onLogout: () => Promise<void>;
   page: Page;
+  pipelineSection?: PipelineSection;
   salesExport?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -38,12 +44,27 @@ export function DashboardShell({
   const salesAccess = canAccessModule(user, "overview");
   const quotation = page === "quotation";
   const pipeline = page === "pipeline";
+  const pipelineAccess = hasPipelineAccess(user);
   const salesOps = page === "sales-operations";
   const standalone = quotation || pipeline || salesOps;
+  const sectionLinks =
+    onSalesPage && salesAccess
+      ? salesPages.map((section) => ({
+          href: pagePath(locale, section),
+          label: salesPageLabels[section],
+          active: page === section,
+        }))
+      : pipeline && pipelineAccess
+        ? pipelineSections.map((section) => ({
+            href: pipelineSectionPath(locale, section),
+            label: pipelineSectionLabels[section],
+            active: pipelineSection === section,
+          }))
+        : [];
   return (
     <ExportAccess.Provider value={canExportData(user)}>
       <header
-        className={`topbar dashboard-header ${styles.header} ${page === "home" || standalone ? "home-header" : ""}`}
+        className={`topbar dashboard-header ${styles.header} ${page === "home" || quotation || salesOps ? "home-header" : ""}`}
         ref={header}
       >
         <div className="brand">
@@ -72,12 +93,14 @@ export function DashboardShell({
           >
             <House size={13} aria-hidden="true" /> {tr("nav.home")}
           </Link>
-          {salesAccess && <Link
-            href={pagePath(locale, "overview")}
-            aria-current={onSalesPage ? "page" : undefined}
-          >
-            {tr("nav.performance")}
-          </Link>}
+          {salesAccess && (
+            <Link
+              href={pagePath(locale, "overview")}
+              aria-current={onSalesPage ? "page" : undefined}
+            >
+              {tr("nav.performance")}
+            </Link>
+          )}
           {hasReceivablesAccess(user) && (
             <Link
               href={pagePath(locale, "ar-aging")}
@@ -95,7 +118,7 @@ export function DashboardShell({
               {tr("quote.title")}
             </Link>
           )}
-          {hasPipelineAccess(user) && (
+          {pipelineAccess && (
             <Link
               href={pagePath(locale, "pipeline")}
               aria-current={pipeline ? "page" : undefined}
@@ -103,27 +126,33 @@ export function DashboardShell({
               {tr("pipeline.title")}
             </Link>
           )}
-          {canAccessModule(user, "sales-operations") && <Link
-            href={pagePath(locale, "sales-operations")}
-            aria-current={salesOps ? "page" : undefined}
-          >
-            {tr("nav.salesOperations")}
-          </Link>}
+          {canAccessModule(user, "sales-operations") && (
+            <Link
+              href={pagePath(locale, "sales-operations")}
+              aria-current={salesOps ? "page" : undefined}
+            >
+              {tr("nav.salesOperations")}
+            </Link>
+          )}
         </nav>
-        {onSalesPage && salesAccess && (
-          <nav className="topnav" aria-label={tr("nav.performance")}>
+        {sectionLinks.length > 0 && (
+          <nav
+            className="topnav"
+            aria-label={tr(pipeline ? "pipeline.title" : "nav.performance")}
+          >
             <span className="topnav-links">
-              {salesPages.map((destination) => (
+              {sectionLinks.map(({ href, label, active }) => (
                 <Link
-                  key={destination}
-                  href={pagePath(locale, destination)}
+                  key={href}
+                  href={href}
                   scroll={false}
-                  aria-current={page === destination ? "page" : undefined}
+                  aria-current={active ? "page" : undefined}
                   onNavigate={() => {
-                    if (page !== destination) window.scrollTo({ top: 0, behavior: "instant" });
+                    if (!active)
+                      window.scrollTo({ top: 0, behavior: "instant" });
                   }}
                 >
-                  {tr(salesPageLabels[destination])}
+                  {tr(label)}
                 </Link>
               ))}
             </span>

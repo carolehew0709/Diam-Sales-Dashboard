@@ -1032,6 +1032,7 @@ export default function Home() {
         : undefined}
       onLogout={logout}
       page={view}
+      pipelineSection={route.pipelineSection}
     >
       {view === "home" ? (
         <WorkspaceHome user={user} />
@@ -1067,7 +1068,7 @@ export default function Home() {
           ) : view === "quotation" ? (
             <QuotationApp />
           ) : view === "pipeline" ? (
-            <PipelineApp />
+            <PipelineApp section={route.pipelineSection ?? "overview"} />
           ) : view === "sales-operations" ? (
             <SalesOperations />
           ) : view === "ar-aging" ? (

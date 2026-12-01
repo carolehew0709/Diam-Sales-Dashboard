@@ -60,11 +60,6 @@
   letter-spacing: -0.025em;
 }
 
-.pipelineToolbar {
-  display: grid;
-  gap: 8px;
-}
-
 .statusControls {
   display: flex;
   flex-wrap: wrap;
@@ -97,7 +92,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-.viewNav button,
 .viewNav a {
   cursor: pointer;
   padding: 10px 15px;
@@ -107,23 +101,11 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px 8px 0 0;
-}
-
-.viewNav a {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
 }
 
-.viewNav button[aria-current] {
-  background: var(--panel);
-  border-color: var(--line);
-  border-bottom-color: var(--panel);
-  box-shadow: inset 0 3px var(--gold);
-  color: var(--ink);
-}
-
-.viewNav button:not([aria-current]):hover,
 .viewNav a:hover {
   color: var(--ink);
   background: var(--panel-soft);
@@ -187,7 +169,7 @@
   font-size: 12px;
 }
 
-.filters {
+.filters:global(.filter-bar) {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 14px;
@@ -452,11 +434,12 @@
 }
 
 @media (max-width: 760px) {
-  .viewNav button {
-    padding-inline: 10px;
-  }
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .filters:global(.filter-bar) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(130px, 1fr);
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
   .flow,
   .metrics {

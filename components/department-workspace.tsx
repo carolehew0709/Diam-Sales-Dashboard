@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  Building2,
   Calculator,
   DraftingCompass,
   Truck,
@@ -11,7 +12,7 @@ import {
   WorkspaceCard,
   WorkspaceLanding,
 } from "@/components/workspace-landing";
-import { canAccessDepartment } from "@/lib/permissions";
+import { canAccessDepartment, canAccessSuppliersPortal } from "@/lib/permissions";
 import { departmentPages, type DepartmentPage } from "@/lib/routes";
 import type { User } from "@/lib/types";
 
@@ -97,6 +98,15 @@ export function DepartmentWorkspace({
             action="departments.openWorkspace"
           />
         ))}
+      {canAccessSuppliersPortal(user) ? (
+        <WorkspaceCard
+          page="suppliers-portal"
+          title="suppliers.title"
+          description="suppliers.description"
+          icon={Building2}
+          action="suppliers.open"
+        />
+      ) : null}
     </WorkspaceLanding>
   );
 }

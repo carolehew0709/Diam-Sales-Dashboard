@@ -31,6 +31,7 @@ import {
 import { useDataReveal } from "./use-data-reveal";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DepartmentWorkspace } from "@/components/department-workspace";
+import { SuppliersPortal } from "@/components/suppliers-portal";
 import { WorkspaceHome } from "@/components/workspace-home";
 import { PipelineApp } from "@/components/pipeline-app";
 import { SalesOperations } from "@/components/sales-operations";
@@ -1062,6 +1063,8 @@ export default function Home() {
         <WorkspaceHome user={user} />
       ) : view === "engineering-dashboard" && canAccessPage(user, view) ? (
         <EngineeringApp />
+      ) : view === "suppliers-portal" && canAccessPage(user, view) ? (
+        <SuppliersPortal />
       ) : isDepartmentPage(view) && view !== "sales" && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (

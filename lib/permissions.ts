@@ -52,6 +52,7 @@ export function canAccessDepartment(user: User, page: DepartmentPage) {
 }
 
 export function canAccessPage(user: User, page: Page) {
+  if (page === "suppliers-portal") return canAccessSuppliersPortal(user);
   if (isDepartmentPage(page)) return canAccessDepartment(user, page);
   const module =
     isSalesPage(page) || page === "analysis" || page === "business-units"
@@ -61,6 +62,10 @@ export function canAccessPage(user: User, page: Page) {
     !workspaceModules.includes(module as WorkspaceModule) ||
     canAccessModule(user, module as WorkspaceModule)
   );
+}
+
+export function canAccessSuppliersPortal(user: User) {
+  return !user.systemIdentity && user.region === "APAC" && canManageUsers(user);
 }
 
 export function canExportData(user: User) {

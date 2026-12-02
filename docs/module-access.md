@@ -1,5 +1,7 @@
 # Account module and export permissions
 
+Suppliers Portal appears directly on Home for active APAC Super Admin accounts. The Dashboard session protects every supplier page, API, and attachment. See [Suppliers Portal](suppliers-portal.md).
+
 An account can optionally specify an `access` object with a `modules` allowlist and an `export` boolean. Sales contains `overview` (all Sales Performance views), `pipeline`, `sales-operations`, and `ar-aging`. Extra Tools contains `quotation`. Engineering requires `engineering-dashboard`. Accounts without this object retain access to the original five modules and exports. A Super Admin with the default policy also has Engineering access. The Logistics landing page is available to Super Admin.
 
 These controls are additional to Entity permissions and roles. Module access does not grant Entity access, editing, publishing or account administration. Read-only finance accounts can view the three China Entities in Sales Performance, Sales Operations and AR while having Pipeline, Quotation and export disabled.

@@ -1,6 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { canAccessPage } from "../lib/permissions";
+import type { User } from "../lib/types";
 import {
+  departmentPages,
   pages,
   pagePath,
   parsePagePath,
@@ -13,6 +16,25 @@ import {
   pipelineSections,
   pipelineSectionPath,
 } from "../lib/routes";
+
+test("Suppliers Portal is a home-level page restricted to active APAC administrators", () => {
+  const apacAdmin: User = {
+    id: "admin", name: "APAC Administrator", email: "admin@example.test",
+    role: "superadmin", region: "APAC", crossRegionView: false, permissions: {},
+  };
+  assert.ok(!departmentPages.some((page: string) => page === "suppliers-portal"));
+  assert.equal(canAccessPage(apacAdmin, "suppliers-portal"), true);
+  for (const user of [
+    { ...apacAdmin, disabled: true },
+    { ...apacAdmin, systemIdentity: "apac-health" as const },
+    { ...apacAdmin, region: "other" },
+    { ...apacAdmin, role: "region_admin" as const },
+    { ...apacAdmin, role: "editor" as const },
+    { ...apacAdmin, role: "viewer" as const },
+  ]) {
+    assert.equal(canAccessPage(user, "suppliers-portal"), false);
+  }
+});
 test("every page has a bilingual address", () => {
   for (const locale of ["en", "zh-CN"] as const)
     for (const page of pages)

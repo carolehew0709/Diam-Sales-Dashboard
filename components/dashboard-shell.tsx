@@ -44,10 +44,11 @@ export function DashboardShell({
   const onSalesPage = isSalesPage(page);
   const salesWorkspace = page === "sales";
   const departmentPage = isDepartmentPage(page);
+  const suppliers = page === "suppliers-portal";
   const tools = page === "extra-tools" || page === "quotation";
   const engineering = page === "engineering" || page === "engineering-dashboard";
   const showSalesNavigation =
-    page !== "home" && !tools && !engineering &&
+    page !== "home" && !tools && !engineering && !suppliers &&
     (!departmentPage || salesWorkspace) && canAccessDepartment(user, "sales");
   const salesAccess = canAccessModule(user, "overview");
   const quotation = page === "quotation";
@@ -72,7 +73,7 @@ export function DashboardShell({
   return (
     <ExportAccess.Provider value={canExportData(user)}>
       <header
-        className={`topbar dashboard-header ${styles.header} ${page === "home" || departmentPage || engineering || quotation || salesOps ? "home-header" : ""}`}
+        className={`topbar dashboard-header ${styles.header} ${page === "home" || departmentPage || engineering || suppliers || quotation || salesOps ? "home-header" : ""}`}
         ref={header}
       >
         <div className="brand">

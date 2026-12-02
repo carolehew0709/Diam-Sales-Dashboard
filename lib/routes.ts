@@ -44,6 +44,7 @@ export function isDepartmentPage(value: string): value is DepartmentPage {
 export const pages = [
   "home",
   ...departmentPages,
+  "suppliers-portal",
   "engineering-dashboard",
   ...salesPages,
   "ar-aging",

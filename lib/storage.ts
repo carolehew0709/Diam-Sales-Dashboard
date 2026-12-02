@@ -6,6 +6,10 @@ import { Pool } from "pg";
 import source from "@/data/apac-dashboard.json";
 import { entities } from "./entities";
 import { configuredIndiaEditor } from "./india-account";
+import {
+  hasPublishedEngineeringPhoto,
+  type EngineeringTeamId,
+} from "./engineering";
 import type { Store, Snapshot, OrderBookLine, User } from "./types";
 import { passwordHash } from "./passwords";
 export { passwordHash } from "./passwords";
@@ -54,6 +58,11 @@ function initial(): Store {
 export interface StorageAdapter {
   read(): Promise<Store>;
   readUsers(): Promise<User[]>;
+  hasEngineeringPhoto(
+    teamId: EngineeringTeamId,
+    rowId: string,
+    photoId: string,
+  ): Promise<boolean>;
   transaction<T>(update: (state: Store) => T | Promise<T>): Promise<T>;
 }
 const storageFile = () =>
@@ -75,6 +84,15 @@ export const fileAdapter: StorageAdapter = {
   read: async () => {
     await queue;
     return ensureGovernance(await fileRead());
+  },
+  hasEngineeringPhoto: async (teamId, rowId, photoId) => {
+    await queue;
+    return hasPublishedEngineeringPhoto(
+      (await fileRead()).engineeringSnapshots ?? [],
+      teamId,
+      rowId,
+      photoId,
+    );
   },
   transaction: async (update) => {
     if (process.env.VERCEL)
@@ -121,6 +139,18 @@ export const postgresAdapter: StorageAdapter = {
       "SELECT payload FROM diam_dashboard_state WHERE id=1",
     );
     return ensureGovernance(result.rows[0]?.payload ?? initial());
+  },
+  hasEngineeringPhoto: async (teamId, rowId, photoId) => {
+    const db = await database();
+    // Match one active Team snapshot and one exact row without shipping the store to Node.
+    const reference = [
+      { teamId, rows: [{ id: rowId, photos: [{ id: photoId }] }] },
+    ];
+    const result = await db.query<{ present: boolean | null }>(
+      "SELECT (payload -> 'engineeringSnapshots') @> $1::jsonb AS present FROM diam_dashboard_state WHERE id=1",
+      [JSON.stringify(reference)],
+    );
+    return result.rows[0]?.present === true;
   },
   transaction: async (update) => {
     const db = await database();

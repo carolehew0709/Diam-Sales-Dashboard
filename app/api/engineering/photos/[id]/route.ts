@@ -26,13 +26,13 @@ export async function GET(
     if (
       !isEngineeringTeamId(team) ||
       !row ||
-      !canReadEngineeringPhoto(
-        (await storage.read()).engineeringSnapshots ?? [],
+      !(await canReadEngineeringPhoto(
+        storage.hasEngineeringPhoto,
         user,
         team,
         row,
         id,
-      )
+      ))
     )
       throw new ApiError(404, "engineering.photoUnavailable");
     const image = await loadEngineeringPhoto(

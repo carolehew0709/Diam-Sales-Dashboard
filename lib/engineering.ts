@@ -57,6 +57,22 @@ export type EngineeringSnapshot = {
   publishedAt?: string;
 };
 
+export function hasPublishedEngineeringPhoto(
+  snapshots: readonly EngineeringSnapshot[],
+  teamId: EngineeringTeamId,
+  rowId: string,
+  photoId: string,
+) {
+  return snapshots.some(
+    (snapshot) =>
+      snapshot.teamId === teamId &&
+      snapshot.rows.some(
+        (row) =>
+          row.id === rowId && row.photos.some((photo) => photo.id === photoId),
+      ),
+  );
+}
+
 export const engineeringTimezone = "Asia/Singapore";
 const dayInMilliseconds = 86_400_000;
 const businessDateFormatter = new Intl.DateTimeFormat("en-CA", {

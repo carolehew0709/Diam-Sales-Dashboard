@@ -693,6 +693,8 @@
   "engineering.next": "下一页",
   "engineering.closePhoto": "关闭大图",
   "engineering.openPhoto": "放大来源照片",
+  "engineering.photoLoading": "正在加载高清照片…",
+  "engineering.photoLoadError": "高清照片加载失败。",
   "engineering.noPhoto": "无照片",
   "engineering.continuation": "关联续行",
   "engineering.bom": "BOM 预计",

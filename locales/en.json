@@ -693,6 +693,8 @@
   "engineering.next": "Next",
   "engineering.closePhoto": "Close photo",
   "engineering.openPhoto": "Enlarge source photo",
+  "engineering.photoLoading": "Loading full-size photo…",
+  "engineering.photoLoadError": "Could not load the full-size photo.",
   "engineering.noPhoto": "No photo",
   "engineering.continuation": "Linked continuation",
   "engineering.bom": "BOM estimate",

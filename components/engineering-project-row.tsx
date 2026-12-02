@@ -14,6 +14,7 @@ import styles from "./engineering-list.module.css";
 export type EngineeringOpenPhoto = {
   item: EngineeringItem;
   photo: EngineeringPhoto;
+  previewSrc?: string;
 };
 
 export function engineeringPhotoUrl(
@@ -26,6 +27,22 @@ export function engineeringPhotoUrl(
   });
   if (thumb) query.set("size", "thumb");
   return `/api/engineering/photos/${encodeURIComponent(photo.id)}?${query}`;
+}
+
+function loadedThumbnail(image: HTMLImageElement | null) {
+  if (!image?.complete || !image.naturalWidth) return undefined;
+  try {
+    const preview = document.createElement("canvas");
+    preview.width = image.naturalWidth;
+    preview.height = image.naturalHeight;
+    const context = preview.getContext("2d");
+    if (!context) return undefined;
+    // A photo URL is no-store. Copy the already decoded pixels without another request.
+    context.drawImage(image, 0, 0);
+    return preview.toDataURL("image/webp");
+  } catch {
+    return undefined;
+  }
 }
 
 function ProjectCell({
@@ -111,12 +128,22 @@ export function ProjectRow({
               key={`${photo.id}:${photo.cell}`}
               type="button"
               className={styles.photo}
-              onClick={() => onPhoto({ item, photo })}
+              onClick={(event) =>
+                onPhoto({
+                  item,
+                  photo,
+                  previewSrc: loadedThumbnail(
+                    event.currentTarget.querySelector("img"),
+                  ),
+                })
+              }
               aria-haspopup="dialog"
               aria-label={`${tr("engineering.openPhoto")} · ${photo.cell}`}
             >
               <img
                 loading="lazy"
+                decoding="async"
+                fetchPriority="low"
                 src={engineeringPhotoUrl({ item, photo }, true)}
                 alt=""
               />

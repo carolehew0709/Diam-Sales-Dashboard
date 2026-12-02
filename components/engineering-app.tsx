@@ -92,8 +92,10 @@ export function EngineeringApp() {
         signal: controller.signal,
       });
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403)
+        if (response.status === 401 || response.status === 403) {
           setDashboard(undefined);
+          dialog.current?.close();
+        }
         throw new Error();
       }
       const result: Dashboard = await response.json();
@@ -910,13 +912,60 @@ export function EngineeringApp() {
                 <X size={18} />
               </button>
             </header>
-            <img
-              src={engineeringPhotoUrl(openPhoto)}
-              alt={tr("engineering.photo")}
+            <EngineeringPhotoPreview
+              key={`${openPhoto.item.row.id}:${openPhoto.photo.id}:${openPhoto.photo.cell}`}
+              photo={openPhoto}
             />
           </>
         )}
       </dialog>
     </main>
+  );
+}
+
+function EngineeringPhotoPreview({ photo }: { photo: EngineeringOpenPhoto }) {
+  const { tr } = useI18n();
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [attempt, setAttempt] = useState(0);
+
+  return (
+    <>
+      <div className={styles.photoStage}>
+        {photo.previewSrc && status !== "ready" && (
+          <img className={styles.photoPoster} src={photo.previewSrc} alt="" />
+        )}
+        <img
+          key={attempt}
+          src={engineeringPhotoUrl(photo)}
+          alt={tr("engineering.photo")}
+          fetchPriority="high"
+          decoding="async"
+          hidden={status !== "ready"}
+          onLoad={() => setStatus("ready")}
+          onError={() => setStatus("error")}
+        />
+      </div>
+      {status === "loading" && (
+        <p className={styles.photoFeedback} role="status">
+          {tr("engineering.photoLoading")}
+        </p>
+      )}
+      {status === "error" && (
+        <div className={styles.photoFeedback}>
+          <span role="alert">{tr("engineering.photoLoadError")}</span>
+          <button
+            className="apac-button"
+            onClick={() => {
+              setStatus("loading");
+              setAttempt((value) => value + 1);
+            }}
+          >
+            {tr("engineering.retry")}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

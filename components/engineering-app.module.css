@@ -419,6 +419,30 @@ button.stat:hover,
   object-fit: contain;
 }
 
+.photoStage {
+  display: grid;
+  place-items: center;
+  min-height: 110px;
+}
+
+.photoStage img[hidden] {
+  display: none;
+}
+
+.photoPoster {
+  width: min(100%, 720px);
+}
+
+.photoFeedback {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 @media (max-width: 720px) {
   .summaryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

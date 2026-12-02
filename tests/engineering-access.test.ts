@@ -10,6 +10,7 @@ import {
   validEngineeringTeamPermissions,
 } from "../lib/engineering-access";
 import { canReadEngineeringPhoto } from "../lib/engineering-photo-storage";
+import { hasPublishedEngineeringPhoto } from "../lib/engineering";
 import {
   canReviewImport,
   previewImport,
@@ -144,26 +145,43 @@ test("engineering scope is separate from module, Sales scope and global administ
   assert.equal(securityChanged(editor, pending), true);
 });
 
-test("protected photos require an active row and permitted Team even when content is shared", () => {
-  const sources = [engineeringSource("d3"), engineeringSource("fr")];
+test("protected photos require an active row and permitted Team even when content is shared", async () => {
+  let sources = [engineeringSource("d3"), engineeringSource("fr")];
+  let reads = 0;
+  const lookup = async (
+    team: EngineeringTeamId,
+    row: string,
+    photo: string,
+  ) => {
+    reads++;
+    return hasPublishedEngineeringPhoto(sources, team, row, photo);
+  };
   assert.equal(
-    canReadEngineeringPhoto(sources, editor, "d3", "d3-row-3", photoId),
+    await canReadEngineeringPhoto(lookup, editor, "d3", "d3-row-3", photoId),
     true,
   );
   assert.equal(
-    canReadEngineeringPhoto(sources, editor, "fr", "fr-row-3", photoId),
+    await canReadEngineeringPhoto(lookup, editor, "fr", "fr-row-3", photoId),
     false,
   );
   assert.equal(
-    canReadEngineeringPhoto(sources, editor, "d3", "fr-row-3", photoId),
+    await canReadEngineeringPhoto(lookup, editor, "d3", "fr-row-3", photoId),
     false,
   );
   assert.equal(
-    canReadEngineeringPhoto(sources, admin, "d3", "d3-row-3", "../outside"),
+    await canReadEngineeringPhoto(
+      lookup,
+      admin,
+      "d3",
+      "d3-row-3",
+      "../outside",
+    ),
     false,
   );
+  assert.equal(reads, 2);
+  sources = sources.slice(1);
   assert.equal(
-    canReadEngineeringPhoto(sources.slice(1), admin, "d3", "d3-row-3", photoId),
+    await canReadEngineeringPhoto(lookup, admin, "d3", "d3-row-3", photoId),
     false,
   );
 });

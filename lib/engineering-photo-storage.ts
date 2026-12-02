@@ -3,8 +3,9 @@ import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { ApiError } from "./auth";
 import { workbookArchiveDirectory } from "./workbook-intake";
-import type { EngineeringSnapshot, EngineeringTeamId } from "./engineering";
+import type { EngineeringTeamId } from "./engineering";
 import { canViewEngineeringTeam } from "./engineering-access";
+import type { StorageAdapter } from "./storage";
 import type { User } from "./types";
 
 const photoIdPattern = /^[a-f0-9]{64}$/;
@@ -50,8 +51,8 @@ export async function saveEngineeringPhotos(
   }
 }
 
-export function canReadEngineeringPhoto(
-  snapshots: readonly EngineeringSnapshot[],
+export async function canReadEngineeringPhoto(
+  isPublished: StorageAdapter["hasEngineeringPhoto"],
   user: User,
   teamId: EngineeringTeamId,
   rowId: string,
@@ -60,15 +61,7 @@ export function canReadEngineeringPhoto(
   return (
     photoIdPattern.test(photoId) &&
     canViewEngineeringTeam(user, teamId) &&
-    snapshots.some(
-      (snapshot) =>
-        snapshot.teamId === teamId &&
-        snapshot.rows.some(
-          (row) =>
-            row.id === rowId &&
-            row.photos.some((photo) => photo.id === photoId),
-        ),
-    )
+    isPublished(teamId, rowId, photoId)
   );
 }
 

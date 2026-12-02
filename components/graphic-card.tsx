@@ -124,6 +124,7 @@ export function GraphicCard({
   exportTable,
   notice,
   exportNote,
+  headerAction,
 }: {
   title: string;
   context: string;
@@ -136,6 +137,7 @@ export function GraphicCard({
   exportTable: ChartTable;
   notice?: string;
   exportNote?: string;
+  headerAction?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const plot = useRef<HTMLDivElement>(null);
@@ -143,17 +145,27 @@ export function GraphicCard({
   const tooltip = useChartTooltip(svg, exportTable);
   const { tr, locale } = useI18n();
   const collapseNotes = useContext(SalesChartPresentation);
+  const downloads = (
+    <ChartDownloads
+      svg={svg}
+      title={title}
+      context={context}
+      note={exportNote ?? note}
+      exportTable={exportTable}
+    />
+  );
   return (
     <article className={`panel graphic-card ${className}`}>
       <div className="graphic-heading">
         <h3>{title}</h3>
-        <ChartDownloads
-          svg={svg}
-          title={title}
-          context={context}
-          note={exportNote ?? note}
-          exportTable={exportTable}
-        />
+        {headerAction ? (
+          <div className="graphic-heading-actions">
+            {headerAction}
+            {downloads}
+          </div>
+        ) : (
+          downloads
+        )}
       </div>
       <p className="graphic-context">{context}</p>
       {notice && <p className="graphic-filter-note">{notice}</p>}
@@ -161,7 +173,9 @@ export function GraphicCard({
         <svg
           ref={svg}
           viewBox={`0 0 ${width} ${height}`}
-          style={width > 800 ? { minWidth: Math.round(width * .7) } : undefined}
+          style={
+            width > 800 ? { minWidth: Math.round(width * 0.7) } : undefined
+          }
           role="group"
           aria-label={title}
           fontFamily="Arial, 'Microsoft YaHei', sans-serif"

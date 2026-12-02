@@ -173,6 +173,7 @@ test("aggregate customer records never leak to India, partial China permissions 
     const user = { ...admin, role: "viewer", permissions } as User;
     const view = customerAnalysisView(state, user, defaultFilters);
     assert.equal(view.analysis, null);
+    assert.equal(view.rankingActuals, null);
     assert.deepEqual(view.months, []);
   }
   for (const patch of [
@@ -196,6 +197,11 @@ test("aggregate customer records never leak to India, partial China permissions 
     "2026-08",
   );
   assert.equal(
+    customerAnalysisView(state, admin, { ...defaultFilters, region: "APAC" })
+      .rankingActuals,
+    null,
+  );
+  assert.equal(
     customerAnalysisView(state, admin, defaultFilters, "2026-09").analysis,
     null,
   );
@@ -213,6 +219,8 @@ test("customer month selector keeps monthly periods independent from weekly upda
     sourceLabel: "Tiger Plan Sep data",
   };
   const newer = { ...state, customerAnalyses: [analysis, next] };
+  assert.equal(customerAnalysisView(newer, admin, defaultFilters).rankingActuals?.month, "2026-09");
+  assert.equal(customerAnalysisView(newer, admin, defaultFilters, "2026-08").rankingActuals?.month, "2026-08");
   assert.equal(
     customerAnalysisView(newer, admin, defaultFilters).analysis?.month,
     "2026-09",

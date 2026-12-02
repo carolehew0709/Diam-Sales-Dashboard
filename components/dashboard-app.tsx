@@ -52,7 +52,6 @@ import {
   TeamContributionGraphic,
 } from "@/components/sales-graphics";
 import { CustomerGraphics } from "@/components/customer-graphics";
-import { KeyCustomerOrders } from "@/components/key-customer-orders";
 import { SnapshotPeriodControl } from "./snapshot-period-control";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ChartWorkbookExport } from "./chart-workbook-export";
@@ -810,9 +809,8 @@ const DashboardView = memo(function DashboardView({
       variant={variant}
       month={customerMonth}
       setMonth={setCustomerMonth}
-    >
-      {variant === "customer" && <KeyCustomerOrders data={source} />}
-    </CustomerGraphics>
+      orderbookData={variant === "customer" ? source : undefined}
+    />
   );
   return (
     <>

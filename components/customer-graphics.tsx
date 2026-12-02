@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useTransition,
-  type ReactNode,
 } from "react";
 import { UpdateStatus } from "./update-status";
 import { useI18n } from "./i18n-provider";
@@ -14,7 +13,8 @@ import { DonutPlot, Legend, graphicColors } from "./graphic-plots";
 import type { Filters } from "@/lib/types";
 import type { customerAnalysisView } from "@/lib/customer-analysis";
 import { integerAxis } from "@/lib/chart-axis";
-import { formatK } from "@/lib/dashboard";
+import { formatK, type Dashboard } from "@/lib/dashboard";
+import type { CustomerSalesActualSource } from "@/lib/customer-sales-ranking";
 import type { MessageKey } from "@/lib/i18n";
 import { customerGrowth, customerMetrics } from "@/lib/customer-metrics";
 import type { ChartTable } from "@/lib/chart-workbook-types";
@@ -22,6 +22,7 @@ import { useWorkbookGroup } from "./use-workbook-group";
 import { ChartMark } from "./chart-interaction";
 import { chartAmount, salesNumber } from "@/lib/chart-tooltip";
 import { customerAnalysisQuery } from "@/lib/dashboard-presentation";
+import { KeyCustomerOrders } from "./key-customer-orders";
 
 type View = ReturnType<typeof customerAnalysisView>;
 type Variant = "overview" | "customer";
@@ -46,7 +47,7 @@ export const CustomerGraphics = memo(function CustomerGraphics({
   variant,
   month,
   setMonth,
-  children,
+  orderbookData,
 }: {
   filters: Filters;
   revision: number;
@@ -54,8 +55,9 @@ export const CustomerGraphics = memo(function CustomerGraphics({
   variant: Variant;
   month: string;
   setMonth: (month: string) => void;
-  children?: ReactNode;
+  orderbookData?: Dashboard;
 }) {
+  const [rankingLimit, setRankingLimit] = useState(6);
   const [renderPending, startTransition] = useTransition();
   const selectedMonth = month.startsWith(`${filters.year}-`) ? month : "";
   const query = customerAnalysisQuery(filters, selectedMonth);
@@ -92,6 +94,8 @@ export const CustomerGraphics = memo(function CustomerGraphics({
     : response?.query === query && response.revision === revision
       ? response
       : undefined;
+  const rankingActuals = (current?.data ?? (!current ? latest : undefined))
+    ?.rankingActuals;
   return (
     <CustomerGraphicsView
       current={current ?? response ?? (latest ? { data: latest } : undefined)}
@@ -99,7 +103,10 @@ export const CustomerGraphics = memo(function CustomerGraphics({
       selectedMonth={selectedMonth}
       setMonth={setMonth}
       variant={variant}
-      orderbook={children}
+      orderbookData={orderbookData}
+      rankingActuals={rankingActuals}
+      rankingLimit={rankingLimit}
+      setRankingLimit={setRankingLimit}
     />
   );
 });
@@ -111,7 +118,10 @@ function CustomerGraphicsView({
   setMonth,
   variant,
   exportOnly = false,
-  orderbook,
+  orderbookData,
+  rankingActuals,
+  rankingLimit,
+  setRankingLimit,
 }: {
   current?: { data?: View; error?: boolean };
   pending?: boolean;
@@ -119,7 +129,10 @@ function CustomerGraphicsView({
   setMonth: (month: string) => void;
   variant: Variant;
   exportOnly?: boolean;
-  orderbook?: ReactNode;
+  orderbookData?: Dashboard;
+  rankingActuals?: CustomerSalesActualSource | null;
+  rankingLimit: number;
+  setRankingLimit?: (limit: number) => void;
 }) {
   const { tr, locale } = useI18n();
   const root = useRef<HTMLElement>(null);
@@ -134,6 +147,9 @@ function CustomerGraphicsView({
             setMonth={() => {}}
             variant={variant}
             exportOnly
+            orderbookData={orderbookData}
+            rankingActuals={rankingActuals}
+            rankingLimit={rankingLimit}
           />
         ),
   );
@@ -323,7 +339,14 @@ function CustomerGraphicsView({
           </label>
         )}
       </div>
-      {orderbook}
+      {orderbookData && (
+        <KeyCustomerOrders
+          data={orderbookData}
+          actuals={rankingActuals}
+          limit={rankingLimit}
+          setLimit={setRankingLimit}
+        />
+      )}
       {!analysis ? (
         <div className="panel graphic-unavailable" role="status">
           {!current

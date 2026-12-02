@@ -2,6 +2,7 @@ import { entities } from "./entities";
 import { canView } from "./permissions";
 import type { Store, User, Filters } from "./types";
 import { orderCustomerKey } from "./sales-teams";
+import { customerSalesActuals } from "./customer-sales-ranking";
 
 export function customerAnalysisView(
   state: Store,
@@ -45,6 +46,8 @@ export function customerAnalysisView(
     customerScoped,
     customer: filters.customer ?? "all",
     referenceTotal: source?.breakdown.reduce((sum, row) => sum + row.values[3], 0) ?? null,
+    rankingActuals:
+      source && filters.region === "China" ? customerSalesActuals(source) : null,
     analysis,
   };
 }

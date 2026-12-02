@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   CalendarDays,
   CalendarRange,
-  ClipboardList,
   FileText,
   Truck,
   Wallet,
@@ -29,8 +28,8 @@ import { opsCurrencyLabel } from "./sales-operations-register";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
 
+const summaryStages = operationsStages.filter((stage) => stage !== "orders");
 const stageIcons = {
-  orders: ClipboardList,
   shipments: Truck,
   invoices: FileText,
   receipts: Wallet,
@@ -124,7 +123,12 @@ export function SalesOperationsWorkflow({
           periods.ytd,
           CalendarRange,
         )}
-        {operationsStages.map((key) => {
+        {periodCard(
+          tr("salesOps.monthOrders", { month }),
+          periods.month,
+          CalendarDays,
+        )}
+        {summaryStages.map((key) => {
           const source = data.stages[key];
           const totals = operationsStageTotals(source.records);
           const missing = scopeMissing(source);
@@ -194,11 +198,6 @@ export function SalesOperationsWorkflow({
             </article>
           );
         })}
-        {periodCard(
-          tr("salesOps.monthOrders", { month }),
-          periods.month,
-          CalendarDays,
-        )}
       </section>
       <details className={styles.sourceDetails}>
         <summary>{tr("salesOps.currencyBasis")}</summary>
@@ -214,6 +213,7 @@ export function SalesOperationsWorkflow({
         key={`${stage}/${data.entities.join("+")}/${data.from}/${data.asOf}`}
         data={data}
         stage={stage}
+        onShowOrders={() => setStage("orders")}
       />
     </>
   );
@@ -222,9 +222,11 @@ export function SalesOperationsWorkflow({
 function WorkflowRegister({
   data,
   stage,
+  onShowOrders,
 }: {
   data: OperationsWorkflowView;
   stage: OperationsStage;
+  onShowOrders: () => void;
 }) {
   const { tr, locale } = useI18n();
   const [week, setWeek] = useState("");
@@ -321,9 +323,16 @@ function WorkflowRegister({
     >
       <div className={styles.sectionHeading}>
         <h2>{tr(`salesOps.workflow.${stage}`)}</h2>
-        <span className={styles.status}>
-          {data.from} – {data.asOf}
-        </span>
+        <div className={styles.statusControls}>
+          <span className={styles.status}>
+            {data.from} – {data.asOf}
+          </span>
+          {stage !== "orders" && (
+            <button className="apac-button" type="button" onClick={onShowOrders}>
+              {tr("salesOps.orders")}
+            </button>
+          )}
+        </div>
       </div>
       <p className={styles.note}>{tr(`salesOps.workflowBasis.${stage}`)}</p>
       {missing.length > 0 && (

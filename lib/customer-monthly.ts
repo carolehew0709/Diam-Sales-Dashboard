@@ -24,11 +24,17 @@ export function customerMonthlyView(
           .filter(
             (a) =>
               a.monthlyDetails &&
-              a.year === filters.year &&
+              (a.year === filters.year ||
+                a.monthlyDetails.financeYear === filters.year) &&
               a.entityIds.length === 3 &&
               ["dhk", "ddc", "dcp"].every((id) => a.entityIds.includes(id)),
           )
-          .sort((a, b) => b.month.localeCompare(a.month))[0]
+          .sort(
+            (a, b) =>
+              Number(b.year === filters.year) -
+                Number(a.year === filters.year) ||
+              b.month.localeCompare(a.month),
+          )[0]
       : undefined;
   return {
     permitted,
@@ -62,6 +68,59 @@ export function monthlyDetailRows(
       (!filters.customer || row.name === filters.customer),
   );
 }
+
+export function monthlyDetailYears(details: CustomerMonthlyDetails) {
+  return details.financeYear === undefined
+    ? details.years
+    : [...details.years, details.financeYear];
+}
+
+export function monthlyFinanceDetails(
+  details: CustomerMonthlyDetails,
+  filters: MonthlyDetailFilters,
+) {
+  if (
+    details.financeYear === undefined ||
+    !monthlyDetailYears(details).includes(filters.year)
+  )
+    return undefined;
+  const year = filters.year;
+  const rows = monthlyDetailRows(details, filters);
+  const [priorYear, currentYear] = details.years;
+  const actualThroughMonth =
+    year === priorYear ? 12 : year === currentYear ? details.cutoffMonth : null;
+  const sum = (amounts: (number | null | undefined)[]) => {
+    const known = amounts.filter((amount): amount is number => amount != null);
+    return known.length
+      ? known.reduce((total, amount) => total + amount, 0)
+      : null;
+  };
+  let actualToDate = 0;
+  let targetToDate = 0;
+  const points = Array.from({ length: 12 }, (_, i) => {
+    const actual =
+      actualThroughMonth !== null && i < actualThroughMonth
+        ? sum(rows.map((row) => row.monthly[year]?.[i]))
+        : null;
+    const target = sum(
+      rows.map((row) => row.finance?.[year]?.monthlyTarget?.[i]),
+    );
+    return {
+      month: i + 1,
+      actual,
+      cumulativeActual: actual === null ? null : (actualToDate += actual),
+      target,
+      cumulativeTarget: target === null ? null : (targetToDate += target),
+    };
+  });
+  return {
+    actualThroughMonth,
+    actual: sum(rows.map((row) => row.finance?.[year]?.actual)),
+    budget: sum(rows.map((row) => row.finance?.[year]?.budget)),
+    annualTarget: sum(rows.map((row) => row.finance?.[year]?.target)),
+    points,
+  };
+}
 export function monthlyDetailPoints(
   details: CustomerMonthlyDetails,
   filters: MonthlyDetailFilters,
@@ -89,11 +148,17 @@ export function monthlySalesComparison(
   year: number,
 ) {
   const priorYear = year - 1;
-  if (!source || ![year, priorYear].every((period) => source.details.years.includes(period)))
+  if (
+    !source ||
+    ![year, priorYear].every((period) => source.details.years.includes(period))
+  )
     return undefined;
   const scope = { team: "", category: "", subgroup: "", customer: "" };
   const current = monthlyDetailPoints(source.details, { ...scope, year });
-  const prior = monthlyDetailPoints(source.details, { ...scope, year: priorYear });
+  const prior = monthlyDetailPoints(source.details, {
+    ...scope,
+    year: priorYear,
+  });
   const last = source.details.cutoffMonth - 1;
   if (current[last]?.ytd == null || prior[last]?.ytd == null) return undefined;
   return {

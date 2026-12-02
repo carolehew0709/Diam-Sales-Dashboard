@@ -37,6 +37,18 @@ export function parseCustomerMonthlyDetails(
       if (text(value(header, offset + m)?.v) !== `${fy} ${months[m]}`)
         throw Error("Monthly customer month headers changed");
   }
+  const nextYear = year + 1;
+  const targetHeaders = months.map((_, i) => text(value(header, 33 + i)?.v));
+  const hasFinance =
+    text(value(header, 31)?.v) === `${nextYear} Target` &&
+    targetHeaders.some(Boolean);
+  if (
+    hasFinance &&
+    (text(value(header, 17)?.v) !== `${year} Budget` ||
+      text(value(header, 32)?.v) !== `${nextYear} Budget` ||
+      months.some((month, i) => targetHeaders[i] !== `${nextYear} ${month}`))
+  )
+    throw Error("Monthly team/customer Budget or Target headers changed");
   const amount = (r: number, c: number): number | null => {
     const cell = value(r, c);
     if (cell?.t === "e" || (cell?.f && typeof cell.v !== "number"))
@@ -106,6 +118,43 @@ export function parseCustomerMonthlyDetails(
       entry.monthly[fy] = points;
       entry.ytd[fy] = ytd;
     }
+    if (hasFinance) {
+      const annualActual = amount(r, 3);
+      const annualTarget = amount(r, 31);
+      const targetMonths = months.map((_, i) => amount(r, 33 + i));
+      const actualSum = entry.monthly[year - 1].reduce<number>(
+        (sum, v) => sum + (v ?? 0),
+        0,
+      );
+      const targetSum = targetMonths.reduce<number>(
+        (sum, v) => sum + (v ?? 0),
+        0,
+      );
+      if (
+        Math.abs(actualSum - (annualActual ?? 0)) > 1e-6 ||
+        Math.abs(targetSum - (annualTarget ?? 0)) > 1e-6 ||
+        (annualTarget === null && targetMonths.some((v) => v !== null))
+      )
+        throw Error(
+          `Annual team/customer Actual or Target does not reconcile at ${sourceSheet} row ${r}`,
+        );
+      entry.finance = {
+        [year - 1]: { actual: annualActual, budget: null, target: null },
+        [year]: {
+          actual: entry.ytd[year],
+          budget: amount(r, 17),
+          target: null,
+        },
+        [nextYear]: {
+          actual: null,
+          budget: amount(r, 32),
+          target: annualTarget,
+          monthlyTarget: targetMonths.map((v) =>
+            annualTarget === null ? null : (v ?? 0),
+          ),
+        },
+      };
+    }
     if (isRollup) rollups.set(name, entry);
     else {
       let path = [category];
@@ -119,7 +168,14 @@ export function parseCustomerMonthlyDetails(
         path.push(match[1]);
       }
       entry.path = path;
-      if (Object.values(entry.ytd).some((v) => v !== null)) rows.push(entry);
+      if (
+        Object.values(entry.ytd).some((v) => v !== null) ||
+        Object.values(entry.finance ?? {}).some(
+          ({ actual, budget, target }) =>
+            actual !== null || budget !== null || target !== null,
+        )
+      )
+        rows.push(entry);
     }
     if (isTotal) {
       lastRow = r;
@@ -144,12 +200,49 @@ export function parseCustomerMonthlyDetails(
             `Monthly customer subtotal does not reconcile: ${name}, FY${fy}, month ${m + 1}`,
           );
       }
+    if (hasFinance) {
+      const reconcile = (
+        expected: number | null,
+        series: (number | null | undefined)[],
+        metric: string,
+      ) => {
+        const sum = series.reduce<number>(
+          (total, value) => total + (value ?? 0),
+          0,
+        );
+        if (Math.abs(sum - (expected ?? 0)) > 1e-6)
+          throw Error(
+            `Team/customer ${metric} subtotal does not reconcile: ${name}`,
+          );
+      };
+      for (const fy of [year - 1, year, nextYear]) {
+        for (const metric of ["actual", "budget", "target"] as const)
+          reconcile(
+            control.finance![fy][metric],
+            children.map((r) => r.finance?.[fy]?.[metric]),
+            `FY${fy} ${metric}`,
+          );
+      }
+      for (const [i, month] of months.entries()) {
+        reconcile(
+          control.monthly[year - 1][i],
+          children.map((r) => r.monthly[year - 1][i]),
+          `FY${year - 1} ${month} Actual`,
+        );
+        reconcile(
+          control.finance![nextYear].monthlyTarget![i],
+          children.map((r) => r.finance?.[nextYear].monthlyTarget?.[i]),
+          `FY${nextYear} ${month} Target`,
+        );
+      }
+    }
   }
   return {
     cutoffMonth,
     years: [year - 1, year],
     sourceSheet,
-    sourceRange: `A${header}:AD${lastRow}`,
+    sourceRange: `A${header}:${hasFinance ? "AR" : "AD"}${lastRow}`,
+    ...(hasFinance ? { financeYear: nextYear } : {}),
     rows,
   };
 }

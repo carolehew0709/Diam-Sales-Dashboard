@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { Dashboard } from "@/lib/dashboard";
 import { useI18n } from "./i18n-provider";
 import { TeamBudgetGraphic } from "./team-actual-graphics";
 import { TeamPerformanceGraphic } from "./team-performance-graphic";
-import { TeamCustomerMonthlySales } from "./sales-trend-workspace";
+import { TeamCustomerMonthlyDisclosure } from "./sales-trend-workspace";
 import { useWorkbookGroup } from "./use-workbook-group";
 import pageStyles from "./sales-performance.module.css";
 import styles from "./sales-trend-workspace.module.css";
@@ -18,7 +18,6 @@ export function SalesTeamWorkspace({
   visible: Dashboard;
 }) {
   const { tr } = useI18n();
-  const [monthlyOpen, setMonthlyOpen] = useState(false);
   return (
     <section
       id="sales-team-section"
@@ -45,20 +44,11 @@ export function SalesTeamWorkspace({
       </div>
       <div className={styles.workspace}>
         <TeamSalesGraphics data={visible} />
-        <details
-          className="graphics-entity-details"
-          open={monthlyOpen}
-          onToggle={(event) => setMonthlyOpen(event.currentTarget.open)}
-        >
-          <summary>{tr("monthlyDetail.title")}</summary>
-          {monthlyOpen && (
-            <TeamCustomerMonthlySales
-              data={data}
-              team={visible.filters.salesTeam ?? "all"}
-              customer={visible.filters.customer ?? "all"}
-            />
-          )}
-        </details>
+        <TeamCustomerMonthlyDisclosure
+          data={data}
+          team={visible.filters.salesTeam ?? "all"}
+          customer={visible.filters.customer ?? "all"}
+        />
       </div>
     </section>
   );

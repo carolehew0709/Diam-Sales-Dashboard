@@ -34,12 +34,22 @@ export type CustomerMonthlyDetails = {
   years: number[];
   sourceSheet: string;
   sourceRange: string;
+  financeYear?: number;
   rows: {
     name: string;
     team: string;
     path: string[];
     monthly: Record<string, Amount[]>;
     ytd: Record<string, Amount>;
+    finance?: Record<
+      string,
+      {
+        actual: Amount;
+        budget: Amount;
+        target: Amount;
+        monthlyTarget?: Amount[];
+      }
+    >;
     sourceRow: number;
   }[];
 };

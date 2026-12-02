@@ -487,7 +487,9 @@ export function previewImport(
         : batch.receivablesKind
           ? ["AR report", "AR export"]
           : batch.customerAnalysis
-            ? batch.customerAnalysis.monthlyDetails
+            ? batch.customerAnalysis.monthlyDetails?.financeYear
+              ? ["Key Customer Dashboard", "Team and customer annual Budget and monthly Actual / Target", "Customer export"]
+              : batch.customerAnalysis.monthlyDetails
               ? [
                   "Key Customer Dashboard",
                   "Monthly / cumulative charts",

@@ -44,6 +44,7 @@ import { AdminPanel } from "@/components/admin-panel";
 import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
 import { MonthlyTargetGraphic } from "@/components/monthly-target-graphic";
 import { SalesTeamWorkspace } from "@/components/sales-team-workspace";
+import { TeamCustomerMonthlyDisclosure } from "@/components/sales-trend-workspace";
 import { SalesDimensionWorkspace } from "@/components/sales-dimension-workspace";
 import {
   SalesGraphics,
@@ -820,7 +821,14 @@ const DashboardView = memo(function DashboardView({
               {page === "sales-team" ? (
                 <SalesTeamWorkspace data={data} visible={visible} />
               ) : (
-                customerCharts(visible, "customer")
+                <>
+                  {customerCharts(visible, "customer")}
+                  <TeamCustomerMonthlyDisclosure
+                    data={data}
+                    team="all"
+                    customer={visible.filters.customer ?? "all"}
+                  />
+                </>
               )}
             </>
           )}

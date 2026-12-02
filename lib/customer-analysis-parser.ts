@@ -260,10 +260,14 @@ export function parseCustomerAnalysisWorkbook(
   );
   findings.push({
     severity: "review",
-    message: monthlyDetails
+    message: monthlyDetails?.financeYear
+      ? "China finance detail by team and customer. Annual Budget, closed-month Actual and monthly Target use the workbook's China detail. Weekly sales and approved Entity budgets use independent sources."
+      : monthlyDetails
       ? "China monthly team/customer Sales detail; no Entity allocation. Both YTD years use the source cutoff month. Weekly sources and approved budgets are separate."
       : "China aggregate customer analysis; no BU, sales-type or team allocation. Monthly source remains separate from weekly sales and approved budgets.",
-    code: monthlyDetails ? "monthlyDetail.importRule" : "graphics.customerRule",
+    code: monthlyDetails?.financeYear
+      ? "monthlyDetail.financeImportRule"
+      : monthlyDetails ? "monthlyDetail.importRule" : "graphics.customerRule",
   });
   const analysis: CustomerAnalysis = {
     ...(monthlyDetails ? { monthlyDetails } : {}),

@@ -7,14 +7,16 @@ import {
   monthlyDetailRows,
   customerMonthlyView,
   monthlySalesComparison,
+  monthlyDetailYears,
+  monthlyFinanceDetails,
 } from "../lib/customer-monthly";
 import { defaultFilters, getDashboardSnapshot } from "../lib/dashboard";
 import snapshots from "../data/apac-dashboard.json";
 import type { CustomerAnalysis } from "../lib/graphics-types";
 import type { Store, User } from "../lib/types";
 
-function fixture() {
-  const ws: XLSX.WorkSheet = { "!ref": "A1:AD46" };
+function fixture(finance = false) {
+  const ws: XLSX.WorkSheet = { "!ref": finance ? "A1:AR46" : "A1:AD46" };
   const cell = (r: number, c: number, v: string | number) => {
     ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })] = {
       t: typeof v === "number" ? "n" : "s",
@@ -25,10 +27,16 @@ function fixture() {
   cell(31, 3, "2025 ACT");
   cell(31, 4, "2025 YTD");
   cell(31, 18, "2026 YTD");
+  if (finance) {
+    cell(31, 17, "2026 Budget");
+    cell(31, 31, "2027 Target");
+    cell(31, 32, "2027 Budget");
+  }
   const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
   months.forEach((m, i) => {
     cell(31, 5 + i, `2025 ${m}`);
     cell(31, 19 + i, `2026 ${m}`);
+    if (finance) cell(31, 33 + i, `2027 ${m}`);
   });
   const rows: [string, string, number][] = [
     ["", "Key Customer", 3],
@@ -51,18 +59,84 @@ function fixture() {
     cell(r, 2, name);
     cell(r, 4, n * 10);
     cell(r, 18, n * 20);
+    if (finance) {
+      cell(r, 3, n * 12);
+      cell(r, 17, n * 13);
+      if (n) {
+        cell(r, 31, n * 24);
+        cell(r, 32, n * 19);
+      }
+    }
     months.forEach((_, m) => {
       if (n) {
         cell(r, 5 + m, n);
         if (m < 10) cell(r, 19 + m, n * 2);
+        if (finance) cell(r, 33 + m, n * 2);
       }
     });
   });
+  if (finance) {
+    delete ws.C36;
+    delete ws.D36;
+    delete ws.Q36;
+    delete ws.R36;
+    cell(35, 32, 19);
+    cell(36, 32, 19);
+    cell(44, 32, 15 * 19 + 19);
+  }
   return ws;
 }
+
+test("Finance detail keeps annual Budget separate from monthly Target and reconciles filtered Actual against its source period", () => {
+  const sheet = fixture(true);
+  const details = parseCustomerMonthlyDetails(sheet, "Details", 2026, 10)!;
+  assert.deepEqual(monthlyDetailYears(details), [2025, 2026, 2027]);
+  assert.equal(details.sourceRange, "A31:AR44");
+  const scope = {
+    team: "Panny Team-S",
+    customer: "Sephora China",
+    category: "",
+    subgroup: "",
+  };
+  const prior = monthlyFinanceDetails(details, { ...scope, year: 2025 })!;
+  assert.equal(prior.actual, 12);
+  assert.equal(prior.points.at(-1)?.cumulativeActual, 12);
+  const current = monthlyFinanceDetails(details, { ...scope, year: 2026 })!;
+  assert.equal(current.actual, 20);
+  assert.equal(current.budget, 13);
+  assert.equal(current.actualThroughMonth, 10);
+  assert.equal(current.points[10].actual, null);
+  const plan = monthlyFinanceDetails(details, { ...scope, year: 2027 })!;
+  assert.equal(plan.actual, null);
+  assert.equal(plan.budget, 19);
+  assert.equal(plan.annualTarget, 24);
+  assert.equal(plan.points[0].target, 2);
+  assert.equal(plan.points.at(-1)?.cumulativeTarget, 24);
+  const budgetOnly = monthlyFinanceDetails(details, {
+    ...scope,
+    team: "",
+    customer: "Other sparse",
+    year: 2027,
+  })!;
+  assert.equal(budgetOnly.budget, 19);
+  assert.equal(budgetOnly.annualTarget, null);
+  assert.equal(budgetOnly.points[0].target, null);
+  assert.equal(
+    monthlyDetailPoints(details, { ...scope, year: 2025 })[10].monthly,
+    null,
+  );
+  sheet.AF33 = { t: "n", v: 1, f: "1" };
+  assert.throws(
+    () => parseCustomerMonthlyDetails(sheet, "Details", 2026, 10),
+    /Budget|budget/,
+  );
+});
 test("Monthly detail source validates leaf allocations, keeps source evidence and compares Jan–Oct in both years", () => {
   const ws = fixture();
+  ws.AE31 = { t: "s", v: "2027 Target" };
+  ws.AF31 = { t: "s", v: "2027 Budget" };
   const details = parseCustomerMonthlyDetails(ws, "Details", 2026, 10)!;
+  assert.equal(details.financeYear, undefined);
   assert.equal(details.rows.length, 6);
   assert.deepEqual(details.rows[0].path, ["Key Customer", "Sephora"]);
   assert.equal(details.rows[0].team, "Panny Team-S");

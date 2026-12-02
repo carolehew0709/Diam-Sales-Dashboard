@@ -1,5 +1,6 @@
 import { entities } from "./entities";
 import { canView } from "./permissions";
+import { orderCustomerKey } from "./sales-teams";
 import type { CustomerMonthlyDetails } from "./graphics-types";
 import type { Filters, Store, User } from "./types";
 
@@ -75,6 +76,61 @@ export function monthlyDetailYears(details: CustomerMonthlyDetails) {
     : [...details.years, details.financeYear];
 }
 
+export function monthlyDetailCustomer(
+  details: CustomerMonthlyDetails,
+  team: string,
+  customer: string,
+) {
+  const key = orderCustomerKey(customer);
+  return (
+    monthlyDetailRows(details, { team }).find(
+      (row) => orderCustomerKey(row.name) === key,
+    )?.name ?? customer
+  );
+}
+
+function sumFinanceAmounts(amounts: (number | null | undefined)[]) {
+  const known = amounts.filter((amount): amount is number => amount != null);
+  return known.length ? known.reduce((total, amount) => total + amount, 0) : null;
+}
+
+function monthlyAnnualBudget(
+  rows: CustomerMonthlyDetails["rows"],
+  year: number,
+) {
+  return sumFinanceAmounts(rows.map((row) => row.finance?.[year]?.budget));
+}
+
+export function dimensionSourceAnnualBudget(
+  state: Store,
+  user: User,
+  filters: Filters,
+) {
+  const team = filters.salesTeam === "all" ? "" : (filters.salesTeam ?? "");
+  const customer = filters.customer === "all" ? "" : (filters.customer ?? "");
+  if (!team && !customer) return undefined;
+  const { source } = customerMonthlyView(state, user, {
+    ...filters,
+    salesTeam: "all",
+    customer: "all",
+  });
+  if (!source || !monthlyDetailYears(source.details).includes(filters.year))
+    return undefined;
+  const rows = monthlyDetailRows(source.details, {
+    team,
+    customer: customer
+      ? monthlyDetailCustomer(source.details, team, customer)
+      : "",
+  });
+  const amount = monthlyAnnualBudget(rows, filters.year);
+  if (amount === null) return undefined;
+  return {
+    amount,
+    sourceFile: source.sourceFile,
+    sourceSheet: source.details.sourceSheet,
+  };
+}
+
 export function monthlyFinanceDetails(
   details: CustomerMonthlyDetails,
   filters: MonthlyDetailFilters,
@@ -89,20 +145,14 @@ export function monthlyFinanceDetails(
   const [priorYear, currentYear] = details.years;
   const actualThroughMonth =
     year === priorYear ? 12 : year === currentYear ? details.cutoffMonth : null;
-  const sum = (amounts: (number | null | undefined)[]) => {
-    const known = amounts.filter((amount): amount is number => amount != null);
-    return known.length
-      ? known.reduce((total, amount) => total + amount, 0)
-      : null;
-  };
   let actualToDate = 0;
   let targetToDate = 0;
   const points = Array.from({ length: 12 }, (_, i) => {
     const actual =
       actualThroughMonth !== null && i < actualThroughMonth
-        ? sum(rows.map((row) => row.monthly[year]?.[i]))
+        ? sumFinanceAmounts(rows.map((row) => row.monthly[year]?.[i]))
         : null;
-    const target = sum(
+    const target = sumFinanceAmounts(
       rows.map((row) => row.finance?.[year]?.monthlyTarget?.[i]),
     );
     return {
@@ -115,9 +165,9 @@ export function monthlyFinanceDetails(
   });
   return {
     actualThroughMonth,
-    actual: sum(rows.map((row) => row.finance?.[year]?.actual)),
-    budget: sum(rows.map((row) => row.finance?.[year]?.budget)),
-    annualTarget: sum(rows.map((row) => row.finance?.[year]?.target)),
+    actual: sumFinanceAmounts(rows.map((row) => row.finance?.[year]?.actual)),
+    budget: monthlyAnnualBudget(rows, year),
+    annualTarget: sumFinanceAmounts(rows.map((row) => row.finance?.[year]?.target)),
     points,
   };
 }

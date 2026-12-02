@@ -773,6 +773,7 @@
   "team.orderLines": "订单行数",
   "team.limitation": "当前仅展示团队Prospect；团队已开票销售、年度预算、P1 及完成率待提供。",
   "filters.dimensionLimitation": "顶部卡片按所选团队或客户显示。开票销售、预算等指标缺少对应来源时显示为待提供。",
+  "notes.dimensionSourceBudget": "中国汇总 · FY{year} · 按顶部团队和客户筛选。来源：{source}",
   "filters.scopeProspectNote": "当前筛选范围内的已确认 Prospect。此维度暂无开票销售来源。",
   "filters.scopeSalesNote": "当前筛选范围内有来源支持的开票销售。",
   "filters.scopeLoadFailed": "无法加载当前筛选结果，页面仍显示上一次可用的数字。",

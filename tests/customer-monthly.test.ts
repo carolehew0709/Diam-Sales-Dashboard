@@ -131,6 +131,96 @@ test("Finance detail keeps annual Budget separate from monthly Target and reconc
     /Budget|budget/,
   );
 });
+
+test("Scoped headline uses the same source budget as finance details without replacing approved budget metrics", () => {
+  const sheet = fixture(true);
+  sheet.AF34 = { t: "n", v: 0 };
+  sheet.AF32 = { t: "n", v: 19 };
+  sheet.AF44 = { t: "n", v: 266 };
+  const details = parseCustomerMonthlyDetails(sheet, "Details", 2026, 10)!;
+  const source: CustomerAnalysis = {
+    month: "2026-10",
+    year: 2026,
+    priorYear: 2025,
+    entityIds: ["dhk", "ddc", "dcp"],
+    sourceFile: "Synthetic.xlsx",
+    sourceLabel: "Oct",
+    breakdownSheet: "Details",
+    customerSheet: "Customers",
+    breakdown: [],
+    customers: [],
+    monthlyDetails: details,
+  };
+  const state: Store = {
+    version: 2,
+    revision: 1,
+    users: [],
+    snapshots: [],
+    lines: [],
+    batches: [],
+    audit: [],
+    customerAnalyses: [source],
+  };
+  const viewer: User = {
+    id: "viewer",
+    name: "Viewer",
+    email: "viewer@example.invalid",
+    crossRegionView: false,
+    role: "viewer",
+    region: "APAC",
+    permissions: { dhk: ["view"], ddc: ["view"], dcp: ["view"] },
+  };
+  const filters = { ...defaultFilters, year: 2027, salesTeam: "Panny Team-S" };
+  const dashboard = (patch: Partial<typeof filters> = {}, user = viewer) =>
+    getDashboardSnapshot(state, user, { ...filters, ...patch });
+  const budget = dashboard().graphics.dimensionSourceAnnualBudget;
+  const finance = monthlyFinanceDetails(details, {
+    year: 2027,
+    team: "Panny Team-S",
+    customer: "",
+    category: "",
+    subgroup: "",
+  })!;
+  assert.deepEqual(budget, {
+    amount: 19,
+    sourceFile: "Synthetic.xlsx",
+    sourceSheet: "Details",
+  });
+  assert.equal(budget.amount, finance.budget);
+  assert.equal(finance.annualTarget, 24);
+  assert.equal(dashboard().totals.budget, null);
+  assert.equal(dashboard().totals.coverage, null);
+  assert.equal(dashboard().totals.gap, null);
+  assert.equal(
+    dashboard({ customer: "sephora china" }).graphics.dimensionSourceAnnualBudget?.amount,
+    19,
+  );
+  assert.equal(
+    dashboard({ salesTeam: "Panny Team-L" }).graphics.dimensionSourceAnnualBudget?.amount,
+    0,
+  );
+  assert.equal(dashboard({ salesTeam: "all" }).totals.budget, 35788);
+  assert.equal(
+    dashboard({ region: "APAC" }).graphics.dimensionSourceAnnualBudget?.amount,
+    19,
+  );
+  for (const patch of [
+    { salesTeam: "all" },
+    { customer: "Unmatched customer" },
+    { bu: "DDC" },
+    { entity: "dhk" },
+    { salesType: "external" as const },
+    { salesType: "group" as const },
+    { region: "India" },
+  ])
+    assert.equal(dashboard(patch).graphics.dimensionSourceAnnualBudget, undefined);
+  assert.equal(
+    dashboard({}, { ...viewer, permissions: { dhk: ["view"] } }).graphics
+      .dimensionSourceAnnualBudget,
+    undefined,
+  );
+});
+
 test("Monthly detail source validates leaf allocations, keeps source evidence and compares Jan–Oct in both years", () => {
   const ws = fixture();
   ws.AE31 = { t: "s", v: "2027 Target" };

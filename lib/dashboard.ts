@@ -21,7 +21,11 @@ import {
 } from "./sales-teams";
 import { salesGraphicSeries } from "./sales-graphics";
 import { customerAnalysisView } from "./customer-analysis";
-import { customerMonthlyView, monthlySalesComparison } from "./customer-monthly";
+import {
+  customerMonthlyView,
+  dimensionSourceAnnualBudget,
+  monthlySalesComparison,
+} from "./customer-monthly";
 import { monthlyPerformanceAxis } from "./performance-chart";
 import { monthlyTargetView } from "./monthly-target";
 import type {
@@ -138,16 +142,20 @@ export function entityMetric(
   const prospect =
     policy?.prospect ??
     (s && type === "all" ? (future ? s.nextProspect : s.prospect) : null);
-  const policyBudget = !s?.teamScope
+  const entityBudgetAllowed =
+    !s?.teamScope &&
+    (filters.salesTeam ?? "all") === "all" &&
+    (filters.customer ?? "all") === "all";
+  const policyBudget = entityBudgetAllowed
     ? s?.managedBudgets?.[`${filters.year}:${type}`]
     : undefined;
   const approvedBudget =
-    entityId && !s?.teamScope && !s?.managedBudgets
+    entityId && entityBudgetAllowed && !s?.managedBudgets
       ? approvedAnnualBudget(entityId, filters.year, type)
       : undefined;
   const pendingBudget = policyBudget
     ? policyBudget.pending
-    : !s?.teamScope &&
+    : entityBudgetAllowed &&
       filters.year === 2027 &&
       !!entityId &&
       entityId in pending2027Budgets;
@@ -156,7 +164,7 @@ export function entityMetric(
     : (approvedBudget ??
       (pendingBudget
         ? 0
-        : s && type === "all"
+        : s && entityBudgetAllowed && type === "all"
           ? future
             ? s.nextAnnualBudget
             : s.annualBudget
@@ -635,6 +643,10 @@ export function getDashboardSnapshot(
       teamSource: retainedTeams?.source,
       teamActuals:actualTeams,
       teamKpiSource:actualKpiSource,
+      dimensionSourceAnnualBudget:
+        dimensionScoped && totals.budget === null
+          ? dimensionSourceAnnualBudget(state, user, filters)
+          : undefined,
     },
     salesTeams:[...new Set([...(retainedTeams?.names ?? salesTeams),...(actualTeams?.names ?? [])])].sort(),
     customers,

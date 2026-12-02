@@ -334,6 +334,7 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
   // Keep the last complete snapshot and its source labels while filters load.
   const filters = data.filters;
   const t = data.totals;
+  const sourceBudget = data.graphics.dimensionSourceAnnualBudget;
   const showForecast = showProspectForecast(filters, t);
   const hasLegacySplit =
     filters.year === 2026 &&
@@ -487,9 +488,13 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
       >
         <MetricCard
           label={tr(
-            data.graphics.teamKpiSource ? "teamActual.budget" : "metric.budget",
+            sourceBudget
+              ? "monthlyDetail.annualSourceBudget"
+              : data.graphics.teamKpiSource
+                ? "teamActual.budget"
+                : "metric.budget",
           )}
-          value={formatK(t.budget)}
+          value={formatK(sourceBudget?.amount ?? t.budget)}
           period={
             t.budget !== null && !t.budgetComplete
               ? tr(
@@ -500,15 +505,18 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
               : undefined
           }
           note={
-            t.budget === 0 && !t.budgetComplete
-              ? tr("notes.pendingBudget")
-              : tr("notes.budget", {
+            sourceBudget
+              ? tr("notes.dimensionSourceBudget", {
                   year: filters.year,
-                  note:
-                    t.budget === null
-                      ? tr("notes.missingBudget")
-                      : !t.budgetComplete && t.budget === 0
-                        ? tr("notes.pendingBudget")
+                  source: `${sourceBudget.sourceFile} · ${sourceBudget.sourceSheet}`,
+                })
+              : t.budget === 0 && !t.budgetComplete
+                ? tr("notes.pendingBudget")
+                : tr("notes.budget", {
+                    year: filters.year,
+                    note:
+                      t.budget === null
+                        ? tr("notes.missingBudget")
                         : !t.budgetComplete
                           ? tr("notes.partialBudget", {
                               entities: data.rows
@@ -517,7 +525,7 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
                                 .join(" + "),
                             })
                           : "",
-                })
+                  })
           }
         />
         <MetricCard

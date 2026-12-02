@@ -7,8 +7,8 @@ import { useWorkbookGroup } from "./use-workbook-group";
 import { months, type Dashboard } from "@/lib/dashboard";
 import { customerAnalysisQuery } from "@/lib/dashboard-presentation";
 import { salesNumber } from "@/lib/chart-tooltip";
-import { orderCustomerKey } from "@/lib/sales-teams";
 import {
+  monthlyDetailCustomer,
   monthlyDetailPoints,
   monthlyDetailRows,
   monthlyDetailYears,
@@ -354,13 +354,6 @@ function TeamCustomerMonthlySales({
     source = current?.view?.source;
   const years = source ? monthlyDetailYears(source.details) : [];
   const effectiveTeam = team === "all" ? selection.team : team;
-  const customerKey = orderCustomerKey(customer);
-  const mappedCustomer =
-    source && customer !== "all"
-      ? monthlyDetailRows(source.details, { team: effectiveTeam }).find(
-          (row) => orderCustomerKey(row.name) === customerKey,
-        )?.name
-      : undefined;
   const effective = source
     ? {
         ...selection,
@@ -368,7 +361,7 @@ function TeamCustomerMonthlySales({
         customer:
           customer === "all"
             ? selection.customer
-            : (mappedCustomer ?? customer),
+            : monthlyDetailCustomer(source.details, effectiveTeam, customer),
         year: years.includes(selection.year)
           ? selection.year
           : years.includes(data.filters.year)

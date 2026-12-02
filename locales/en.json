@@ -773,6 +773,7 @@
   "team.orderLines": "Order lines",
   "team.limitation": "Team Prospect only. Team invoiced sales, annual budgets, P1 and completion rates are pending source data.",
   "filters.dimensionLimitation": "These cards use the selected team or customer. Values without a matching source, including invoiced sales and budgets, remain unavailable.",
+  "notes.dimensionSourceBudget": "China · FY{year} · Team and customer filters above. Source: {source}",
   "filters.scopeProspectNote": "Committed Prospect for this selection. Invoiced sales are unavailable at this level.",
   "filters.scopeSalesNote": "Invoiced sales for this selection where a matching source is available.",
   "filters.scopeLoadFailed": "Could not load this selection. The last available figures are still displayed.",

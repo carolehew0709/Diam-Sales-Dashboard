@@ -94,7 +94,10 @@ function MonthlyDetailChart({
     ];
     const hasActualPeriod = finance.actualThroughMonth !== null;
     const monthLabels = hasActualPeriod
-      ? [tr("monthlyDetail.monthlyActual"), tr("monthlyDetail.cumulativeActual")]
+      ? [
+          tr("monthlyDetail.monthlyActual"),
+          tr("monthlyDetail.cumulativeActual"),
+        ]
       : [tr("target.monthly"), tr("target.cumulative")];
     const [monthlyLabel, ytdLabel] = monthLabels;
     const periodLabel = new Intl.DateTimeFormat(locale, {
@@ -291,16 +294,25 @@ const emptySelection: MonthlyDetailFilters = {
   customer: "",
 };
 
-export function TeamCustomerMonthlyDisclosure(props: MonthlyWorkspaceProps) {
+export function TeamCustomerMonthlyDisclosure({
+  defaultOpen = false,
+  ...props
+}: MonthlyWorkspaceProps & { defaultOpen?: boolean }) {
   const { tr } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <details
       className="graphics-entity-details"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{tr("monthlyDetail.financeDisclosure")}</summary>
+      <summary>
+        {defaultOpen
+          ? tr("monthlyDetail.teamBudgetDisclosure", {
+              year: props.data.filters.year,
+            })
+          : tr("monthlyDetail.financeDisclosure")}
+      </summary>
       {open && <TeamCustomerMonthlySales {...props} />}
     </details>
   );

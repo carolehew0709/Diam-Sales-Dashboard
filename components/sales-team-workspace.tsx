@@ -18,6 +18,19 @@ export function SalesTeamWorkspace({
   visible: Dashboard;
 }) {
   const { tr } = useI18n();
+  const actuals = data.graphics.teamActuals;
+  const showFinanceBudget =
+    actuals?.unavailable === "year" ||
+    (!actuals && data.graphics.monthlyTarget !== undefined);
+  const financeDetail = (
+    <TeamCustomerMonthlyDisclosure
+      key={data.filters.year}
+      data={data}
+      team={visible.filters.salesTeam ?? "all"}
+      customer={visible.filters.customer ?? "all"}
+      defaultOpen={showFinanceBudget}
+    />
+  );
   return (
     <section
       id="sales-team-section"
@@ -42,13 +55,12 @@ export function SalesTeamWorkspace({
           </h2>
         </div>
       </div>
-      <div className={styles.workspace}>
-        <TeamSalesGraphics data={visible} />
-        <TeamCustomerMonthlyDisclosure
-          data={data}
-          team={visible.filters.salesTeam ?? "all"}
-          customer={visible.filters.customer ?? "all"}
-        />
+      <div
+        className={showFinanceBudget ? styles.budgetFirst : styles.workspace}
+      >
+        {showFinanceBudget && financeDetail}
+        <TeamSalesGraphics data={visible} showBudget={!showFinanceBudget} />
+        {!showFinanceBudget && financeDetail}
       </div>
     </section>
   );
@@ -56,20 +68,28 @@ export function SalesTeamWorkspace({
 
 function TeamSalesGraphics({
   data,
+  showBudget,
   exportOnly = false,
 }: {
   data: Dashboard;
+  showBudget: boolean;
   exportOnly?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useWorkbookGroup(
     root,
-    exportOnly ? null : () => <TeamSalesGraphics data={data} exportOnly />,
+    exportOnly
+      ? null
+      : () => (
+          <TeamSalesGraphics data={data} showBudget={showBudget} exportOnly />
+        ),
   );
   return (
     <div ref={root} className="team-contribution-graphic">
       <TeamPerformanceGraphic data={data} />
-      <TeamBudgetGraphic data={data} interactive={!exportOnly} />
+      {showBudget && (
+        <TeamBudgetGraphic data={data} interactive={!exportOnly} />
+      )}
     </div>
   );
 }

@@ -1759,6 +1759,7 @@
   "monthlyDetail.entityTrend": "Entity performance",
   "monthlyDetail.title": "Team & customer monthly Sales",
   "monthlyDetail.financeDisclosure": "Team & customer financial detail",
+  "monthlyDetail.teamBudgetDisclosure": "{year} team annual budget & monthly detail",
   "monthlyDetail.financeTitle": "{year} Budget, Actual & Target",
   "monthlyDetail.period": "Period",
   "monthlyDetail.annualActual": "Annual Actual",

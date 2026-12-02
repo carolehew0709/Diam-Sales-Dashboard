@@ -1759,6 +1759,7 @@
   "monthlyDetail.entityTrend": "实体业绩",
   "monthlyDetail.title": "团队与客户月度 Sales",
   "monthlyDetail.financeDisclosure": "团队与客户财务明细",
+  "monthlyDetail.teamBudgetDisclosure": "{year} 年团队预算与月度明细",
   "monthlyDetail.financeTitle": "{year} 年预算、实际与目标",
   "monthlyDetail.period": "期间",
   "monthlyDetail.annualActual": "全年实际销售",

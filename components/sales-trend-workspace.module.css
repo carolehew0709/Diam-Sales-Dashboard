@@ -1,6 +1,12 @@
 .workspace {
   min-width: 0;
 }
+.budgetFirst {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
 .modes {
   display: flex;
   gap: 6px;

@@ -6,9 +6,11 @@ import {
   calculateCosts,
   processStandardAddresses,
   quoteAmounts,
+  quoteCostBasis,
   readCostSheets,
   type QuoteLine,
 } from "../lib/quotation-workbook";
+import { createEmptyCostSheet } from "../lib/quotation-template";
 
 const workbook = utils.book_new();
 utils.book_append_sheet(workbook, utils.aoa_to_sheet([["Item", "Unit price"]]), "Summary");
@@ -31,6 +33,34 @@ const line: QuoteLine = {
   id: 1, sheet: "Cost", source: "D69", costUnits: "1", quantity: "3",
   item: "Sample", description: "", picture: null, size: "", inputs: {},
 };
+
+test("blank costing template keeps inputs and process standards empty", () => {
+  const blank = createEmptyCostSheet();
+  assert.ok(processStandardAddresses(blank).length >= 14);
+  for (const address of processStandardAddresses(blank)) assert.equal(blank.cells[address].value, null);
+  assert.equal(blank.cells.C7.value, null);
+  assert.equal(blank.cells.C23.value, null);
+  assert.equal(blank.cells.C10.value, null);
+  assert.equal(blank.cells.D69.formula, "SUM(E63:E68)");
+  const calc = calculateCosts(blank);
+  for (const [address, cell] of Object.entries(blank.cells)) {
+    if (cell.formula) assert.equal(typeof calc.value(address), "number", address);
+  }
+  assert.throws(() => quoteAmounts(blank, line, "5", "1"), /costParts/);
+});
+
+test("blank template prices entered costs and requires standards only for active processes", () => {
+  const blank = createEmptyCostSheet();
+  const entered = { ...line, source: "D69", inputs: { C7: "Part", C10: "2", C23: "10", C49: "2" } };
+  assert.throws(() => quoteAmounts(blank, entered, "5", "1"), /B49 standardRequired/);
+  const basis = quoteCostBasis(blank, entered, "1.2818", { B49: "0.12" });
+  assert.equal(basis.sourceCost, 20.48);
+  assert.equal(basis.exchange, 1.2818);
+  assert.equal(basis.costUnits, 1);
+  assert.ok(Math.abs(basis.cost - 20.48 * 1.2818) < 1e-12);
+  assert.equal(quoteAmounts(blank, entered, "5", "1.2818", { B49: "0.12" }).unit, 27.56);
+  assert.equal(quoteCostBasis(blank, entered, "1", { B49: "0" }).sourceCost, 20);
+});
 
 test("reads cost sheets and recalculates helpers below the visible rows", () => {
   assert.deepEqual(readCostSheets(workbook).map((cost) => cost.name), ["Cost"]);

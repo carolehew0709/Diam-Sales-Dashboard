@@ -1,14 +1,14 @@
 import type { WorkBook, WorkSheet } from "xlsx";
 
 type CellValue = string | number | boolean | null;
-type Cell = { value: CellValue; formula?: string; error?: boolean };
+type Cell = { value: CellValue; formula?: string; error?: boolean; standard?: boolean };
 type Expression =
   | { kind: "value"; value: CellValue }
   | { kind: "reference"; address: string }
   | { kind: "operator"; symbol: string; left: Expression; right: Expression }
   | { kind: "call"; name: string; args: Expression[] };
 
-export type CostSheet = { name: string; cells: Record<string, Cell> };
+export type CostSheet = { name: string; cells: Record<string, Cell>; template?: boolean };
 export type CostInputs = Record<string, string>;
 export type QuoteLine = {
   id: number;
@@ -114,7 +114,7 @@ function isExternalRate(cell: Cell | undefined) {
 export function processStandardAddresses(sheet: CostSheet) {
   return Object.keys(sheet.cells).filter((address) =>
     /^B(?:[1-9]|[1-6]\d|70)$/.test(address) &&
-    (typeof sheet.cells[address].value === "number" || !!sheet.cells[address].formula),
+    (sheet.cells[address].standard || typeof sheet.cells[address].value === "number" || !!sheet.cells[address].formula),
   ).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 }
 
@@ -229,7 +229,7 @@ export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standa
   return { value };
 }
 
-export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}) {
+export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: string, standards: CostInputs = {}) {
   const source = line.source.trim().replace(/\$/g, "").toUpperCase();
   if (!/^[A-U](?:[1-9]|[1-6]\d|70)(?::[A-U](?:[1-9]|[1-6]\d|70))?$/.test(source))
     throw new Error("costSource");
@@ -246,8 +246,27 @@ export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, 
   const fx = Number(exchange);
   if (!Number.isFinite(fx) || fx <= 0) throw new Error("exchange");
   const calc = calculateCosts(sheet, line.inputs, standards);
-  const cost = addresses.reduce((sum, address) => sum + toNumber(calc.value(address)), 0) * fx / count;
+  if (sheet.template) {
+    const partColumns = [..."CDEFGHIJKLMNOPQR"];
+    const activeParts = partColumns.filter((column) => Number(calc.value(column + "10")) > 0);
+    if (!activeParts.length) throw new Error("costParts");
+    for (const row of [32, 33, 34, 38, 40, 45, 46, 47, 48, 49, 50, 51, 53, 54]) {
+      const address = "B" + row;
+      const rate = standards[address] ?? sheet.cells[address]?.value;
+      if ((rate === null || rate === undefined || String(rate).trim() === "") &&
+        activeParts.some((column) => Number(calc.value(column + row)) > 0)) {
+        throw new Error(address + " standardRequired");
+      }
+    }
+  }
+  const sourceCost = addresses.reduce((sum, address) => sum + toNumber(calc.value(address)), 0);
+  const cost = sourceCost * fx / count;
   if (!Number.isFinite(cost) || cost < 0) throw new Error("costSource");
+  return { sourceCost, costUnits: count, exchange: fx, cost };
+}
+
+export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}) {
+  const { cost } = quoteCostBasis(sheet, line, exchange, standards);
   const margin = Number(markup);
   const additionalCharge = Number(line.additionalCharge ?? 0);
   if (!Number.isFinite(additionalCharge) || additionalCharge < 0) throw new Error("additionalCharge");

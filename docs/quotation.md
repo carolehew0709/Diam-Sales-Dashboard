@@ -1,7 +1,12 @@
 # Quotation workspace
 
-Open **Quotation** on the signed-in workspace home page. Choose the costing
-workbook from disk. The browser reads the workbook, form fields and selected
+Open **Quotation** on the signed-in workspace. A blank costing template is
+available immediately, with empty project inputs and process-standard values.
+Add a part quantity and enter its costs or process times. Active processes need
+their standard rates, including an explicitly permitted zero rate.
+The **Import Excel** button sits immediately before the account menu in the top
+bar. Importing an existing costing workbook starts a quotation using its saved
+inputs, formulas and standards. The browser retains form fields and selected
 images for the current page session. Download the quote to keep a copy.
 
 The reader recognizes costing sheets with `PART NAME` in A7, `PART QUANTITY`
@@ -9,6 +14,15 @@ in A10 and a formula in D69. The editor displays business inputs and formula
 results through row 70. Referenced helpers below row 70 are evaluated from
 the imported sheet. The quotation cover sheet and drawings do not supply input
 values. Enter item details and attach pictures in the quotation grid.
+
+Cost details open in a grouped form with a part selector, editable inputs,
+expandable process sections, pricing settings and a separate process-standard
+panel. Switch to the worksheet view for the original cell layout. The price
+bridge shows the selected original EUR cost, the exchange rate and unit divisor,
+the converted cost in the quotation currency, and the marked-up quotation.
+The composition panel labels monetary costs in EUR and work time in minutes.
+For example, EUR 16.3388955780907 at 1.2818 becomes SGD 20.943196351996658.
+Labour included in that source total is not added again.
 
 Column B standards initially use the workbook values and formulas. Recognized
 external process rates start from their saved numeric results. An edit applies

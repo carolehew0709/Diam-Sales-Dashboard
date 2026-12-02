@@ -209,6 +209,12 @@ export function DashboardShell({
               </Link>
             )}
           {salesExport}
+          {quotation && canAccessModule(user, "quotation") && (
+            <button type="button" className="import-data apac-button" aria-label={tr("quote.importExcel")} title={tr("quote.importExcel")}
+              onClick={() => document.getElementById("quotation-workbook-file")?.click()}>
+              <FileUp size={15} aria-hidden="true" /><span>{tr("quote.importExcel")}</span>
+            </button>
+          )}
           <AccountMenu user={user} onLogout={onLogout} />
           <LanguageSwitcher />
         </div>

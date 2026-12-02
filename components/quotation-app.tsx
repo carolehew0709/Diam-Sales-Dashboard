@@ -2,10 +2,11 @@
 
 import { useContext, useMemo, useRef, useState } from "react";
 import { ExportAccess } from "./export-access";
-import { Download, FileSpreadsheet, Plus, Trash2 } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type QuoteLine } from "@/lib/quotation-workbook";
+import { createEmptyCostSheet } from "@/lib/quotation-template";
 import { QuotationCostEditor } from "./quotation-cost-editor";
 import styles from "./quotation.module.css";
 import commercial from "./commercial.module.css";
@@ -16,7 +17,7 @@ type Currency = (typeof currencies)[number];
 type QuoteResult = { line: QuoteLine; cost?: number; unit?: number | null; cents?: number | null; error?: string };
 const emptyStandards: CostInputs = {};
 const blank = (id: number, sheet: string): QuoteLine => ({
-  id, sheet, source: "D69", costUnits: "1", item: "", description: "", picture: null, size: "", quantity: "1", inputs: {},
+  id, sheet, source: "D69", costUnits: "1", item: "", description: "", picture: null, size: "", quantity: "", inputs: {},
 });
 
 async function readPicture(file: File) {
@@ -40,14 +41,14 @@ async function readPicture(file: File) {
 export default function QuotationApp() {
   const { tr, locale } = useI18n();
   const canExport = useContext(ExportAccess);
-  const nextId = useRef(1);
-  const [sheets, setSheets] = useState<CostSheet[]>([]);
+  const nextId = useRef(2);
+  const [sheets, setSheets] = useState<CostSheet[]>(() => [createEmptyCostSheet()]);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<MessageKey>();
-  const [lines, setLines] = useState<QuoteLine[]>([]);
-  const [activeId, setActiveId] = useState<number>();
+  const [lines, setLines] = useState<QuoteLine[]>(() => [blank(1, "Cost")]);
+  const [activeId, setActiveId] = useState<number>(1);
   const [standards, setStandards] = useState<Record<string, CostInputs>>({});
   const [markup, setMarkup] = useState("");
   const [currency, setCurrency] = useState<Currency>("EUR");
@@ -154,6 +155,7 @@ export default function QuotationApp() {
     costUnits: "quote.badCostUnits",
     exchange: "quote.badExchange",
     additionalCharge: "quote.badAdditionalCharge",
+    costParts: "quote.missingParts",
   };
 
   return (
@@ -163,30 +165,24 @@ export default function QuotationApp() {
           <h1>{tr("quote.title")}</h1>
           <p>{tr("quote.intro")}</p>
         </div>
-        <label className={styles.filePicker}>
-          <FileSpreadsheet size={17} aria-hidden="true" />
-          <span>{tr(busy ? "quote.reading" : fileName ? "quote.replace" : "quote.chooseWorkbook")}</span>
-          <input type="file" accept=".xlsx,.xlsm" disabled={busy} onChange={(event) => {
+        <input id="quotation-workbook-file" className={styles.hiddenImport} type="file" accept=".xlsx,.xlsm" disabled={busy} aria-label={tr("quote.importExcel")} onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void loadWorkbook(file);
           }} />
-        </label>
+        {busy && <span role="status">{tr("quote.reading")}</span>}
       </header>
       {notice && <p className={styles.error} role="alert">{tr(notice)}</p>}
-      {!fileName ? (
-        <section className={styles.empty}><FileSpreadsheet size={31} aria-hidden="true" /><p>{tr("quote.empty")}</p></section>
-      ) : (
         <>
           <section className={styles.panel} aria-labelledby="quote-lines">
             <div className={styles.sectionHeading}>
               <div>
                 <h2 id="quote-lines">{tr("quote.lines")}</h2>
-                <p className={styles.fileName} title={fileName}>{fileName} · {tr("quote.sheetCount", { count: sheets.length })}</p>
+                <p className={styles.fileName} title={fileName}>{fileName ? `${fileName} · ${tr("quote.sheetCount", { count: sheets.length })}` : tr("quote.blankTemplate")}</p>
               </div>
               <div className={styles.costControls}>
                 <label>{tr("quote.markup")}
-                  <input type="number" step="any" min="0" placeholder="5" value={markup} onChange={(event) => setMarkup(event.target.value)} />
+                  <input type="number" step="any" min="0" value={markup} onChange={(event) => setMarkup(event.target.value)} />
                 </label>
                 <label>{tr("quote.currency")}
                   <select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
@@ -200,7 +196,7 @@ export default function QuotationApp() {
             </div>
             <div className={styles.scroll} role="region" tabIndex={0} aria-label={tr("quote.lines")}>
               <table className={styles.quoteTable}>
-                <thead><tr>{columns.map((key) => <th scope="col" key={key}>{tr(`quote.${key}`)}</th>)}<th scope="col">{tr("quote.sheet")}</th><th scope="col">{tr("quote.actions")}</th></tr></thead>
+                <thead><tr>{columns.map((key) => <th scope="col" key={key}>{key === "cost" ? tr("quote.convertedCost", { currency }) : tr(`quote.${key}`)}</th>)}<th scope="col">{tr("quote.sheet")}</th><th scope="col">{tr("quote.actions")}</th></tr></thead>
                 <tbody>
                   {results.map((row, index) => {
                     const { line } = row;
@@ -224,7 +220,7 @@ export default function QuotationApp() {
                         <td><input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></td>
                         <td className={styles.money}>
                           {price(row.cost)}
-                          {row.error && <span className={styles.cellError}>{errors[row.error] ? tr(errors[row.error]) : row.error}</span>}
+                          {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{errors[row.error] ? tr(errors[row.error]) : row.error.endsWith(" standardRequired") ? tr("quote.missingStandard", { address: row.error.split(" ")[0] }) : row.error}</span>}
                         </td>
                         <td className={styles.money}>{price(row.unit)}</td>
                         <td className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
@@ -240,7 +236,7 @@ export default function QuotationApp() {
                             <button type="button" className={styles.textButton} aria-label={label("quote.removeLine")} onClick={() => {
                               const remaining = lines.filter((other) => other.id !== line.id);
                               setLines(remaining);
-                              if (activeId === line.id) setActiveId(remaining[0]?.id);
+                              if (activeId === line.id) setActiveId(remaining[0]?.id ?? 0);
                             }}><Trash2 size={15} aria-hidden="true" /></button>
                           </div>
                         </td>
@@ -265,15 +261,18 @@ export default function QuotationApp() {
           </section>
           <div ref={editor} className={styles.editor}>
             {active && activeSheet && <QuotationCostEditor
+              key={active.id + ":" + active.sheet}
               sheet={activeSheet}
               line={active}
               update={(patch) => updateLine(active.id, patch)}
               standards={standards[active.sheet] ?? emptyStandards}
               updateStandards={(values) => setStandards((previous) => ({ ...previous, [active.sheet]: values }))}
+              currency={currency}
+              exchange={fx}
+              markup={markup}
             />}
           </div>
         </>
-      )}
     </div>
   );
 }

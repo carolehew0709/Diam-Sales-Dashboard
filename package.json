@@ -40,6 +40,6 @@
     "exceljs": {
       "uuid": "11.1.1"
     },
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.9"
   }
 }

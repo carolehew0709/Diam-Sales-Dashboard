@@ -1055,6 +1055,13 @@ export default function Home() {
         : undefined}
       onLogout={logout}
       page={view}
+      fromPage={
+        engineeringImport
+          ? "engineering-dashboard"
+          : importFrom === "ar-aging" || isSalesPage(importFrom)
+            ? importFrom
+            : undefined
+      }
       pipelineSection={route.pipelineSection}
     >
       {view === "home" ? (

@@ -1,27 +1,48 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { isDashboardSection, sectionPath, type Page } from "@/lib/routes";
 import type { Locale } from "@/lib/i18n";
 
 export function useDashboardNavigation(page: Page, locale: Locale) {
   const header = useRef<HTMLElement>(null);
   const router = useRouter();
-  useEffect(() => {
+  const pathname = usePathname();
+  const destination = useRef<string | null>(null);
+  const prepareNavigation = useCallback(
+    (href: string) => {
+      const target = new URL(href, window.location.href);
+      destination.current =
+        target.hash || target.pathname === pathname ? null : target.pathname;
+    },
+    [pathname],
+  );
+  const measure = useCallback(() => {
     const element = header.current;
     if (!element) return;
-    const measure = () => {
-      document.documentElement.style.setProperty(
-        "--dashboard-header-height",
-        `${element.getBoundingClientRect().height}px`,
-      );
-    };
+    document.documentElement.style.setProperty(
+      "--dashboard-header-height",
+      `${element.getBoundingClientRect().height}px`,
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (!element) return;
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [page]);
+  }, [measure]);
+
+  useLayoutEffect(() => {
+    measure();
+    if (destination.current === pathname) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    destination.current = null;
+  }, [measure, pathname, locale]);
 
   useEffect(() => {
     if (page !== "overview") return;
@@ -30,9 +51,14 @@ export function useDashboardNavigation(page: Page, locale: Locale) {
       pending?.disconnect();
       const section = window.location.hash.slice(1);
       if (!isDashboardSection(section)) return;
-      if (section !== "overview" && section !== "analysis" && section !== "business-units") {
-        router.replace(sectionPath(locale, section));
-        window.scrollTo({ top: 0, behavior: "instant" });
+      if (
+        section !== "overview" &&
+        section !== "analysis" &&
+        section !== "business-units"
+      ) {
+        const href = sectionPath(locale, section);
+        prepareNavigation(href);
+        router.replace(href, { scroll: false });
         return;
       }
       const locate = () => {
@@ -54,7 +80,7 @@ export function useDashboardNavigation(page: Page, locale: Locale) {
       pending?.disconnect();
       window.removeEventListener("hashchange", followLegacyLink);
     };
-  }, [page, locale, router]);
+  }, [page, locale, prepareNavigation, router]);
 
-  return header;
+  return { header, prepareNavigation };
 }

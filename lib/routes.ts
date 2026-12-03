@@ -109,6 +109,8 @@ export function loginDestination(locale: Locale): string {
 export function switchLanguagePath(path: string, locale: Locale) {
   const url = new URL(path, "https://dashboard.invalid");
   const route = parsePagePath(url.pathname);
+  if (url.pathname.split("/").filter(Boolean)[1] === "freight-offer")
+    return `/${locale}/freight-offer${url.search}${url.hash}`;
   if (route?.page === "login") url.searchParams.delete("next");
   const translated = route?.pipelineSection
     ? pipelineSectionPath(locale, route.pipelineSection)

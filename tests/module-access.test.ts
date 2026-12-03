@@ -102,6 +102,17 @@ test("Department navigation and direct links follow the same module grants", () 
     allowed({ ...finance, access: { modules: ["quotation"], export: true } }),
     ["extra-tools"],
   );
+  assert.deepEqual(
+    allowed({
+      ...finance,
+      access: { modules: ["freight-quotation"], export: true },
+    }),
+    ["logistics"],
+  );
+  assert.equal(
+    canAccessPage({ ...finance, access: undefined }, "logistics"),
+    false,
+  );
   assert.deepEqual(allowed({ ...admin, disabled: true }), []);
 });
 
@@ -109,7 +120,8 @@ test("Account access editing preserves legacy defaults and disabled account conf
   const legacy = { ...finance, access: undefined };
   assert.deepEqual(userAccessPolicy(legacy), {
     modules: workspaceModules.filter(
-      (module) => module !== "engineering-dashboard",
+      (module) =>
+        module !== "engineering-dashboard" && module !== "freight-quotation",
     ),
     export: true,
   });
@@ -126,7 +138,7 @@ test("Account access editing preserves legacy defaults and disabled account conf
   );
   const policy = userAccessPolicy(legacy);
   policy.modules.pop();
-  assert.equal(workspaceModules.length, 6);
+  assert.equal(workspaceModules.length, 7);
 });
 
 test("Module and export changes revoke sessions without treating module order as a permission change", () => {
@@ -185,7 +197,7 @@ test("Module policies validate their fields and preserve existing account permis
   for (const module of workspaceModules)
     assert.equal(
       canAccessModule(legacy, module),
-      module !== "engineering-dashboard",
+      module !== "engineering-dashboard" && module !== "freight-quotation",
     );
   assert.equal(
     canAccessModule({ ...finance, disabled: true }, "overview"),

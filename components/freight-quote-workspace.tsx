@@ -1,0 +1,961 @@
+"use client";
+
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  ArrowRight,
+  Check,
+  ClipboardCheck,
+  Copy,
+  Download,
+  FilePlus2,
+  RefreshCw,
+  Search,
+  Send,
+  Truck,
+  X,
+} from "lucide-react";
+import {
+  freightFeeCheck,
+  freightMinorUnits,
+  freightMoney,
+  freightTotal,
+  type FreightInquiry,
+  type FreightReviewFees,
+  type FreightStaffAssignment,
+} from "@/lib/freight-quote";
+import { isMessageKey } from "@/lib/i18n";
+import { ExportAccess } from "./export-access";
+import { FreightFeePicker, FreightInquiryForm } from "./freight-inquiry-form";
+import { freightError, freightRequest } from "./freight-http";
+import { useI18n } from "./i18n-provider";
+import styles from "./freight-quote.module.css";
+
+type StaffData = {
+  inquiries: FreightInquiry[];
+  assignments: FreightStaffAssignment[];
+  editableEntities: { id: string; code: string }[];
+  guestEnabled: boolean;
+  writable: boolean;
+};
+type StaffResponse = {
+  inquiry?: FreightInquiry;
+  assignment?: FreightStaffAssignment;
+  code?: string;
+};
+
+export default function FreightQuoteWorkspace() {
+  const { tr, display, locale } = useI18n();
+  const canExport = useContext(ExportAccess);
+  const [data, setData] = useState<StaffData>();
+  const [selectedId, setSelectedId] = useState("");
+  const [assignmentId, setAssignmentId] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [invitation, setInvitation] = useState<{
+    link: string;
+    code: string;
+    id: string;
+  }>();
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const selected =
+    data?.inquiries.find((item) => item.id === selectedId) ??
+    data?.inquiries[0];
+  const assignments = useMemo(
+    () =>
+      data?.assignments.filter((item) => item.inquiryId === selected?.id) ?? [],
+    [data, selected?.id],
+  );
+  const viewed =
+    assignments.find((item) => item.id === assignmentId) ??
+    assignments.find((item) => item.status === "submitted") ??
+    assignments[0];
+  const latest = viewed?.revisions.at(-1);
+  const editable =
+    !!data?.writable &&
+    data.editableEntities.some((item) => item.id === selected?.entityId);
+  const filtered =
+    data?.inquiries.filter((item) =>
+      [item.project, item.origin, item.destination, item.customer].some((v) =>
+        v.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+    ) ?? [];
+  const submitted = assignments.flatMap((assignment) => {
+    const revision = assignment.revisions.at(-1);
+    return revision
+      ? [
+          {
+            id: assignment.id,
+            contact: assignment.contact,
+            lines: revision.lines.filter((line) => line.amount !== ""),
+          },
+        ]
+      : [];
+  });
+  const comparisonDiffers =
+    new Set(
+      submitted.map(({ lines }) => lines.map(({ feeId }) => feeId).join(",")),
+    ).size > 1;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    freightRequest<StaffData>("/api/freight", undefined, controller.signal)
+      .then(setData)
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(freightError(reason));
+      });
+    return () => controller.abort();
+  }, []);
+
+  function message(key: string) {
+    return isMessageKey(key) ? tr(key) : display(key);
+  }
+
+  async function run(input: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await freightRequest<StaffResponse>("/api/freight", input);
+      if (result.inquiry) {
+        const created = result.inquiry;
+        setData(
+          (previous) =>
+            previous && {
+              ...previous,
+              inquiries: [created, ...previous.inquiries],
+            },
+        );
+        setSelectedId(created.id);
+        setSearch("");
+        setCreating(false);
+        setNotice("freight.inquiryCreated");
+      }
+      if (result.assignment) {
+        const next = result.assignment;
+        setData(
+          (previous) =>
+            previous && {
+              ...previous,
+              assignments: previous.assignments.some(
+                (item) => item.id === next.id,
+              )
+                ? previous.assignments.map((item) =>
+                    item.id === next.id ? next : item,
+                  )
+                : [...previous.assignments, next],
+            },
+        );
+        setAssignmentId(next.id);
+        if (result.code) {
+          const link =
+            window.location.origin +
+            "/" +
+            locale +
+            "/freight-offer#access=" +
+            result.code;
+          setInvitation({ id: next.id, link, code: result.code });
+          setInviting(false);
+        } else if (input.action === "revoke") {
+          setInvitation(undefined);
+          setNotice("freight.revoked");
+        } else if (input.action === "confirm" || input.action === "return") {
+          setNotice(
+            input.action === "confirm"
+              ? "freight.confirmedNotice"
+              : "freight.returnedNotice",
+          );
+        }
+      }
+    } catch (reason) {
+      setError(freightError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh() {
+    setBusy(true);
+    setError("");
+    try {
+      setData(await freightRequest<StaffData>("/api/freight"));
+    } catch (reason) {
+      setError(freightError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function download(id: string, format: "pdf" | "xlsx") {
+    setBusy(true);
+    setError("");
+    try {
+      const query = new URLSearchParams({ id, format, locale });
+      const response = await fetch("/api/freight/export?" + query);
+      if (!response.ok) throw new Error("Download failed");
+      const file = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = file;
+      link.download =
+        response.headers
+          .get("content-disposition")
+          ?.match(/filename="([^"]+)"/)?.[1] ?? "Freight-Quotation." + format;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(file), 1000);
+    } catch {
+      setError("freight.downloadError");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice("freight.copied");
+    } catch {
+      setError("freight.requestFailed");
+    }
+  }
+
+  function selectInquiry(id: string) {
+    setSelectedId(id);
+    setAssignmentId("");
+    setCreating(false);
+    setInviting(false);
+    setInvitation(undefined);
+    setNotice("");
+    setError("");
+  }
+
+  return (
+    <main className={styles.workspace}>
+      <section className={styles.hero}>
+        <div className={styles.heroCopy}>
+          <p className={styles.kicker}>{tr("departments.logistics")}</p>
+          <h1>{tr("freight.title")}</h1>
+          <p>{tr("freight.staffIntro")}</p>
+        </div>
+        <div className={styles.heroIcon} aria-hidden="true">
+          <Truck size={36} strokeWidth={1.4} />
+        </div>
+      </section>
+      <div className={styles.workspaceGrid}>
+        <aside className={styles.inquiryList}>
+          <div className={styles.listHeader}>
+            <h2>{tr("freight.inquiries")}</h2>
+            <button
+              className={styles.iconButton}
+              title={tr("freight.refresh")}
+              aria-label={tr("freight.refresh")}
+              type="button"
+              disabled={busy}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw size={16} />
+            </button>
+          </div>
+          <label className={styles.search}>
+            <Search size={17} aria-hidden="true" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={tr("freight.search")}
+              aria-label={tr("freight.search")}
+            />
+          </label>
+          {!!data?.editableEntities.length && data.writable && (
+            <button
+              className={styles.primary}
+              onClick={() => {
+                setCreating(true);
+                setInviting(false);
+                setInvitation(undefined);
+              }}
+            >
+              <FilePlus2 size={17} />
+              {tr("freight.newInquiry")}
+            </button>
+          )}
+          {!data ? (
+            <p className={styles.muted} role="status">
+              {tr("freight.loading")}
+            </p>
+          ) : filtered.length ? (
+            <div className={styles.listItems}>
+              {filtered.map((item) => (
+                <button
+                  type="button"
+                  className={styles.listItem}
+                  key={item.id}
+                  aria-pressed={!creating && item.id === selected?.id}
+                  onClick={() => selectInquiry(item.id)}
+                >
+                  <strong>{item.project}</strong>
+                  <small>
+                    {item.origin} <ArrowRight size={12} aria-hidden="true" />{" "}
+                    {item.destination}
+                  </small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.muted}>
+              {tr(search ? "freight.noMatch" : "freight.noInquiry")}
+            </p>
+          )}
+        </aside>
+        <div className={styles.stack}>
+          {error && (
+            <p className={styles.error} role="alert">
+              {message(error)}{" "}
+              {error === "freight.versionConflict" && (
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  onClick={() => void refresh()}
+                >
+                  {tr("freight.reload")}
+                </button>
+              )}
+            </p>
+          )}
+          {notice && (
+            <p className={styles.success} role="status">
+              {message(notice)}
+            </p>
+          )}
+          {creating && data ? (
+            <FreightInquiryForm
+              entities={data.editableEntities}
+              busy={busy}
+              onSave={(input) => void run({ action: "create", ...input })}
+              onClose={() => setCreating(false)}
+            />
+          ) : selected && data ? (
+            <>
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <div>
+                    <p className={styles.kicker}>
+                      {tr("freight.inquiryDetails")}
+                    </p>
+                    <h2>{selected.project}</h2>
+                    <p className={styles.routeLine}>
+                      {selected.origin}
+                      <ArrowRight size={16} aria-hidden="true" />
+                      {selected.destination}
+                    </p>
+                  </div>
+                  {editable && data.guestEnabled && (
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => setInviting(!inviting)}
+                    >
+                      <Send size={16} />
+                      {tr("freight.invite")}
+                    </button>
+                  )}
+                </div>
+                <dl className={styles.facts}>
+                  <div>
+                    <dt>{tr("common.customer")}</dt>
+                    <dd>{selected.customer}</dd>
+                  </div>
+                  <div>
+                    <dt>{tr("freight.mode")}</dt>
+                    <dd>{tr(`freight.mode.${selected.mode}`)}</dd>
+                  </div>
+                  <div>
+                    <dt>{tr("freight.incoterm")}</dt>
+                    <dd>{selected.incoterm}</dd>
+                  </div>
+                  <div>
+                    <dt>{tr("freight.currency")}</dt>
+                    <dd>{selected.currency}</dd>
+                  </div>
+                  <div>
+                    <dt>{tr("freight.ddc")}</dt>
+                    <dd>
+                      {tr(
+                        selected.ddcServiceFee
+                          ? "freight.ddcIncluded"
+                          : "freight.waived",
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{tr("freight.risk")}</dt>
+                    <dd>
+                      {tr(
+                        selected.riskSurcharge
+                          ? "freight.riskIncluded"
+                          : "freight.waived",
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                {!data.guestEnabled && (
+                  <p className={styles.muted}>{tr("freight.guestDisabled")}</p>
+                )}
+              </section>
+              {inviting && (
+                <InvitationForm
+                  key={selected.id}
+                  inquiry={selected}
+                  busy={busy}
+                  onClose={() => setInviting(false)}
+                  onSubmit={(contact, feeIds) =>
+                    void run({
+                      action: "invite",
+                      inquiryId: selected.id,
+                      contact,
+                      feeIds,
+                    })
+                  }
+                />
+              )}
+              {invitation && (
+                <section className={styles.notice}>
+                  <div className={styles.panelHeader}>
+                    <div>
+                      <h2>{tr("freight.inviteReady")}</h2>
+                      <p>{tr("freight.inviteHint")}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      onClick={() => setInvitation(undefined)}
+                      aria-label={tr("common.cancel")}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                  <input
+                    className={styles.inviteLink}
+                    readOnly
+                    value={invitation.link}
+                    aria-label={tr("freight.copyInvite")}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => void copy(invitation.link)}
+                    >
+                      <Copy size={15} />
+                      {tr("freight.copyInvite")}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      onClick={() => void copy(invitation.code)}
+                    >
+                      {tr("freight.copyCode")}
+                    </button>
+                  </div>
+                </section>
+              )}
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>{tr("freight.responses")}</h2>
+                  <span className={styles.count}>{assignments.length}</span>
+                </div>
+                {comparisonDiffers && (
+                  <p className={styles.muted}>{tr("freight.difference")}</p>
+                )}
+                {assignments.length ? (
+                  <div className={styles.responseList}>
+                    {assignments.map((assignment) => {
+                      const revision = assignment.revisions.at(-1);
+                      return (
+                        <button
+                          key={assignment.id}
+                          className={styles.response}
+                          type="button"
+                          aria-pressed={viewed?.id === assignment.id}
+                          onClick={() => setAssignmentId(assignment.id)}
+                        >
+                          <strong>{assignment.contact}</strong>
+                          <span
+                            className={styles.status}
+                            data-status={assignment.status}
+                          >
+                            {tr(`freight.${assignment.status}`)}
+                          </span>
+                          <b>
+                            {revision
+                              ? freightMoney(
+                                  freightTotal(revision.lines),
+                                  selected.currency,
+                                )
+                              : "—"}
+                          </b>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className={styles.muted}>{tr("freight.responseEmpty")}</p>
+                )}
+                {submitted.length > 1 && (
+                  <details className={styles.history}>
+                    <summary>{tr("freight.compare")}</summary>
+                    <div className={styles.comparison} tabIndex={0}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th scope="col">{tr("freight.columnItem")}</th>
+                            {submitted.map(({ id, contact }) => (
+                              <th scope="col" key={id}>
+                                {contact}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selected.feeIds
+                            .filter((feeId) =>
+                              submitted.some(({ lines }) =>
+                                lines.some((line) => line.feeId === feeId),
+                              ),
+                            )
+                            .map((feeId) => (
+                              <tr key={feeId}>
+                                <th scope="row">
+                                  {tr(`freight.fee.${feeId}`)}
+                                </th>
+                                {submitted.map(({ id, lines }) => {
+                                  const line = lines.find(
+                                    (item) => item.feeId === feeId,
+                                  );
+                                  return (
+                                    <td
+                                      key={id}
+                                      title={line?.name || undefined}
+                                    >
+                                      {line
+                                        ? freightMoney(
+                                            freightTotal([line]),
+                                            selected.currency,
+                                          )
+                                        : "—"}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+              </section>
+              {viewed && (
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <div>
+                      <h2>{viewed.contact}</h2>
+                      {latest && (
+                        <p>
+                          {tr("freight.revision", { version: latest.number })} ·{" "}
+                          {tr("freight.validUntil")} {latest.validUntil}
+                        </p>
+                      )}
+                    </div>
+                    {editable && data.guestEnabled && (
+                      <div className={styles.actions}>
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          disabled={busy}
+                          onClick={() =>
+                            void run({ action: "rotate", id: viewed.id })
+                          }
+                        >
+                          {tr("freight.rotate")}
+                        </button>
+                        {Date.parse(viewed.inviteExpiresAt) > Date.now() && (
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={busy}
+                            onClick={() =>
+                              void run({ action: "revoke", id: viewed.id })
+                            }
+                          >
+                            {tr("freight.revoke")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {latest && (
+                    <ul className={styles.reviewLines}>
+                      {latest.lines.map((line) => (
+                        <li key={line.feeId}>
+                          <span>
+                            <strong>
+                              {line.name || tr(`freight.fee.${line.feeId}`)}
+                            </strong>
+                            {line.note && <small>{line.note}</small>}
+                          </span>
+                          <b>
+                            {line.amount === ""
+                              ? "—"
+                              : freightMoney(
+                                  freightTotal([line]),
+                                  selected.currency,
+                                )}
+                          </b>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {latest && (
+                    <div className={styles.reviewTotal}>
+                      <span>{tr("freight.total")}</span>
+                      <strong>
+                        {freightMoney(
+                          freightTotal(latest.lines),
+                          selected.currency,
+                        )}
+                      </strong>
+                    </div>
+                  )}
+                  {viewed.revisions.length > 1 && (
+                    <details className={styles.history}>
+                      <summary>{tr("freight.history")}</summary>
+                      {viewed.revisions.map((revision) => (
+                        <div key={revision.number}>
+                          <p>
+                            <strong>
+                              {tr("freight.revision", {
+                                version: revision.number,
+                              })}
+                            </strong>{" "}
+                            ·{" "}
+                            {freightMoney(
+                              freightTotal(revision.lines),
+                              selected.currency,
+                            )}
+                            {revision.review?.note &&
+                              " · " + revision.review.note}
+                          </p>
+                          <ul className={styles.reviewLines}>
+                            {revision.lines
+                              .filter((line) => line.amount !== "")
+                              .map((line) => (
+                                <li key={line.feeId}>
+                                  <span>
+                                    {line.name ||
+                                      tr(`freight.fee.${line.feeId}`)}
+                                  </span>
+                                  <b>
+                                    {freightMoney(
+                                      freightTotal([line]),
+                                      selected.currency,
+                                    )}
+                                  </b>
+                                </li>
+                              ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  {latest && viewed.status === "submitted" && editable && (
+                    <ReviewForm
+                      key={viewed.id + "-" + viewed.version}
+                      inquiry={selected}
+                      total={freightTotal(latest.lines)}
+                      busy={busy}
+                      onReview={(action, note, fees) =>
+                        void run({
+                          action,
+                          note,
+                          fees,
+                          id: viewed.id,
+                          version: viewed.version,
+                        })
+                      }
+                    />
+                  )}
+                  {latest?.review?.fees && (
+                    <FeeCheck
+                      fees={latest.review.fees}
+                      total={freightTotal(latest.lines)}
+                      currency={selected.currency}
+                    />
+                  )}
+                  {viewed.status === "confirmed" && canExport && (
+                    <div className={styles.endActions}>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => void download(viewed.id, "xlsx")}
+                      >
+                        <Download size={16} />
+                        {tr("freight.downloadExcel")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={busy}
+                        onClick={() => void download(viewed.id, "pdf")}
+                      >
+                        <Download size={16} />
+                        {tr("freight.downloadPdf")}
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          ) : (
+            data && (
+              <section className={styles.empty}>
+                <Truck size={34} />
+                <h2>{tr("freight.noInquiry")}</h2>
+              </section>
+            )
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function InvitationForm({
+  inquiry,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  inquiry: FreightInquiry;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit: (contact: string, fees: FreightInquiry["feeIds"]) => void;
+}) {
+  const { tr } = useI18n();
+  const [contact, setContact] = useState("");
+  const [fees, setFees] = useState(inquiry.feeIds);
+  return (
+    <form
+      className={styles.panel}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(contact, fees);
+      }}
+    >
+      <div className={styles.panelHeader}>
+        <h2>{tr("freight.inviteHeading")}</h2>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label={tr("common.cancel")}
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
+      </div>
+      <label className={styles.field}>
+        {tr("freight.contact")}
+        <input
+          required
+          maxLength={100}
+          value={contact}
+          onChange={(event) => setContact(event.target.value)}
+        />
+      </label>
+      <FreightFeePicker
+        allowed={inquiry.feeIds}
+        selected={fees}
+        onChange={setFees}
+      />
+      <div className={styles.endActions}>
+        <button className={styles.primary} disabled={busy || !fees.length}>
+          {tr("freight.createInvite")}
+          <ArrowRight size={16} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function FeeCheck({
+  fees,
+  total,
+  currency,
+}: {
+  fees: FreightReviewFees;
+  total: number;
+  currency: FreightInquiry["currency"];
+}) {
+  const { tr } = useI18n();
+  const check = freightFeeCheck(total, fees);
+  return (
+    <dl className={styles.facts}>
+      <div>
+        <dt>{tr("freight.ddc")}</dt>
+        <dd>
+          {fees.ddc ? freightMoney(check.ddc, currency) : tr("freight.waived")}
+        </dd>
+      </div>
+      <div>
+        <dt>{tr("freight.risk")}</dt>
+        <dd>
+          {fees.risk
+            ? check.risk === null
+              ? tr("freight.noRiskBase")
+              : freightMoney(check.risk, currency)
+            : tr("freight.waived")}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function ReviewForm({
+  inquiry,
+  total,
+  busy,
+  onReview,
+}: {
+  inquiry: FreightInquiry;
+  total: number;
+  busy: boolean;
+  onReview: (
+    action: "confirm" | "return",
+    note: string,
+    fees?: FreightReviewFees,
+  ) => void;
+}) {
+  const { tr } = useI18n();
+  const [note, setNote] = useState("");
+  const [returning, setReturning] = useState(false);
+  const [fees, setFees] = useState<FreightReviewFees>({
+    ddc: inquiry.ddcServiceFee,
+    risk: inquiry.riskSurcharge,
+    riskBase: "",
+  });
+  const invalidBase =
+    fees.risk &&
+    fees.riskBase !== "" &&
+    freightMinorUnits(fees.riskBase) === null;
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onReview(
+      returning ? "return" : "confirm",
+      note.trim(),
+      returning ? undefined : fees,
+    );
+  }
+  return (
+    <form className={styles.reviewForm} onSubmit={submit}>
+      {!returning && (
+        <details className={styles.history}>
+          <summary>{tr("freight.reviewFees")}</summary>
+          <p className={styles.muted}>{tr("freight.reviewFeesHint")}</p>
+          <div className={styles.formGrid}>
+            <label className={styles.field}>
+              {tr("freight.ddc")}
+              <select
+                value={fees.ddc ? "yes" : "no"}
+                onChange={(event) =>
+                  setFees({ ...fees, ddc: event.target.value === "yes" })
+                }
+              >
+                <option value="no">{tr("freight.waived")}</option>
+                <option value="yes">{tr("freight.ddcIncluded")}</option>
+              </select>
+            </label>
+            <label className={styles.field}>
+              {tr("freight.risk")}
+              <select
+                value={fees.risk ? "yes" : "no"}
+                onChange={(event) =>
+                  setFees({ ...fees, risk: event.target.value === "yes" })
+                }
+              >
+                <option value="no">{tr("freight.waived")}</option>
+                <option value="yes">{tr("freight.riskIncluded")}</option>
+              </select>
+            </label>
+            {fees.risk && (
+              <label className={styles.field} data-wide="true">
+                {tr("freight.riskBase")} · {inquiry.currency}
+                <input
+                  inputMode="decimal"
+                  maxLength={16}
+                  aria-invalid={invalidBase}
+                  value={fees.riskBase}
+                  onChange={(event) =>
+                    setFees({ ...fees, riskBase: event.target.value })
+                  }
+                />
+                <span className={styles.muted}>
+                  {tr(
+                    invalidBase
+                      ? "freight.validAmount"
+                      : "freight.riskBaseHint",
+                  )}
+                </span>
+              </label>
+            )}
+          </div>
+          <FeeCheck fees={fees} total={total} currency={inquiry.currency} />
+        </details>
+      )}
+      {returning && (
+        <label className={styles.field}>
+          {tr("freight.reviewNote")}
+          <input
+            required
+            maxLength={240}
+            placeholder={tr("freight.specifyChanges")}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </label>
+      )}
+      <div className={styles.endActions}>
+        {returning ? (
+          <button
+            className={styles.secondary}
+            type="button"
+            onClick={() => setReturning(false)}
+          >
+            {tr("common.cancel")}
+          </button>
+        ) : (
+          <button
+            className={styles.secondary}
+            type="button"
+            onClick={() => setReturning(true)}
+          >
+            {tr("freight.returnAction")}
+          </button>
+        )}
+        <button
+          className={styles.primary}
+          disabled={busy || (returning ? !note.trim() : invalidBase)}
+        >
+          <Check size={16} />
+          {tr(returning ? "freight.returnAction" : "freight.confirm")}
+        </button>
+      </div>
+    </form>
+  );
+}

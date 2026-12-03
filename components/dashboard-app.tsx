@@ -2,7 +2,6 @@
 import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
-  isDepartmentPage,
   loginDestination,
   isSalesPage,
   pagePath,
@@ -80,6 +79,7 @@ import type { Dashboard, Metric } from "@/lib/dashboard";
 import type { Filters, User, Entity } from "@/lib/types";
 
 const QuotationApp = dynamic(() => import("@/components/quotation-app"));
+const FreightQuoteWorkspace = dynamic(() => import("@/components/freight-quote-workspace"));
 
 function MetricCard({
   label,
@@ -878,6 +878,7 @@ export default function Home() {
   const pathname = usePathname();
   const router = useRouter();
   const route = parsePagePath(pathname);
+  const isGuestQuote = pathname.split("/").filter(Boolean)[1] === "freight-offer";
   const view = route?.page ?? "home";
   const setView = (page: Page) => router.push(pagePath(locale, page));
   const [user, setUser] = useState<User | null>(null),
@@ -910,13 +911,14 @@ export default function Home() {
     [filters, pending, error],
   );
   useEffect(() => {
+    if (isGuestQuote) return;
     void fetch("/api/auth/session")
       .then((r) => r.json())
       .then((j) => {
         if (j.ok) setUser(j.user);
       })
       .finally(() => setSessionChecked(true));
-  }, []);
+  }, [isGuestQuote]);
   useEffect(() => {
     if (!sessionChecked || !parsePagePath(pathname)) return;
     if (!user && view !== "login") {
@@ -1072,7 +1074,9 @@ export default function Home() {
         <EngineeringApp />
       ) : view === "suppliers-portal" && canAccessPage(user, view) ? (
         <SuppliersPortal />
-      ) : isDepartmentPage(view) && view !== "sales" && canAccessPage(user, view) ? (
+      ) : view === "logistics" && canAccessPage(user, view) ? (
+        <FreightQuoteWorkspace />
+      ) : (view === "engineering" || view === "extra-tools") && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (
         <main className={`page-shell ${view === "admin" ? commercial.admin : ""}`}>

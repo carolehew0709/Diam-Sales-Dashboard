@@ -39,7 +39,7 @@ const departments = {
   },
 } as const;
 
-type Landing = Exclude<DepartmentPage, "sales">;
+type Landing = Exclude<DepartmentPage, "sales" | "logistics">;
 
 const departmentCards = {
   engineering: {
@@ -48,12 +48,6 @@ const departmentCards = {
     description: "departments.engineeringDescription",
     icon: DraftingCompass,
     action: "departments.openEngineeringDashboard",
-  },
-  logistics: {
-    page: "home",
-    title: "departments.inPreparation",
-    icon: Truck,
-    action: "departments.back",
   },
   "extra-tools": {
     page: "quotation",
@@ -94,7 +88,6 @@ export function DepartmentWorkspace({
             key={page}
             page={page}
             {...departments[page]}
-            tag={page === "logistics" ? "departments.inPreparation" : undefined}
             action="departments.openWorkspace"
           />
         ))}

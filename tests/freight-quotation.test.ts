@@ -1,0 +1,252 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { read } from "xlsx";
+import { PDFDocument } from "pdf-lib";
+import {
+  activeFreightInvite,
+  changeFreightInvitation,
+  confirmedFreightQuote,
+  createFreightInquiry,
+  freightGuestView,
+  hashInvite,
+  inviteFreightContact,
+  listFreightQuotes,
+  reviewFreightQuote,
+  saveFreightGuest,
+} from "../lib/freight-quote-service";
+import {
+  freightDocument,
+  freightQuoteExcel,
+  freightQuotePdf,
+} from "../lib/freight-quote-export";
+import {
+  freightFeeCheck,
+  freightMinorUnits,
+  freightTotal,
+  type FreightLine,
+} from "../lib/freight-quote";
+import type { Store, User } from "../lib/types";
+
+const staff: User = {
+  id: "staff",
+  name: "Demo Staff",
+  email: "internal@example.test",
+  region: "APAC",
+  role: "editor",
+  crossRegionView: false,
+  permissions: { ddc: ["view", "edit"] },
+  access: { modules: ["freight-quotation"], export: true },
+};
+
+function fixture() {
+  const state: Store = {
+    version: 2,
+    revision: 1,
+    users: [],
+    snapshots: [],
+    lines: [],
+    batches: [],
+    audit: [],
+  };
+  const input = {
+    entityId: "ddc",
+    project: "DDC · 法国测试",
+    customer: "Demo Customer",
+    origin: "深圳",
+    destination: "Paris",
+    mode: "sea-lcl",
+    incoterm: "DAP",
+    currency: "USD",
+    ddcServiceFee: true,
+    riskSurcharge: true,
+    feeIds: ["main-freight", "delivery", "other"],
+  };
+  const inquiry = createFreightInquiry(state, staff, input);
+  const createInvite = (contact: string, feeIds: string[]) =>
+    inviteFreightContact(state, staff, {
+      inquiryId: inquiry.id,
+      contact,
+      feeIds,
+    });
+  const a = createInvite("Demo A", input.feeIds);
+  const b = createInvite("Demo B", ["delivery"]);
+  const credential = (invite: typeof a) => ({
+    id: invite.assignment.id,
+    hash: hashInvite(invite.code),
+  });
+  const lines: FreightLine[] = [
+    {
+      feeId: "main-freight",
+      name: "=EVIDENCE",
+      amount: "2000.15",
+      note: "含通关配送",
+    },
+    { feeId: "delivery", name: "", amount: "0", note: "" },
+    { feeId: "other", name: "", amount: "", note: "" },
+  ];
+  return { state, inquiry, a, b, credential, lines };
+}
+
+test("freight login scope, draft visibility and revocation use the specific invitation", () => {
+  const { state, a, b, credential, lines } = fixture();
+  const id = a.assignment.id;
+  const token = credential(a);
+  assert.throws(() => activeFreightInvite(state, token.hash, b.assignment.id), {
+    status: 401,
+  });
+  const view = freightGuestView(
+    state,
+    activeFreightInvite(state, token.hash, id),
+  );
+  assert.equal(view.assignment.contact, "Demo A");
+  assert.equal("ddcServiceFee" in view.inquiry, false);
+  assert.equal("inviteHash" in view.assignment, false);
+  assert.throws(
+    () =>
+      saveFreightGuest(
+        state,
+        credential(b),
+        { version: 1, validUntil: "", lines },
+        false,
+      ),
+    { status: 400 },
+  );
+  assert.throws(
+    () =>
+      saveFreightGuest(
+        state,
+        token,
+        { version: 1, validUntil: "", lines, id: b.assignment.id },
+        false,
+      ),
+    { status: 400 },
+  );
+  assert.throws(
+    () =>
+      saveFreightGuest(
+        state,
+        token,
+        {
+          version: 1,
+          validUntil: "",
+          lines: [{ ...lines[0], amount: "NaN" }, ...lines.slice(1)],
+        },
+        false,
+      ),
+    { status: 400 },
+  );
+  const saved = saveFreightGuest(
+    state,
+    token,
+    { version: 1, validUntil: "", lines },
+    false,
+  );
+  assert.equal(saved.assignment.version, 2);
+  assert.equal(
+    "draft" in listFreightQuotes(state, staff).assignments[0],
+    false,
+  );
+  const outsideScope: User = {
+    ...staff,
+    permissions: { ddi: ["view", "edit"] },
+  };
+  assert.deepEqual(listFreightQuotes(state, outsideScope).inquiries, []);
+  assert.throws(
+    () => listFreightQuotes(state, { ...staff, access: undefined }),
+    { status: 403 },
+  );
+  const rotated = changeFreightInvitation(state, staff, { id }, false);
+  assert.throws(() => activeFreightInvite(state, token.hash, id), {
+    status: 401,
+  });
+  assert.equal(
+    activeFreightInvite(state, hashInvite(rotated.code), id).draft.lines[0]
+      .amount,
+    "2000.15",
+  );
+  changeFreightInvitation(state, staff, { id }, true);
+  assert.throws(
+    () => activeFreightInvite(state, hashInvite(rotated.code), id),
+    { status: 401 },
+  );
+});
+
+test("review versions and both formal downloads use the final sum including zero and excluding blanks", async () => {
+  const { state, a, credential, lines } = fixture();
+  const id = a.assignment.id;
+  const draft = { validUntil: "2030-01-01", lines };
+  assert.equal(freightMinorUnits("0.29"), 29);
+  assert.equal(freightMinorUnits("12.345"), null);
+  assert.equal(freightTotal(lines), 200015);
+  assert.throws(() => confirmedFreightQuote(state, staff, id), { status: 409 });
+  saveFreightGuest(state, credential(a), { ...draft, version: 1 }, true);
+  assert.throws(
+    () => reviewFreightQuote(state, staff, { id, version: 1 }, "confirmed"),
+    { status: 409 },
+  );
+  reviewFreightQuote(
+    state,
+    staff,
+    { id, version: 2, note: "Please confirm terms" },
+    "returned",
+  );
+  const revised = [{ ...lines[0], amount: "3000.25" }, ...lines.slice(1)];
+  saveFreightGuest(
+    state,
+    credential(a),
+    { ...draft, lines: revised, version: 3 },
+    true,
+  );
+  const fees = { ddc: true, risk: true, riskBase: "2400.35" };
+  assert.deepEqual(freightFeeCheck(freightTotal(revised), fees), {
+    ddc: 45004,
+    risk: 2400,
+  });
+  assert.deepEqual(
+    freightFeeCheck(200015, { ddc: false, risk: true, riskBase: "" }),
+    { ddc: 0, risk: null },
+  );
+  const confirmed = reviewFreightQuote(
+    state,
+    staff,
+    { id, version: 4, fees },
+    "confirmed",
+  );
+  assert.equal(confirmed.revisions[0].lines[0].amount, "2000.15");
+  assert.equal(confirmed.revisions[1].review?.fees?.riskBase, fees.riskBase);
+  assert.throws(
+    () =>
+      saveFreightGuest(state, credential(a), { ...draft, version: 5 }, false),
+    { status: 409 },
+  );
+  assert.throws(
+    () =>
+      confirmedFreightQuote(
+        state,
+        { ...staff, access: { modules: ["freight-quotation"], export: false } },
+        id,
+      ),
+    { status: 403 },
+  );
+  const { inquiry, revision } = confirmedFreightQuote(state, staff, id);
+  const document = freightDocument(inquiry, revision, id, "zh-CN");
+  assert.equal(document.total, 300025);
+  assert.deepEqual(
+    document.rows.map(({ cents }) => cents),
+    [300025, 0],
+  );
+  assert.equal(JSON.stringify(document).includes("2400.35"), false);
+  const [excel, pdf] = await Promise.all([
+    freightQuoteExcel(document),
+    freightQuotePdf(document),
+  ]);
+  const workbook = read(excel);
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const cells = Object.keys(sheet).filter((key) => /^A\d+$/.test(key));
+  const expense = cells.find((key) => sheet[key].v === "=EVIDENCE");
+  assert.ok(expense);
+  assert.equal(sheet[expense].f, undefined);
+  assert.equal(sheet["B" + expense.slice(1)].v, 3000.25);
+  assert.equal(sheet["B" + cells.at(-1)?.slice(1)].v, 3000.25);
+  assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1);
+});

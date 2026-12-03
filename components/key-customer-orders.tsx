@@ -7,12 +7,14 @@ import {
   customerSalesRanking,
   type CustomerSalesActualSource,
 } from "@/lib/customer-sales-ranking";
+import type { CustomerSalesTrend } from "@/lib/customer-sales-trend";
 import type { Dashboard } from "@/lib/dashboard";
 import { weeklySourceReference } from "@/lib/fiscal-years";
 import { ChartMark } from "./chart-interaction";
 import { GraphicCard } from "./graphic-card";
 import { Legend, PlotEmpty } from "./graphic-plots";
 import { useI18n } from "./i18n-provider";
+import { CustomerSalesTrendDialog } from "./customer-sales-trend-dialog";
 import styles from "./sales-drilldown.module.css";
 
 const limits = [4, 6, 10] as const;
@@ -35,13 +37,34 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
   actuals,
   limit,
   setLimit,
+  trendMonth,
 }: {
   data: Dashboard;
   actuals?: CustomerSalesActualSource | null;
   limit: number;
   setLimit?: (limit: number) => void;
+  trendMonth?: string;
 }) {
   const { tr, locale } = useI18n();
+  const [selectedTrend, setSelectedTrend] = useState<{
+    name: string;
+    scope: string;
+  }>();
+  const trendScope =
+    trendMonth === undefined
+      ? undefined
+      : new URLSearchParams({
+          ...Object.fromEntries(
+            Object.entries(data.filters).map(([key, value]) => [
+              key,
+              String(value),
+            ]),
+          ),
+          month: trendMonth,
+          revision: String(data.revision),
+        }).toString();
+  if (selectedTrend && selectedTrend.scope !== trendScope)
+    setSelectedTrend(undefined);
   const chart = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(desktopWidth);
   const interactive = !!setLimit;
@@ -125,7 +148,7 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
                 rows.some((row) => row.sales !== null)
                   ? "commercial.rankBySales"
                   : "commercial.rankByProspect",
-              )
+              ) + (trendScope ? ` ${tr("commercial.openCustomerTrend")}` : "")
             : undefined
         }
         height={Math.max(bottom + 44, 215)}
@@ -227,6 +250,11 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
                   key={name}
                   color={salesColor}
                   lift={[0, 0]}
+                  onActivate={
+                    trendScope
+                      ? () => setSelectedTrend({ name, scope: trendScope })
+                      : undefined
+                  }
                   data={{
                     title: name,
                     subtitle:
@@ -313,6 +341,53 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
           <PlotEmpty text={tr("commercial.empty")} />
         )}
       </GraphicCard>
+      {selectedTrend && selectedTrend.scope === trendScope && (
+        <CustomerTrendRequest
+          key={JSON.stringify([selectedTrend.scope, selectedTrend.name])}
+          selection={selectedTrend}
+          onClose={() => setSelectedTrend(undefined)}
+        />
+      )}
     </div>
   );
 });
+
+function CustomerTrendRequest({
+  selection,
+  onClose,
+}: {
+  selection: { name: string; scope: string };
+  onClose: () => void;
+}) {
+  const { name, scope } = selection;
+  const [result, setResult] = useState<{
+    data?: CustomerSalesTrend;
+    error?: true;
+  }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams(scope);
+    query.set("name", name);
+    void fetch(`/api/customer-sales-trend?${query}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error();
+        if (!controller.signal.aborted) setResult({ data: payload.data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ error: true });
+      });
+    return () => controller.abort();
+  }, [name, scope]);
+  return (
+    <CustomerSalesTrendDialog
+      name={name}
+      trend={result?.data}
+      loading={!result}
+      error={result?.error}
+      onClose={onClose}
+    />
+  );
+}

@@ -21,6 +21,7 @@ import {
 } from "./sales-teams";
 import { salesGraphicSeries } from "./sales-graphics";
 import { customerAnalysisView } from "./customer-analysis";
+import { customerMonthlyProspect } from "./customer-sales-trend";
 import {
   customerMonthlyView,
   dimensionSourceAnnualBudget,
@@ -381,7 +382,10 @@ export function getDashboardSnapshot(
   state: Store,
   user: User,
   filters: Filters,
-  { includeHistory = true }: { includeHistory?: boolean } = {},
+  { includeHistory = true, customerTrendName }: {
+    includeHistory?: boolean;
+    customerTrendName?: string;
+  } = {},
 ) {
   const availableWeeks = availableReportingWeeks(state, user, filters);
   state=reportingPeriod(state,filters.week);
@@ -665,6 +669,9 @@ export function getDashboardSnapshot(
     checks,
     partialKeys,
     commercial,
+    ...(customerTrendName
+      ? { customerTrendProspect: customerMonthlyProspect(visibleLines, customerTrendName, filters.year) }
+      : {}),
     history,
     revision: state.revision,
     latestDataUpdate:

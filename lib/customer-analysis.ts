@@ -4,7 +4,7 @@ import type { Store, User, Filters } from "./types";
 import { orderCustomerKey } from "./sales-teams";
 import { customerSalesActuals } from "./customer-sales-ranking";
 
-export function customerAnalysisView(
+export function customerAnalysisSelection(
   state: Store,
   user: User,
   filters: Filters,
@@ -32,6 +32,18 @@ export function customerAnalysisView(
   const months = [...new Set(records.map((r) => r.month))].sort().reverse();
   const selected = month || months[0];
   const source = records.find((r) => r.month === selected);
+  return { permitted, scopeMatches, months, source };
+}
+
+export function customerAnalysisView(
+  state: Store,
+  user: User,
+  filters: Filters,
+  month?: string | null,
+) {
+  const { permitted, scopeMatches, months, source } = customerAnalysisSelection(
+    state, user, filters, month,
+  );
   const customerScoped = !!filters.customer && filters.customer !== "all";
   const customers = source?.customers.filter((row) => !customerScoped || orderCustomerKey(row.name) === orderCustomerKey(filters.customer!));
   let analysis = null;

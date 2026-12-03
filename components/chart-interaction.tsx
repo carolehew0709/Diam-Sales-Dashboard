@@ -252,7 +252,7 @@ export function useChartTooltip(
           ))}
         </dl>
       </div>,
-      document.body,
+      svg.current?.closest("dialog") ?? document.body,
     )
   );
 }

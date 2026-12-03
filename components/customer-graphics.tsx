@@ -345,6 +345,7 @@ function CustomerGraphicsView({
           actuals={rankingActuals}
           limit={rankingLimit}
           setLimit={setRankingLimit}
+          trendMonth={exportOnly || pending ? undefined : selectedMonth}
         />
       )}
       {!analysis ? (

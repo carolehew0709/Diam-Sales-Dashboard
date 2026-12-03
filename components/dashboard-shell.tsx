@@ -36,7 +36,7 @@ import { ExportAccess } from "./export-access";
 import styles from "./dashboard-shell.module.css";
 
 type Workspace = DepartmentPage | "suppliers-portal";
-type Disclosure = "workspace" | "module" | "section";
+type Disclosure = "workspace" | "module";
 type NavLink = {
   href: string;
   label: string;
@@ -280,27 +280,21 @@ export function DashboardShell({
         : workspace === "extra-tools" && canAccessModule(user, "quotation")
           ? [moduleLink("quotation", "quote.title")]
           : [];
-  const sectionLinks: NavLink[] =
-    workspace === "sales" && onSalesPage && salesAccess
+  const sectionLinks =
+    isSalesPage(page) && salesAccess
       ? salesPages.map((section) => ({
           href: pagePath(locale, section),
-          label: tr(salesPageLabels[section]),
-          current:
-            page === section
-              ? "page"
-              : sourcePage === section
-                ? "location"
-                : undefined,
+          label: salesPageLabels[section],
+          active: page === section,
         }))
-      : workspace === "sales" && pipeline && pipelineAccess
+      : page === "pipeline" && pipelineAccess
         ? pipelineSections.map((section) => ({
             href: pipelineSectionPath(locale, section),
-            label: tr(pipelineSectionLabels[section]),
-            current: pipelineSection === section ? "page" : undefined,
+            label: pipelineSectionLabels[section],
+            active: pipelineSection === section,
           }))
         : [];
   const currentModule = moduleLinks.find(({ current }) => current)?.label;
-  const currentSection = sectionLinks.find(({ current }) => current)?.label;
   const showImport =
     sourceWorkspace === "sales" &&
     workspace === "sales" &&
@@ -403,25 +397,32 @@ export function DashboardShell({
                 />
               </>
             )}
-            {sectionLinks.length > 0 && (
-              <>
-                <nav
-                  className={styles.sectionNav}
-                  aria-label={tr("nav.sections")}
-                >
-                  <NavigationLinks links={sectionLinks} navigate={navigate} />
-                </nav>
-                <HeaderDisclosure
-                  {...disclosureState("section")}
-                  className={styles.compactSection}
-                  label={tr("nav.section")}
-                  value={currentSection ?? tr("nav.chooseSection")}
-                  links={sectionLinks}
-                  navigate={navigate}
-                />
-              </>
-            )}
           </div>
+        )}
+        {sectionLinks.length > 0 && (
+          <nav
+            className="topnav"
+            aria-label={tr(
+              page === "pipeline" ? "pipeline.title" : "nav.performance",
+            )}
+          >
+            <span className="topnav-links">
+              {sectionLinks.map(({ href, label, active }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  scroll={false}
+                  aria-current={active ? "page" : undefined}
+                  onNavigate={() => {
+                    if (!active)
+                      window.scrollTo({ top: 0, behavior: "instant" });
+                  }}
+                >
+                  {tr(label)}
+                </Link>
+              ))}
+            </span>
+          </nav>
         )}
       </header>
       {children}

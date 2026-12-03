@@ -143,29 +143,17 @@
   display: none;
 }
 
-.moduleNav,
-.sectionNav {
+.moduleNav {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 4px;
   flex-wrap: wrap;
-}
-
-.moduleNav {
   grid-column: 3;
   grid-row: 1;
 }
 
-.sectionNav {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  gap: clamp(7px, 1.4vw, 22px);
-  border-top: 1px solid #ffffff22;
-}
-
 .moduleNav a,
-.sectionNav a,
 .popover a {
   display: flex;
   align-items: center;
@@ -182,19 +170,11 @@
     background-color 150ms ease;
 }
 
-.sectionNav a {
-  min-height: 42px;
-  padding-inline: 9px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-}
-
 .popover a {
   min-height: 43px;
 }
 
 .moduleNav a:hover,
-.sectionNav a:hover,
 .popover a:hover {
   color: #fff9ed;
   background: #ffffff0f;
@@ -203,11 +183,6 @@
 .moduleNav a[aria-current] {
   color: #1a1a13;
   background: #e2c487;
-}
-
-.sectionNav a[aria-current] {
-  color: #f5dcaa;
-  border-bottom-color: #e2c487;
 }
 
 .popover a[aria-current] {
@@ -219,14 +194,24 @@
   opacity: 0.65;
 }
 
-.header a:focus-visible,
+.home:focus-visible,
+.moduleNav a:focus-visible,
+.popover a:focus-visible,
 .disclosureButton:focus-visible {
   outline: 2px solid #e2c487;
   outline-offset: 2px;
 }
 
-.compactModule,
-.compactSection {
+.header:global(.dashboard-header) :global(.topnav) {
+  justify-content: safe center;
+}
+
+.header:global(.dashboard-header) :global(.topnav-links) a[aria-current="page"] {
+  border-bottom-color: var(--gold-soft);
+  color: var(--gold-soft);
+}
+
+.compactModule {
   display: none;
 }
 
@@ -266,8 +251,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .navigation:has(.compactSection) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .header:global(.dashboard-header) :global(.topnav) {
+    grid-row: 3;
   }
 
   .navigation .disclosure {
@@ -286,13 +271,11 @@
     height: 100%;
   }
 
-  .compactModule,
-  .compactSection {
+  .compactModule {
     display: block;
   }
 
-  .moduleNav,
-  .sectionNav {
+  .moduleNav {
     display: none;
   }
 }
@@ -342,7 +325,6 @@
   .disclosureButton,
   .disclosureButton > svg,
   .moduleNav a,
-  .sectionNav a,
   .popover a {
     transition: none;
   }

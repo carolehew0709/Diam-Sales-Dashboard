@@ -46,6 +46,7 @@ export const pages = [
   ...departmentPages,
   "suppliers-portal",
   "engineering-dashboard",
+  "logistics-statistics",
   ...salesPages,
   "ar-aging",
   "pipeline",

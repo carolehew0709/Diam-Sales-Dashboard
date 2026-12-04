@@ -1,0 +1,284 @@
+{
+  "China": [
+    "Shanghai",
+    "Ningbo-Zhoushan",
+    "Shenzhen",
+    "Qingdao",
+    "Guangzhou",
+    "Tianjin",
+    "Hong Kong (China)",
+    "Xiamen",
+    "Dalian",
+    "Lianyungang"
+  ],
+  "Taiwan, China": ["Kaohsiung", "Keelung", "Taichung", "Taipei", "Anping"],
+  "Singapore": [
+    "Port of Singapore (Tuas)",
+    "Pasir Panjang",
+    "Jurong",
+    "Keppel"
+  ],
+  "South Korea": [
+    "Busan",
+    "Incheon",
+    "Gwangyang",
+    "Ulsan",
+    "Pyeongtaek-Dangjin"
+  ],
+  "Japan": ["Yokohama", "Tokyo", "Nagoya", "Kobe", "Osaka", "Shimizu"],
+  "Vietnam": [
+    "Ho Chi Minh City (Cat Lai)",
+    "Cai Mep-Thi Vai",
+    "Hai Phong",
+    "Da Nang",
+    "Quy Nhon"
+  ],
+  "Thailand": ["Laem Chabang", "Bangkok", "Songkhla"],
+  "Malaysia": [
+    "Port Klang",
+    "Port of Tanjung Pelepas",
+    "Penang",
+    "Kuantan",
+    "Johor Port"
+  ],
+  "Indonesia": [
+    "Tanjung Priok",
+    "Tanjung Perak",
+    "Belawan",
+    "Tanjung Emas",
+    "Balikpapan"
+  ],
+  "Philippines": ["Manila", "Cebu", "Davao", "Subic Bay"],
+  "India": [
+    "Jawaharlal Nehru Port (Nhava Sheva)",
+    "Mundra",
+    "Chennai",
+    "Visakhapatnam",
+    "Kolkata / Haldia",
+    "Kandla"
+  ],
+  "Pakistan": ["Karachi", "Port Qasim", "Gwadar"],
+  "Bangladesh": ["Chittagong", "Mongla", "Payra"],
+  "Sri Lanka": ["Colombo", "Hambantota", "Trincomalee"],
+  "Myanmar": ["Yangon", "Thilawa", "Myeik", "Dawei"],
+  "Cambodia": ["Sihanoukville", "Phnom Penh"],
+  "United Arab Emirates": [
+    "Jebel Ali",
+    "Khalifa Port (Abu Dhabi)",
+    "Fujairah",
+    "Sharjah",
+    "Ras Al Khaimah"
+  ],
+  "Saudi Arabia": ["Jeddah", "Dammam", "Jubail", "Yanbu", "Ras Al Khair"],
+  "Iran": [
+    "Bandar Abbas (Shahid Rajaee)",
+    "Bushehr",
+    "Chabahar",
+    "Bandar Anzali"
+  ],
+  "Iraq": ["Umm Qasr", "Khor Al Zubair", "Basra"],
+  "Qatar": ["Hamad Port (Doha)", "Ras Laffan", "Mesaieed"],
+  "Oman": ["Salalah", "Sohar", "Muscat (Sultan Qaboos)", "Duqm"],
+  "Kuwait": ["Shuwaikh", "Shuaiba", "Mina Al Ahmadi"],
+  "Israel": ["Haifa", "Ashdod", "Eilat"],
+  "Turkey": [
+    "Ambarli (Istanbul)",
+    "Izmir",
+    "Mersin",
+    "Gebze",
+    "Gemlik",
+    "Samsun"
+  ],
+  "Jordan": ["Aqaba"],
+  "Yemen": ["Aden", "Hodeidah", "Mukalla"],
+  "Russia": [
+    "St Petersburg",
+    "Vladivostok",
+    "Novorossiysk",
+    "Murmansk",
+    "Vostochny (Kozmino)",
+    "Kaliningrad"
+  ],
+  "Ukraine": ["Odesa", "Chornomorsk", "Yuzhne", "Mykolaiv"],
+  "Netherlands": ["Rotterdam", "Amsterdam", "IJmuiden", "Terneuzen"],
+  "Belgium": ["Antwerp-Bruges", "Zeebrugge", "Ghent"],
+  "Germany": [
+    "Hamburg",
+    "Bremerhaven",
+    "Bremen",
+    "Wilhelmshaven",
+    "Kiel",
+    "Lubeck"
+  ],
+  "France": [
+    "Le Havre",
+    "Marseille-Fos",
+    "Dunkirk",
+    "Nantes-Saint-Nazaire",
+    "Bordeaux"
+  ],
+  "United Kingdom": [
+    "Felixstowe",
+    "Southampton",
+    "Liverpool",
+    "London Gateway",
+    "Immingham",
+    "Belfast"
+  ],
+  "Ireland": ["Dublin", "Cork", "Shannon Foynes", "Rosslare"],
+  "Spain": [
+    "Valencia",
+    "Algeciras",
+    "Barcelona",
+    "Bilbao",
+    "Las Palmas",
+    "Cartagena"
+  ],
+  "Portugal": ["Lisbon", "Leixoes (Porto)", "Sines", "Setubal"],
+  "Italy": [
+    "Genoa",
+    "Trieste",
+    "Gioia Tauro",
+    "Naples",
+    "Venice",
+    "Livorno",
+    "Taranto"
+  ],
+  "Greece": ["Piraeus", "Thessaloniki", "Patras", "Volos", "Kavala"],
+  "Denmark": ["Copenhagen", "Aarhus", "Odense", "Esbjerg"],
+  "Sweden": ["Gothenburg", "Stockholm", "Malmo", "Helsingborg", "Norrkoping"],
+  "Norway": ["Oslo", "Bergen", "Stavanger", "Trondheim", "Kristiansand"],
+  "Finland": ["Helsinki", "Turku", "Kotka", "Hanko", "Rauma"],
+  "Poland": ["Gdansk", "Gdynia", "Szczecin", "Swinoujscie"],
+  "Romania": ["Constanta", "Galati", "Braila", "Tulcea"],
+  "Bulgaria": ["Varna", "Burgas", "Rousse"],
+  "Croatia": ["Rijeka", "Split", "Ploce", "Zadar"],
+  "Slovenia": ["Koper"],
+  "Lithuania": ["Klaipeda"],
+  "Latvia": ["Riga", "Ventspils", "Liepaja"],
+  "Estonia": ["Tallinn", "Muuga", "Paldiski", "Parnu"],
+  "United States": [
+    "Los Angeles",
+    "Long Beach",
+    "New York / New Jersey",
+    "Savannah",
+    "Houston",
+    "Oakland",
+    "Seattle-Tacoma",
+    "Norfolk"
+  ],
+  "Canada": [
+    "Vancouver",
+    "Montreal",
+    "Halifax",
+    "Saint John",
+    "Quebec City",
+    "Prince Rupert",
+    "Hamilton"
+  ],
+  "Mexico": [
+    "Manzanillo",
+    "Veracruz",
+    "Altamira",
+    "Lazaro Cardenas",
+    "Tampico",
+    "Coatzacoalcos"
+  ],
+  "Brazil": [
+    "Santos",
+    "Paranagua",
+    "Rio de Janeiro",
+    "Vitoria",
+    "Itajai",
+    "Fortaleza",
+    "Recife",
+    "Manaus"
+  ],
+  "Argentina": [
+    "Buenos Aires",
+    "Rosario",
+    "Bahia Blanca",
+    "Mar del Plata",
+    "Ushuaia"
+  ],
+  "Chile": [
+    "Valparaiso",
+    "San Antonio",
+    "Antofagasta",
+    "Arica",
+    "Iquique",
+    "Puerto Montt"
+  ],
+  "Peru": ["Callao", "Chimbote", "Matarani", "Ilo", "Iquitos"],
+  "Colombia": ["Cartagena", "Barranquilla", "Buenaventura", "Santa Marta"],
+  "Panama": ["Colon", "Balboa", "Panama City", "Cristobal"],
+  "Ecuador": ["Guayaquil", "Manta", "Esmeraldas", "Puerto Bolivar"],
+  "Venezuela": ["La Guaira", "Puerto Cabello", "Maracaibo", "Ciudad Guayana"],
+  "Uruguay": ["Montevideo", "Nueva Palmira", "Fray Bentos"],
+  "Guatemala": ["Puerto Quetzal", "Santo Tomas de Castilla", "Champerico"],
+  "Honduras": ["Puerto Cortes", "La Ceiba", "Tela", "San Lorenzo"],
+  "Costa Rica": ["Limon", "Moin", "Puntarenas", "Caldera"],
+  "Cuba": ["Havana", "Mariel", "Matanzas", "Santiago de Cuba", "Cienfuegos"],
+  "Dominican Republic": ["Santo Domingo", "Haina", "La Romana", "Puerto Plata"],
+  "Jamaica": ["Kingston", "Montego Bay", "Discovery Bay", "Port Antonio"],
+  "Trinidad and Tobago": ["Port of Spain", "Point Lisas", "Scarborough"],
+  "Guyana": ["Georgetown", "Linden", "New Amsterdam"],
+  "Egypt": [
+    "Alexandria",
+    "Port Said",
+    "Damietta",
+    "Ain Sokhna",
+    "Suez",
+    "Safaga"
+  ],
+  "Morocco": ["Tanger Med", "Casablanca", "Agadir", "Kenitra"],
+  "Algeria": ["Algiers", "Oran", "Annaba", "Skikda", "Bejaia"],
+  "Tunisia": ["Rades", "Tunis", "Sfax", "Bizerte"],
+  "Nigeria": [
+    "Lagos (Apapa / Tin Can)",
+    "Port Harcourt",
+    "Warri",
+    "Calabar",
+    "Onne"
+  ],
+  "Ghana": ["Tema", "Takoradi"],
+  "Kenya": ["Mombasa", "Lamu", "Kisumu"],
+  "Tanzania": ["Dar es Salaam", "Zanzibar", "Mtwara", "Tanga"],
+  "South Africa": [
+    "Durban",
+    "Cape Town",
+    "Gqeberha (Port Elizabeth)",
+    "Richards Bay",
+    "Saldanha Bay",
+    "Ngqura"
+  ],
+  "Senegal": ["Dakar"],
+  "Cote d'Ivoire": ["Abidjan"],
+  "Cameroon": ["Douala", "Kribi", "Limbe"],
+  "Angola": ["Luanda", "Lobito", "Namibe"],
+  "Mozambique": ["Maputo", "Beira", "Nacala"],
+  "Namibia": ["Walvis Bay", "Luderitz"],
+  "Mauritius": ["Port Louis"],
+  "Australia": [
+    "Sydney",
+    "Melbourne",
+    "Brisbane",
+    "Fremantle",
+    "Adelaide",
+    "Darwin",
+    "Newcastle",
+    "Port Hedland",
+    "Gladstone"
+  ],
+  "New Zealand": [
+    "Auckland",
+    "Tauranga",
+    "Wellington",
+    "Lyttelton",
+    "Dunedin",
+    "Napier",
+    "Bluff"
+  ],
+  "Papua New Guinea": ["Port Moresby", "Lae", "Madang", "Rabaul", "Kimbe"],
+  "Fiji": ["Suva", "Lautoka", "Levuka"]
+}

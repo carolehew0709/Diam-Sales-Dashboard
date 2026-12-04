@@ -1,0 +1,161 @@
+import { randomUUID } from "node:crypto";
+import { ApiError } from "./auth";
+import { entities } from "./entities";
+import { canAccessModule, canEdit, canView } from "./permissions";
+import {
+  filterShipments,
+  normalizeShipmentDestination,
+  normalizeShipmentPort,
+  normalizeShipmentTerm,
+  normalizeShipmentWays,
+  shipmentDecimal,
+  shipmentFields,
+  shipmentTerms,
+  shipmentWays,
+  type ShipmentFilters,
+  type ShipmentRecord,
+  type ShipmentValues,
+} from "./shipment-register";
+import type { Store, User } from "./types";
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new ApiError(400, "shipment.invalid");
+  return value as Record<string, unknown>;
+}
+
+function cleanText(value: unknown, max = 250) {
+  if (value === undefined) return "";
+  if (
+    typeof value !== "string" ||
+    value.length > max ||
+    /[\u0000-\u001f\u007f]/.test(value)
+  )
+    throw new ApiError(400, "shipment.invalid");
+  return value.trim();
+}
+
+function isShipmentDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}
+
+export function requireShipmentAccess(user: User) {
+  if (!canAccessModule(user, "logistics-statistics"))
+    throw new ApiError(403, "common.noAccess");
+}
+
+export function shipmentWorkspace(state: Store, user: User) {
+  requireShipmentAccess(user);
+  const scope = entities.filter((entity) => canView(user, entity));
+  const permitted = new Set<string>(scope.map((entity) => entity.id));
+  return {
+    records: (state.shipmentRegister ?? [])
+      .filter((record) => permitted.has(record.entityId))
+      .sort(
+        (a, b) =>
+          (b.values.A ?? "").localeCompare(a.values.A ?? "") ||
+          b.updatedAt.localeCompare(a.updatedAt),
+      ),
+    entities: scope.map((entity) => ({
+      id: entity.id,
+      code: entity.code,
+      edit: canEdit(user, entity),
+    })),
+  };
+}
+
+export function saveShipment(
+  state: Store,
+  user: User,
+  input: unknown,
+): ShipmentRecord {
+  requireShipmentAccess(user);
+  const body = object(input);
+  const entity = entities.find((item) => item.id === body.entityId);
+  if (!entity || !canEdit(user, entity))
+    throw new ApiError(403, "common.noAccess");
+  const records = (state.shipmentRegister ??= []);
+  const index =
+    body.id === undefined
+      ? -1
+      : records.findIndex(
+          (record) => record.id === body.id && record.entityId === entity.id,
+        );
+  if (body.id !== undefined && index < 0)
+    throw new ApiError(404, "shipment.notFound");
+  const previous = records[index];
+  if (previous && previous.version !== body.version)
+    throw new ApiError(409, "shipment.conflict");
+  const rawValues = object(body.values);
+  const values: ShipmentValues = {};
+  const ways = normalizeShipmentWays(body.ways);
+  if (!ways) throw new ApiError(400, "shipment.invalid");
+  for (const [column, , kind] of shipmentFields) {
+    if (column === "K" || kind === "derived") continue;
+    const raw = cleanText(rawValues[column]);
+    const value = column === "J" ? normalizeShipmentTerm(raw) : raw;
+    if (!value) continue;
+    if (kind === "date" && !isShipmentDate(value))
+      throw new ApiError(400, "shipment.invalidDate");
+    if (kind === "number" && !shipmentDecimal.test(value))
+      throw new ApiError(400, "shipment.invalidNumber");
+    if (column === "J" && !(shipmentTerms as readonly string[]).includes(value))
+      throw new ApiError(400, "shipment.invalid");
+    values[column] = value;
+  }
+  if (!values.A || !values.E) throw new ApiError(400, "shipment.required");
+  if (values.M) {
+    values.M = normalizeShipmentDestination(values.M);
+    if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
+  }
+  if (values.N) {
+    if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
+    values.N = normalizeShipmentPort(values.M, values.N);
+  }
+  const now = new Date().toISOString();
+  const record: ShipmentRecord = {
+    id: previous?.id ?? randomUUID(),
+    entityId: entity.id,
+    values,
+    ways,
+    version: (previous?.version ?? 0) + 1,
+    updatedAt: now,
+  };
+  if (previous) records[index] = record;
+  else records.push(record);
+  state.audit.push({
+    id: randomUUID(),
+    at: now,
+    actor: user.id,
+    action: previous ? "shipment.update" : "shipment.create",
+    subject: record.id,
+  });
+  return record;
+}
+
+export function shipmentExportScope(
+  state: Store,
+  user: User,
+  query: URLSearchParams,
+) {
+  const { records } = shipmentWorkspace(state, user);
+  const filters: ShipmentFilters = {
+    entity: cleanText(query.get("entity") ?? "", 40),
+    search: cleanText(query.get("search") ?? ""),
+    from: cleanText(query.get("from") ?? "", 10),
+    to: cleanText(query.get("to") ?? "", 10),
+    way: cleanText(query.get("way") ?? "", 20),
+  };
+  if (
+    (filters.from && !isShipmentDate(filters.from)) ||
+    (filters.to && !isShipmentDate(filters.to))
+  )
+    throw new ApiError(400, "shipment.invalidDate");
+  if (filters.way && !(shipmentWays as readonly string[]).includes(filters.way))
+    throw new ApiError(400, "shipment.invalid");
+  return filterShipments(records, filters);
+}

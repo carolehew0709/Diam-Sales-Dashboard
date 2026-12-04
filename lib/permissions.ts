@@ -17,13 +17,15 @@ export const workspaceModules: WorkspaceModule[] = [
   "quotation",
   "engineering-dashboard",
   "freight-quotation",
+  "logistics-statistics",
 ];
 
 function configuredModule(user: User, module: WorkspaceModule) {
-  if (module === "freight-quotation" && user.systemIdentity) return false;
+  const internalLogistics = module === "freight-quotation" || module === "logistics-statistics";
+  if (internalLogistics && user.systemIdentity) return false;
   return user.access
     ? user.access.modules.includes(module)
-    : (module !== "engineering-dashboard" && module !== "freight-quotation") || user.role === "superadmin";
+    : (!internalLogistics && module !== "engineering-dashboard") || user.role === "superadmin";
 }
 
 /** Configured access for editing, including disabled accounts and legacy defaults. */
@@ -49,7 +51,7 @@ export function canAccessDepartment(user: User, page: DepartmentPage) {
     case "extra-tools":
       return canAccessModule(user, "quotation");
     case "logistics":
-      return canAccessModule(user, "freight-quotation");
+      return canAccessModule(user, "freight-quotation") || canAccessModule(user, "logistics-statistics");
   }
 }
 

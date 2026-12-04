@@ -13,7 +13,8 @@ export type WorkspaceModule =
   | "ar-aging"
   | "quotation"
   | "engineering-dashboard"
-  | "freight-quotation";
+  | "freight-quotation"
+  | "logistics-statistics";
 export type User = {
   id: string;
   name: string;
@@ -226,6 +227,7 @@ export type AuditEvent = {
 };
 export type Store = {
   freightQuotes?: import("./freight-quote").FreightStore;
+  shipmentRegister?: import("./shipment-register").ShipmentRecord[];
   engineeringSnapshots?: EngineeringSnapshot[];
   monthlyTargets?: MonthlyTarget[];
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;

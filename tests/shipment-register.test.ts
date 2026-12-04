@@ -1,0 +1,183 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { read } from "xlsx";
+import {
+  filterShipments,
+  emptyShipmentFilters,
+  normalizeShipmentWays,
+  portsForDestination,
+  shipmentFields,
+  shipmentPorts,
+  shipmentStatistics,
+  shipmentTerms,
+} from "../lib/shipment-register";
+import {
+  requireShipmentAccess,
+  saveShipment,
+  shipmentExportScope,
+  shipmentWorkspace,
+} from "../lib/shipment-register-service";
+import { shipmentRegisterWorkbook } from "../lib/shipment-register-export";
+import type { Store, User } from "../lib/types";
+
+const editor: User = {
+  id: "logistics",
+  name: "Logistics QA",
+  email: "qa@example.test",
+  role: "editor",
+  region: "APAC",
+  crossRegionView: false,
+  permissions: { ddc: ["view", "edit"] },
+  access: { modules: ["logistics-statistics"], export: true },
+};
+function state(): Store {
+  return {
+    audit: [],
+    users: [],
+    batches: [],
+    lines: [],
+    snapshots: [],
+    revision: 1,
+    version: 1,
+  };
+}
+const values = {
+  A: "2026-12-04",
+  E: "0000125",
+  J: "CRF",
+  M: "France",
+  N: "Le Havre",
+  AA: "0.123456789",
+  X: "10",
+  AI: "1.20",
+  AU: "0",
+  AW: "0.03",
+  BC: "71.99",
+  BJ: "3.5",
+  BK: "999",
+  BL: "500",
+  R: "IGNORE",
+};
+const entry = { entityId: "ddc", values, ways: "BY AIR-- TRCUK" };
+
+test("uses the final options and country-specific ports", () => {
+  assert.equal(shipmentFields.length, 64);
+  assert.equal(shipmentTerms.length, 11);
+  assert.equal((shipmentTerms as readonly string[]).includes("CRF"), false);
+  assert.equal(Object.keys(shipmentPorts).length, 91);
+  assert.equal(Object.values(shipmentPorts).flat().length, 387);
+  assert.deepEqual(portsForDestination("France"), [
+    "Le Havre",
+    "Marseille-Fos",
+    "Dunkirk",
+    "Nantes-Saint-Nazaire",
+    "Bordeaux",
+  ]);
+  assert.deepEqual(portsForDestination("constructor"), []);
+  assert.deepEqual(portsForDestination("Hong Kong (China)"), [
+    "Hong Kong (China)",
+  ]);
+  assert.deepEqual(normalizeShipmentWays("BY AIR--TRUCK"), [
+    "BY AIR",
+    "BY TRUCK",
+  ]);
+  assert.deepEqual(normalizeShipmentWays(["BY TRUCK", "BY AIR", "BY TRUCK"]), [
+    "BY AIR",
+    "BY TRUCK",
+  ]);
+  assert.equal(normalizeShipmentWays(["BY RAIL"]), null);
+});
+
+test("saves scoped registrations, rejects stale updates and counts each shipment once", () => {
+  const store = state();
+  const saved = saveShipment(store, editor, entry);
+  assert.deepEqual(saved.ways, ["BY AIR", "BY TRUCK"]);
+  assert.equal(saved.values.J, undefined);
+  assert.equal(saved.values.E, "0000125");
+  assert.equal(saved.values.R, undefined);
+  assert.throws(
+    () => saveShipment(store, editor, { ...entry, entityId: "ddi" }),
+    { status: 403 },
+  );
+  assert.throws(
+    () => saveShipment(store, editor, { ...entry, id: saved.id, version: 0 }),
+    { status: 409 },
+  );
+  assert.throws(
+    () =>
+      saveShipment(store, editor, {
+        ...entry,
+        values: { ...values, A: "2026-02-30" },
+      }),
+    { status: 400 },
+  );
+  const next = saveShipment(store, editor, {
+    ...entry,
+    id: saved.id,
+    version: 1,
+    values: { ...values, J: "CFR" },
+  });
+  assert.equal(next.version, 2);
+  assert.equal(next.values.J, "CFR");
+  assert.equal(shipmentWorkspace(store, editor).records.length, 1);
+  const scopedOut: User = { ...editor, permissions: { ddi: ["view", "edit"] } };
+  assert.deepEqual(shipmentWorkspace(store, scopedOut).records, []);
+  const viewer: User = {
+    ...editor,
+    role: "viewer",
+    permissions: { ddc: ["view"] },
+  };
+  assert.equal(shipmentWorkspace(store, viewer).records.length, 1);
+  assert.throws(() => saveShipment(store, viewer, entry), { status: 403 });
+  assert.throws(
+    () =>
+      requireShipmentAccess({
+        ...editor,
+        access: { modules: ["freight-quotation"], export: true },
+      }),
+    { status: 403 },
+  );
+  assert.equal(store.audit.length, 2);
+
+  const totals = shipmentStatistics(store.shipmentRegister!);
+  assert.equal(totals.count, 1);
+  assert.deepEqual(totals.ways, [
+    ["BY AIR", 1],
+    ["BY SEA", 0],
+    ["BY TRUCK", 1],
+  ]);
+  assert.equal(totals.volume, "0.123456789");
+  assert.equal(totals.localFreight, "1.2");
+  assert.equal(totals.localTax, "0");
+  assert.equal(totals.internationalFreight, "0.03");
+  assert.equal(totals.destinationFreight, "71.99");
+  assert.equal(shipmentStatistics([]).volume, null);
+  assert.equal(
+    filterShipments([saved], { ...emptyShipmentFilters, way: "BY TRUCK" })
+      .length,
+    1,
+  );
+  assert.deepEqual(
+    shipmentExportScope(store, editor, new URLSearchParams({ way: "BY SEA" })),
+    [],
+  );
+});
+
+test("Excel preserves identifiers, both selected ways, date cells, exact values and blank fields", async () => {
+  const store = state();
+  const record = saveShipment(store, editor, {
+    ...entry,
+    values: { ...values, AF: "=SOURCE" },
+  });
+  const bytes = await shipmentRegisterWorkbook([record], "zh-CN");
+  const book = read(bytes, { cellDates: true });
+  assert.equal(book.SheetNames.length, 2);
+  const sheet = book.Sheets[book.SheetNames[0]];
+  assert.equal(sheet.B2.t, "d");
+  assert.equal(sheet.F2.v, "0000125");
+  assert.equal(sheet.K2, undefined);
+  assert.equal(sheet.L2.v, "BY AIR / BY TRUCK");
+  assert.equal(sheet.AB2.v, 0.123456789);
+  assert.equal(sheet.AG2.v, "=SOURCE");
+  assert.equal(sheet.AG2.f, undefined);
+});

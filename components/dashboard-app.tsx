@@ -36,7 +36,7 @@ import { PipelineApp } from "@/components/pipeline-app";
 import { SalesOperations } from "@/components/sales-operations";
 import { ReceivablesApp } from "@/components/receivables-app";
 import { hasReceivablesAccess } from "@/lib/receivables";
-import { canAccessPage } from "@/lib/permissions";
+import { canAccessModule, canAccessPage } from "@/lib/permissions";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
 import { EngineeringApp } from "@/components/engineering-app";
 import { ImportPortal } from "@/components/import-portal";
@@ -80,6 +80,7 @@ import type { Filters, User, Entity } from "@/lib/types";
 
 const QuotationApp = dynamic(() => import("@/components/quotation-app"));
 const FreightQuoteWorkspace = dynamic(() => import("@/components/freight-quote-workspace"));
+const ShipmentRegisterWorkspace = dynamic(() => import("@/components/shipment-register-workspace"));
 
 function MetricCard({
   label,
@@ -1074,8 +1075,10 @@ export default function Home() {
         <EngineeringApp />
       ) : view === "suppliers-portal" && canAccessPage(user, view) ? (
         <SuppliersPortal />
-      ) : view === "logistics" && canAccessPage(user, view) ? (
+      ) : view === "logistics" && canAccessModule(user, "freight-quotation") ? (
         <FreightQuoteWorkspace />
+      ) : (view === "logistics" || view === "logistics-statistics") && canAccessModule(user, "logistics-statistics") ? (
+        <ShipmentRegisterWorkspace />
       ) : (view === "engineering" || view === "extra-tools") && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (

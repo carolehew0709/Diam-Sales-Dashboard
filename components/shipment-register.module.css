@@ -1,0 +1,351 @@
+.page {
+  display: grid;
+  gap: 20px;
+  width: min(1440px, 100%);
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 40px);
+  padding-top: calc(var(--dashboard-header-height) + clamp(16px, 2vw, 28px));
+  color: var(--ink);
+  min-width: 0;
+}
+
+.heading,
+.bar,
+.entryFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.heading {
+  padding-block: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.heading h1 {
+  margin: 4px 0;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+.heading p,
+.bar p {
+  margin: 5px 0;
+  color: var(--muted);
+}
+.heading .eyebrow {
+  color: var(--gold-strong);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+.actions,
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pagination {
+  justify-content: flex-end;
+  padding-top: 10px;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--panel-soft);
+  color: var(--ink);
+}
+.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+.primary:hover {
+  background: var(--ink-2);
+  color: var(--panel);
+}
+.secondary:hover {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--ink);
+}
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.page :is(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.panel,
+.metric,
+.entry {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(13px, 1.7vw, 22px);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.panel h2,
+.entry h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.filters,
+.metrics,
+.summaryGrid,
+.formGrid {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+.filters {
+  grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(112px, 1fr));
+}
+.metrics,
+.summaryGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.metric {
+  display: grid;
+  gap: 5px;
+}
+.metric span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.metric strong {
+  color: var(--ink);
+  font-size: clamp(1.4rem, 3vw, 2.15rem);
+  overflow-wrap: anywhere;
+}
+.metric strong,
+.breakdown dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown {
+  margin: 10px 0 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.breakdown div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.breakdown dt {
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+.breakdown dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.error,
+.success {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.error {
+  background: var(--red-soft);
+  color: #7e2d24;
+}
+.success {
+  background: var(--green-soft);
+  color: #215a45;
+}
+
+.tableWrap {
+  margin-top: 12px;
+  overflow: auto;
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 0.87rem;
+}
+.table thead {
+  background: var(--panel-soft);
+}
+.table :is(td, th) {
+  padding: 10px 9px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-soft);
+}
+.table td:nth-child(4) {
+  white-space: normal;
+  min-width: 110px;
+}
+.recordLink {
+  border: 0;
+  background: transparent;
+  color: var(--gold-strong);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.entry {
+  display: grid;
+  gap: 14px;
+}
+.entry > .field {
+  max-width: 16rem;
+}
+.entrySections,
+.wayField {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.entrySections {
+  display: grid;
+  gap: 8px;
+}
+.group {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.group summary {
+  padding: 11px 12px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 750;
+  background: var(--panel-soft);
+  border-radius: inherit;
+}
+.formGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 14px 12px;
+}
+.field,
+.field label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+.field small,
+.entryFooter small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.field :is(input, select) {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-width: 0;
+  width: 100%;
+  min-height: 41px;
+  padding: 7px 9px;
+  color: var(--ink);
+  background: var(--panel);
+  font: inherit;
+  font-weight: 500;
+}
+.field :is(:disabled, input[readonly]) {
+  background: var(--panel-soft);
+  color: var(--muted);
+  opacity: 1;
+}
+.wayField {
+  grid-column: span 2;
+}
+.wayField legend {
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding-bottom: 5px;
+}
+.wayChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.wayChecks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 41px;
+}
+.wayChecks label:has(input:checked) {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+.wayChecks input {
+  margin: 0;
+  accent-color: var(--gold-strong);
+}
+
+@media (max-width: 900px) {
+  .filters,
+  .formGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summaryGrid > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 540px) {
+  .page {
+    gap: 12px;
+  }
+  .formGrid,
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+  .wayField {
+    grid-column: auto;
+  }
+  .metric {
+    padding: 9px;
+  }
+  .metric span {
+    font-size: 0.72rem;
+  }
+}

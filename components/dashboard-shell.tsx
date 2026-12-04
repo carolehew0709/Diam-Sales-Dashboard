@@ -55,6 +55,7 @@ function workspaceForPage(page: Page): Workspace | undefined {
   if (isDepartmentPage(page) || page === "suppliers-portal") return page;
   if (page === "engineering-dashboard") return "engineering";
   if (page === "quotation") return "extra-tools";
+  if (page === "logistics-statistics") return "logistics";
   if (
     isSalesPage(page) ||
     page === "ar-aging" ||
@@ -227,7 +228,7 @@ export function DashboardShell({
       ? sourceWorkspace
       : undefined;
   const workspaceLinks: NavLink[] = workspaces.map((target) => ({
-    href: pagePath(locale, target),
+    href: pagePath(locale, target === "logistics" && !canAccessModule(user, "freight-quotation") ? "logistics-statistics" : target),
     label: tr(workspaceLabels[target]),
     current:
       page === target
@@ -279,7 +280,15 @@ export function DashboardShell({
           ]
         : workspace === "extra-tools" && canAccessModule(user, "quotation")
           ? [moduleLink("quotation", "quote.title")]
-          : [];
+          : workspace === "logistics"
+            ? [
+                ...(canAccessModule(user, "freight-quotation") ? [moduleLink("logistics", "freight.title")] : []),
+                ...(canAccessModule(user, "logistics-statistics") ? [moduleLink(
+                  "logistics-statistics", "shipment.title", sourcePage === "logistics-statistics" ||
+                  (sourcePage === "logistics" && !canAccessModule(user, "freight-quotation")),
+                )] : []),
+              ]
+            : [];
   const sectionLinks =
     isSalesPage(page) && salesAccess
       ? salesPages.map((section) => ({

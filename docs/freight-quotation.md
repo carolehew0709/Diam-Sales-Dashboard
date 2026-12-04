@@ -1,6 +1,6 @@
 # 货运报价 Demo
 
-Dashboard 的 Logistic 模块提供中英文货运报价。外部表单可用手机填写。Demo 用测试数据验证，实际对外开放须由总经理确认。
+在 Dashboard 进入「物流」，从物流工作台选择「货运报价」。内部模块路径为 `/{locale}/freight-quotation`，外部邀请路径为 `/{locale}/freight-offer`。系统提供中英文货运报价。外部表单可用手机填写。Demo 用测试数据验证，实际对外开放须由总经理确认。
 
 ## 操作流程
 

@@ -23,6 +23,7 @@ import {
 import {
   canAccessDepartment,
   canAccessModule,
+  canAccessPage,
   canAccessSuppliersPortal,
   canExportData,
 } from "@/lib/permissions";
@@ -55,7 +56,7 @@ function workspaceForPage(page: Page): Workspace | undefined {
   if (isDepartmentPage(page) || page === "suppliers-portal") return page;
   if (page === "engineering-dashboard") return "engineering";
   if (page === "quotation") return "extra-tools";
-  if (page === "logistics-statistics") return "logistics";
+  if (page === "freight-quotation" || page === "logistics-statistics") return "logistics";
   if (
     isSalesPage(page) ||
     page === "ar-aging" ||
@@ -228,7 +229,7 @@ export function DashboardShell({
       ? sourceWorkspace
       : undefined;
   const workspaceLinks: NavLink[] = workspaces.map((target) => ({
-    href: pagePath(locale, target === "logistics" && !canAccessModule(user, "freight-quotation") ? "logistics-statistics" : target),
+    href: pagePath(locale, target),
     label: tr(workspaceLabels[target]),
     current:
       page === target
@@ -282,11 +283,12 @@ export function DashboardShell({
           ? [moduleLink("quotation", "quote.title")]
           : workspace === "logistics"
             ? [
-                ...(canAccessModule(user, "freight-quotation") ? [moduleLink("logistics", "freight.title")] : []),
-                ...(canAccessModule(user, "logistics-statistics") ? [moduleLink(
-                  "logistics-statistics", "shipment.title", sourcePage === "logistics-statistics" ||
-                  (sourcePage === "logistics" && !canAccessModule(user, "freight-quotation")),
-                )] : []),
+                ...(canAccessPage(user, "freight-quotation")
+                  ? [moduleLink("freight-quotation", "freight.title")]
+                  : []),
+                ...(canAccessPage(user, "logistics-statistics")
+                  ? [moduleLink("logistics-statistics", "shipment.title")]
+                  : []),
               ]
             : [];
   const sectionLinks =

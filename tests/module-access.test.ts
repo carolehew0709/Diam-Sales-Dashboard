@@ -137,6 +137,12 @@ test("Department navigation and direct links follow the same module grants", () 
     ),
     false,
   );
+  const quoteStaff = { ...finance, access: { modules: ["freight-quotation" as const], export: true } };
+  const statisticsStaff = { ...finance, access: { modules: ["logistics-statistics" as const], export: false } };
+  assert.equal(canAccessPage(quoteStaff, "logistics"), true);
+  assert.equal(canAccessPage(quoteStaff, "freight-quotation"), true);
+  assert.equal(canAccessPage(statisticsStaff, "logistics"), true);
+  assert.equal(canAccessPage(statisticsStaff, "freight-quotation"), false);
   assert.deepEqual(allowed({ ...admin, disabled: true }), []);
 });
 

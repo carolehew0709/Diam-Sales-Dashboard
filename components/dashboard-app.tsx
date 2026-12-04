@@ -36,7 +36,7 @@ import { PipelineApp } from "@/components/pipeline-app";
 import { SalesOperations } from "@/components/sales-operations";
 import { ReceivablesApp } from "@/components/receivables-app";
 import { hasReceivablesAccess } from "@/lib/receivables";
-import { canAccessModule, canAccessPage } from "@/lib/permissions";
+import { canAccessPage } from "@/lib/permissions";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
 import { EngineeringApp } from "@/components/engineering-app";
 import { ImportPortal } from "@/components/import-portal";
@@ -1075,11 +1075,11 @@ export default function Home() {
         <EngineeringApp />
       ) : view === "suppliers-portal" && canAccessPage(user, view) ? (
         <SuppliersPortal />
-      ) : view === "logistics" && canAccessModule(user, "freight-quotation") ? (
+      ) : view === "freight-quotation" && canAccessPage(user, view) ? (
         <FreightQuoteWorkspace />
-      ) : (view === "logistics" || view === "logistics-statistics") && canAccessModule(user, "logistics-statistics") ? (
+      ) : view === "logistics-statistics" && canAccessPage(user, view) ? (
         <ShipmentRegisterWorkspace />
-      ) : (view === "engineering" || view === "extra-tools") && canAccessPage(user, view) ? (
+      ) : (view === "engineering" || view === "extra-tools" || view === "logistics") && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (
         <main className={`page-shell ${view === "admin" ? commercial.admin : ""}`}>

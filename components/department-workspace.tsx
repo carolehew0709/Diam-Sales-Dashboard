@@ -6,13 +6,18 @@ import {
   Calculator,
   DraftingCompass,
   Truck,
+  FileText,
   Wrench,
 } from "lucide-react";
 import {
   WorkspaceCard,
   WorkspaceLanding,
 } from "@/components/workspace-landing";
-import { canAccessDepartment, canAccessSuppliersPortal } from "@/lib/permissions";
+import {
+  canAccessDepartment,
+  canAccessPage,
+  canAccessSuppliersPortal,
+} from "@/lib/permissions";
 import { departmentPages, type DepartmentPage } from "@/lib/routes";
 import type { User } from "@/lib/types";
 
@@ -39,24 +44,44 @@ const departments = {
   },
 } as const;
 
-type Landing = Exclude<DepartmentPage, "sales" | "logistics">;
+type Landing = Exclude<DepartmentPage, "sales">;
 
 const departmentCards = {
-  engineering: {
-    page: "engineering-dashboard",
-    title: "departments.engineeringDashboard",
-    description: "departments.engineeringDescription",
-    icon: DraftingCompass,
-    action: "departments.openEngineeringDashboard",
-  },
-  "extra-tools": {
-    page: "quotation",
-    title: "quote.title",
-    description: "quote.homeDescription",
-    icon: Calculator,
-    tag: "quote.homeTag",
-    action: "quote.open",
-  },
+  engineering: [
+    {
+      page: "engineering-dashboard",
+      title: "departments.engineeringDashboard",
+      description: "departments.engineeringDescription",
+      icon: DraftingCompass,
+      action: "departments.openEngineeringDashboard",
+    },
+  ],
+  logistics: [
+    {
+      page: "freight-quotation",
+      title: "freight.title",
+      description: "freight.staffIntro",
+      icon: FileText,
+      action: "departments.openModule",
+    },
+    {
+      page: "logistics-statistics",
+      title: "shipment.title",
+      description: "shipment.description",
+      icon: BarChart3,
+      action: "departments.openModule",
+    },
+  ],
+  "extra-tools": [
+    {
+      page: "quotation",
+      title: "quote.title",
+      description: "quote.homeDescription",
+      icon: Calculator,
+      tag: "quote.homeTag",
+      action: "quote.open",
+    },
+  ],
 } as const;
 
 export function DepartmentWorkspace({
@@ -68,8 +93,18 @@ export function DepartmentWorkspace({
 }) {
   if (department) {
     return (
-      <WorkspaceLanding name={user.name} {...departments[department]}>
-        <WorkspaceCard {...departmentCards[department]} />
+      <WorkspaceLanding
+        name={user.name}
+        {...departments[department]}
+        title={
+          department === "logistics"
+            ? "departments.logisticsWorkspace"
+            : departments[department].title
+        }
+      >
+        {departmentCards[department]
+          .filter(({ page }) => canAccessPage(user, page))
+          .map((card) => <WorkspaceCard key={card.page} {...card} />)}
       </WorkspaceLanding>
     );
   }

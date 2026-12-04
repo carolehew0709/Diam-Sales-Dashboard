@@ -8,6 +8,7 @@
 
 - J 贸易条款使用 11 项 Incoterms。旧值 CRF 置空。
 - K 支持 BY AIR、BY SEA、BY TRUCK 同时多选。旧组合 BY AIR--TRUCK（包括 TRCUK 拼写）归为 BY AIR 与 BY TRUCK。
+- L 起运港与 N 卸货港共用同一港口目录。L 按所选起运国家或地区缩小港口范围，也可手填地点。旧记录未提供起运国家或地区时，保留原 L 值。起运国家或地区为可选的登记信息，在 Excel 明细末尾单独列出。
 - M、N 依据 `Major_Countries_and_Their_Major_Ports.xlsx` 的 Country Summary 与 Port Index。字典只包含原表中的公开地理名称。91 个国家和经济体对应 387 个港口。香港由港口表的 Hong Kong (China) 衍生为单独的目的地选项，服务旧样本的目的地口径。可手填未列的卸货港、机场或卸货地点。
 - R 承运商代码是只读字段。样表没有 Q 至 R 的匹配案例，本期留空，待确认规则后补上。
 

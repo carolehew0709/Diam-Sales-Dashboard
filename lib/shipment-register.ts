@@ -6,12 +6,12 @@ export const shipmentWays = ["BY AIR", "BY SEA", "BY TRUCK"] as const;
 export type ShipmentWay = (typeof shipmentWays)[number];
 export const shipmentPorts: Readonly<Record<string, readonly string[]>> =
   portIndex;
-export const shipmentDestinations = [
+export const shipmentCountries = [
   ...Object.keys(shipmentPorts),
   "Hong Kong (China)",
 ].sort((a, b) => a.localeCompare(b, "en"));
 
-export function portsForDestination(destination: string): readonly string[] {
+export function portsForCountry(destination: string): readonly string[] {
   if (destination === "Hong Kong (China)") return ["Hong Kong (China)"];
   return Object.hasOwn(shipmentPorts, destination)
     ? shipmentPorts[destination]
@@ -37,15 +37,15 @@ export function normalizeShipmentWays(value: unknown): ShipmentWay[] | null {
   return shipmentWays.filter((way) => ways.includes(way));
 }
 
-const destinationsByName = new Map(
-  shipmentDestinations.map((country) => [country.toUpperCase(), country]),
+const countriesByName = new Map(
+  shipmentCountries.map((country) => [country.toUpperCase(), country]),
 );
-destinationsByName.set("USA", "United States");
-destinationsByName.set("HONGKONG", "Hong Kong (China)");
-destinationsByName.set("HONG KONG", "Hong Kong (China)");
+countriesByName.set("USA", "United States");
+countriesByName.set("HONGKONG", "Hong Kong (China)");
+countriesByName.set("HONG KONG", "Hong Kong (China)");
 
-export function normalizeShipmentDestination(value: string) {
-  return destinationsByName.get(value.toUpperCase());
+export function normalizeShipmentCountry(value: string) {
+  return countriesByName.get(value.toUpperCase());
 }
 
 export function normalizeShipmentPort(destination: string, value: string) {
@@ -53,7 +53,7 @@ export function normalizeShipmentPort(destination: string, value: string) {
   if (destination === "Hong Kong (China)" && /^(HONG ?KONG)$/.test(normalized))
     return "Hong Kong (China)";
   return (
-    portsForDestination(destination).find(
+    portsForCountry(destination).find(
       (port) => port.toUpperCase() === normalized,
     ) ?? value
   );
@@ -174,6 +174,7 @@ export type ShipmentValues = Partial<Record<ShipmentColumn, string>>;
 export type ShipmentRecord = {
   id: string;
   entityId: string;
+  originCountry?: string;
   values: ShipmentValues;
   ways: ShipmentWay[];
   version: number;
@@ -201,7 +202,7 @@ export function filterShipments(
 ) {
   const search = filters.search.trim().toLocaleLowerCase();
   return records.filter(
-    ({ entityId, values, ways }) =>
+    ({ entityId, originCountry, values, ways }) =>
       (!filters.entity || entityId === filters.entity) &&
       (!filters.from || (values.A || "") >= filters.from) &&
       (!filters.to || (values.A || "") <= filters.to) &&
@@ -211,6 +212,7 @@ export function filterShipments(
           values.E,
           values.H,
           values.I,
+          originCountry,
           values.L,
           values.M,
           values.N,

@@ -27,6 +27,7 @@ export async function shipmentRegisterWorkbook(
     ...shipmentFields.map(([column]) =>
       translate(locale, `shipment.field.${column}`),
     ),
+    translate(locale, "shipment.originCountry"),
   ]);
   header.height = 32;
   header.eachCell((cell) => {
@@ -57,6 +58,7 @@ export async function shipmentRegisterWorkbook(
         if (kind === "date") return new Date(value + "T00:00:00Z");
         return value;
       }),
+      record.originCountry ?? null,
     ]);
   }
   shipmentFields.forEach(([, , kind], index) => {

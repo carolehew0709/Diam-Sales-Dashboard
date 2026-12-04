@@ -4,7 +4,7 @@ import { entities } from "./entities";
 import { canAccessModule, canEdit, canView } from "./permissions";
 import {
   filterShipments,
-  normalizeShipmentDestination,
+  normalizeShipmentCountry,
   normalizeShipmentPort,
   normalizeShipmentTerm,
   normalizeShipmentWays,
@@ -109,17 +109,30 @@ export function saveShipment(
   }
   if (!values.A || !values.E) throw new ApiError(400, "shipment.required");
   if (values.M) {
-    values.M = normalizeShipmentDestination(values.M);
+    values.M = normalizeShipmentCountry(values.M);
     if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
   }
   if (values.N) {
     if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
     values.N = normalizeShipmentPort(values.M, values.N);
   }
+  const rawOrigin = cleanText(
+    body.originCountry === undefined
+      ? previous?.originCountry
+      : body.originCountry,
+  );
+  const originCountry = rawOrigin
+    ? normalizeShipmentCountry(rawOrigin)
+    : undefined;
+  if (rawOrigin && !originCountry)
+    throw new ApiError(400, "shipment.invalidOriginCountry");
+  if (originCountry && values.L)
+    values.L = normalizeShipmentPort(originCountry, values.L);
   const now = new Date().toISOString();
   const record: ShipmentRecord = {
     id: previous?.id ?? randomUUID(),
     entityId: entity.id,
+    ...(originCountry ? { originCountry } : {}),
     values,
     ways,
     version: (previous?.version ?? 0) + 1,

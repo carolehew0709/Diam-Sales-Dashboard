@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { Save, X } from "lucide-react";
 import {
-  portsForDestination,
-  shipmentDestinations,
+  portsForCountry,
+  shipmentCountries,
   shipmentFieldGroups,
   shipmentSections,
   shipmentTerms,
@@ -20,10 +20,92 @@ import styles from "./shipment-register.module.css";
 export type ShipmentEntity = { id: string; code: string; edit: boolean };
 export type ShipmentEntry = Pick<
   ShipmentRecord,
-  "entityId" | "values" | "ways"
+  "entityId" | "originCountry" | "values" | "ways"
 > &
   Partial<Pick<ShipmentRecord, "id" | "version">>;
 const customPortValue = "__other__";
+
+function ShipmentPortFields({
+  side,
+  country,
+  port,
+  onCountryChange,
+  onPortChange,
+}: {
+  side: "origin" | "destination";
+  country: string;
+  port: string;
+  onCountryChange: (country: string) => void;
+  onPortChange: (port: string) => void;
+}) {
+  const { tr } = useI18n();
+  const origin = side === "origin";
+  const countryLabel = tr(
+    origin ? "shipment.originCountry" : "shipment.field.M",
+  );
+  const portLabel = tr(origin ? "shipment.field.L" : "shipment.field.N");
+  const manualLabel = tr(
+    origin ? "shipment.customOriginPort" : "shipment.customPort",
+  );
+  const ports = portsForCountry(country);
+  const [manual, setManual] = useState(() => !!port && !ports.includes(port));
+
+  return (
+    <div className={styles.routeLocation}>
+      <label className={styles.field}>
+        {countryLabel}
+        <select
+          aria-label={countryLabel}
+          name={origin ? "originCountry" : "M"}
+          value={country}
+          onChange={(event) => {
+            setManual(false);
+            onCountryChange(event.target.value);
+          }}
+        >
+          <option value="">—</option>
+          {shipmentCountries.map((name) => (
+            <option value={name} key={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={styles.field}>
+        {portLabel}
+        <select
+          aria-label={portLabel}
+          name={origin ? "L" : "N"}
+          value={manual ? customPortValue : port}
+          disabled={!origin && !country}
+          onChange={(event) => {
+            const next = event.target.value;
+            setManual(next === customPortValue);
+            onPortChange(next === customPortValue ? "" : next);
+          }}
+        >
+          <option value="">—</option>
+          {ports.map((name) => (
+            <option value={name} key={name}>
+              {name}
+            </option>
+          ))}
+          <option value={customPortValue}>{manualLabel}</option>
+        </select>
+      </label>
+      {manual && (
+        <label className={styles.field}>
+          {manualLabel}
+          <input
+            maxLength={250}
+            value={port}
+            onChange={(event) => onPortChange(event.target.value)}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
 
 export function ShipmentRegisterForm({
   initial,
@@ -43,19 +125,17 @@ export function ShipmentRegisterForm({
   const { tr } = useI18n();
   const [values, setValues] = useState<ShipmentValues>(initial?.values ?? {});
   const [ways, setWays] = useState<ShipmentWay[]>(initial?.ways ?? []);
+  const [originCountry, setOriginCountry] = useState(
+    initial?.originCountry ?? "",
+  );
   const [entityId, setEntityId] = useState(
     initial?.entityId ??
       entities.find((entity) => entity.id === "ddc" && entity.edit)?.id ??
       entities.find(({ edit }) => edit)?.id ??
       "",
   );
-  const [customPort, setCustomPort] = useState(
-    !!initial?.values.N &&
-      !portsForDestination(initial.values.M ?? "").includes(initial.values.N),
-  );
   const readOnly =
     !writable || !entities.some(({ id, edit }) => id === entityId && edit);
-  const ports = portsForDestination(values.M ?? "");
 
   function set(column: ShipmentColumn, value: string) {
     setValues((before) => ({ ...before, [column]: value }));
@@ -68,6 +148,7 @@ export function ShipmentRegisterForm({
       id: initial?.id,
       version: initial?.version,
       entityId,
+      originCountry,
       values,
       ways,
     });
@@ -164,79 +245,35 @@ export function ShipmentRegisterForm({
                       </select>
                     </label>
                   );
-                if (column === "M")
+                if (column === "L")
                   return (
-                    <label className={styles.field} key={column}>
-                      {label}
-                      <select
-                        aria-label={label}
-                        name={column}
-                        value={values.M ?? ""}
-                        onChange={(event) => {
+                    <div className={styles.routeLocations} key={column}>
+                      <ShipmentPortFields
+                        side="origin"
+                        country={originCountry}
+                        port={values.L ?? ""}
+                        onCountryChange={(country) => {
+                          setOriginCountry(country);
+                          set("L", "");
+                        }}
+                        onPortChange={(port) => set("L", port)}
+                      />
+                      <ShipmentPortFields
+                        side="destination"
+                        country={values.M ?? ""}
+                        port={values.N ?? ""}
+                        onCountryChange={(country) =>
                           setValues((before) => ({
                             ...before,
-                            M: event.target.value,
+                            M: country,
                             N: "",
-                          }));
-                          setCustomPort(false);
-                        }}
-                      >
-                        <option value="">—</option>
-                        {shipmentDestinations.map((country) => (
-                          <option value={country} key={country}>
-                            {country}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  );
-                if (column === "N")
-                  return (
-                    <div className={styles.field} key={column}>
-                      <label>
-                        {label}
-                        <select
-                          aria-label={label}
-                          name={column}
-                          value={
-                            customPort ? customPortValue : (values.N ?? "")
-                          }
-                          disabled={!values.M}
-                          onChange={(event) => {
-                            setCustomPort(
-                              event.target.value === customPortValue,
-                            );
-                            set(
-                              "N",
-                              event.target.value === customPortValue
-                                ? ""
-                                : event.target.value,
-                            );
-                          }}
-                        >
-                          <option value="">—</option>
-                          {ports.map((port) => (
-                            <option key={port} value={port}>
-                              {port}
-                            </option>
-                          ))}
-                          <option value={customPortValue}>
-                            {tr("shipment.customPort")}
-                          </option>
-                        </select>
-                      </label>
-                      {customPort && (
-                        <label>
-                          {tr("shipment.customPort")}
-                          <input
-                            maxLength={250}
-                            value={values.N ?? ""}
-                            onChange={(event) => set("N", event.target.value)}
-                          />
-                        </label>
-                      )}
+                          }))
+                        }
+                        onPortChange={(port) => set("N", port)}
+                      />
                     </div>
                   );
+                if (column === "M" || column === "N") return null;
                 if (kind === "derived")
                   return (
                     <label className={styles.field} key={column}>

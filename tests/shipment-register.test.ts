@@ -5,7 +5,7 @@ import {
   filterShipments,
   emptyShipmentFilters,
   normalizeShipmentWays,
-  portsForDestination,
+  portsForCountry,
   shipmentFields,
   shipmentPorts,
   shipmentStatistics,
@@ -66,17 +66,15 @@ test("uses the final options and country-specific ports", () => {
   assert.equal((shipmentTerms as readonly string[]).includes("CRF"), false);
   assert.equal(Object.keys(shipmentPorts).length, 91);
   assert.equal(Object.values(shipmentPorts).flat().length, 387);
-  assert.deepEqual(portsForDestination("France"), [
+  assert.deepEqual(portsForCountry("France"), [
     "Le Havre",
     "Marseille-Fos",
     "Dunkirk",
     "Nantes-Saint-Nazaire",
     "Bordeaux",
   ]);
-  assert.deepEqual(portsForDestination("constructor"), []);
-  assert.deepEqual(portsForDestination("Hong Kong (China)"), [
-    "Hong Kong (China)",
-  ]);
+  assert.deepEqual(portsForCountry("constructor"), []);
+  assert.deepEqual(portsForCountry("Hong Kong (China)"), ["Hong Kong (China)"]);
   assert.deepEqual(normalizeShipmentWays("BY AIR--TRUCK"), [
     "BY AIR",
     "BY TRUCK",
@@ -163,11 +161,48 @@ test("saves scoped registrations, rejects stale updates and counts each shipment
   );
 });
 
+test("loading port uses an optional origin country while legacy text remains editable", () => {
+  const store = state();
+  const old = saveShipment(store, editor, {
+    ...entry,
+    values: { ...values, L: "SHANGHAI" },
+  });
+  assert.equal(old.originCountry, undefined);
+  assert.equal(old.values.L, "SHANGHAI");
+  const withCountry = saveShipment(store, editor, {
+    ...entry,
+    id: old.id,
+    version: old.version,
+    originCountry: "china",
+    values: old.values,
+  });
+  assert.equal(withCountry.originCountry, "China");
+  assert.equal(withCountry.values.L, "Shanghai");
+  assert.equal(
+    filterShipments([withCountry], { ...emptyShipmentFilters, search: "China" })
+      .length,
+    1,
+  );
+  const manual = saveShipment(store, editor, {
+    ...entry,
+    id: withCountry.id,
+    version: withCountry.version,
+    values: { ...withCountry.values, L: "Pudong Airport" },
+  });
+  assert.equal(manual.originCountry, "China");
+  assert.equal(manual.values.L, "Pudong Airport");
+  assert.throws(
+    () => saveShipment(store, editor, { ...entry, originCountry: "unlisted" }),
+    { status: 400 },
+  );
+});
+
 test("Excel preserves identifiers, both selected ways, date cells, exact values and blank fields", async () => {
   const store = state();
   const record = saveShipment(store, editor, {
     ...entry,
-    values: { ...values, AF: "=SOURCE" },
+    originCountry: "China",
+    values: { ...values, L: "Shanghai", AF: "=SOURCE" },
   });
   const bytes = await shipmentRegisterWorkbook([record], "zh-CN");
   const book = read(bytes, { cellDates: true });
@@ -180,4 +215,7 @@ test("Excel preserves identifiers, both selected ways, date cells, exact values 
   assert.equal(sheet.AB2.v, 0.123456789);
   assert.equal(sheet.AG2.v, "=SOURCE");
   assert.equal(sheet.AG2.f, undefined);
+  assert.equal(sheet.M2.v, "Shanghai");
+  assert.equal(sheet.BN1.v, "起运国家／地区");
+  assert.equal(sheet.BN2.v, "China");
 });

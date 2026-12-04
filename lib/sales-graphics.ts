@@ -27,6 +27,12 @@ export function businessUnitShares(values: Amount[]): Amount[] {
   return values.map((value) => value! / total);
 }
 
+export function salesAttainment(actual: Amount, comparison: Amount): Amount {
+  return actual !== null && comparison !== null && comparison > 0
+    ? actual / comparison
+    : null;
+}
+
 /** Input is the same scoped reporting projection used for dashboard KPIs. */
 export function salesGraphicSeries(
   state: Store,

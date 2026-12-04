@@ -5,27 +5,35 @@ import { integerAxis } from "@/lib/chart-axis";
 import { chartAmount, salesNumber } from "@/lib/chart-tooltip";
 import { type Dashboard, sumComplete } from "@/lib/dashboard";
 import { weeklySourceReference } from "@/lib/fiscal-years";
+import { salesAttainment } from "@/lib/sales-graphics";
 import { ChartMark } from "./chart-interaction";
 import { GraphicCard } from "./graphic-card";
 import { Legend, PlotEmpty, PlotGrid } from "./graphic-plots";
 import { useI18n } from "./i18n-provider";
 
 const actualColor = "#a77a35";
-const budgetColor = "#718699";
+const comparisonColor = "#718699";
 
 export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
   const { tr, display, locale } = useI18n();
-  const { filters, rows, totals, weeks } = data;
-  const plans = rows.map(({ entity }) =>
+  const { filters, graphics, rows, totals, weeks } = data;
+  const usesTarget = filters.year === 2027;
+  const target = usesTarget ? graphics.monthlyTarget : undefined;
+  const targetSource =
+    target &&
+    `${target.sourceFile} · ${target.sourceSheet}!${target.sourceRange}`;
+  const plans =
+    !usesTarget &&
     (filters.salesTeam ?? "all") === "all" &&
     (filters.customer ?? "all") === "all"
-      ? approvedMonthlyBudget(entity.id, filters.year, filters.salesType)
-      : undefined,
-  );
+      ? rows.map(({ entity }) =>
+          approvedMonthlyBudget(entity.id, filters.year, filters.salesType),
+        )
+      : [];
   const points = totals.monthly.map(({ label, sales }, index) => {
-    const budget = sumComplete(
-      plans.map((plan) => plan?.amounts[index] ?? null),
-    );
+    const comparison = usesTarget
+      ? (target?.monthly[index] ?? null)
+      : sumComplete(plans.map((plan) => plan?.amounts[index] ?? null));
     const actualSources =
       sales === null
         ? []
@@ -39,16 +47,17 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
               ? [`${entity.code}: ${weeklySourceReference(snapshot)}`]
               : [];
           });
-    const budgetSources =
-      budget === null
+    const comparisonSources =
+      comparison === null
         ? []
-        : plans.flatMap((plan) => (plan ? [plan.source] : []));
+        : targetSource
+          ? [targetSource]
+          : plans.flatMap((plan) => (plan ? [plan.source] : []));
     return {
       month: display(label),
       sales,
-      budget,
-      attainment:
-        sales !== null && budget !== null && budget > 0 ? sales / budget : null,
+      comparison,
+      attainment: salesAttainment(sales, comparison),
       partial:
         sales !== null &&
         rows.some(
@@ -58,10 +67,11 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
             index >= (monthlyClose?.monthly.length ?? 0),
         ),
       source:
-        [...new Set([...actualSources, ...budgetSources])].join("; ") || null,
+        [...new Set([...actualSources, ...comparisonSources])].join("; ") ||
+        null,
     };
   });
-  const hasBudget = points.some(({ budget }) => budget !== null);
+  const hasComparison = points.some(({ comparison }) => comparison !== null);
   const hasActual = points.some(({ sales }) => sales !== null);
   const reportingMonths = points
     .filter(({ partial }) => partial)
@@ -72,10 +82,25 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
           months: reportingMonths.join(" / "),
         })
       : "";
-  const budgetNote = hasBudget ? "" : tr("monthlyAttainment.noBudget");
+  const comparisonRule = tr(
+    usesTarget ? "monthlyAttainment.targetRule" : "monthlyAttainment.rule",
+  );
+  const comparisonNotice = hasComparison
+    ? usesTarget
+      ? comparisonRule
+      : ""
+    : tr(
+        usesTarget
+          ? "monthlyAttainment.noTarget"
+          : "monthlyAttainment.noBudget",
+      );
   const actualLabel = tr("monthlyAttainment.actual");
-  const budgetLabel = tr("monthlyAttainment.budget");
-  const attainmentLabel = tr("monthlyAttainment.rate");
+  const comparisonLabel = tr(
+    usesTarget ? "monthlyAttainment.target" : "monthlyAttainment.budget",
+  );
+  const attainmentLabel = tr(
+    usesTarget ? "monthlyAttainment.targetRate" : "monthlyAttainment.rate",
+  );
   const week =
     weeks.map((number) => `W${number}`).join(" / ") || tr("snapshot.none");
   const context = [
@@ -91,7 +116,7 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
     .filter(Boolean)
     .join(" · ");
   const axis = integerAxis(
-    points.flatMap(({ sales, budget }) => [sales, budget]),
+    points.flatMap(({ sales, comparison }) => [sales, comparison]),
   );
   const bottom = 278;
   const top = 38;
@@ -104,42 +129,54 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
     <GraphicCard
       title={tr("monthlyAttainment.title")}
       context={context}
-      note={[tr("monthlyAttainment.rule"), reportingNote, budgetNote]
+      note={[
+        comparisonRule,
+        reportingNote,
+        hasComparison ? "" : comparisonNotice,
+      ]
         .filter(Boolean)
         .join(" ")}
-      notice={[reportingNote, budgetNote].filter(Boolean).join(" ")}
+      notice={[reportingNote, comparisonNotice].filter(Boolean).join(" ")}
       exportTable={{
         columns: [
           { label: tr("common.month") },
           { label: `${actualLabel} (kEUR)` },
-          { label: `${budgetLabel} (kEUR)` },
+          { label: `${comparisonLabel} (kEUR)` },
           { label: attainmentLabel, format: "0.00%" },
           { label: tr("common.source") },
         ],
-        rows: points.map(({ month, sales, budget, attainment, source }) => [
+        rows: points.map(({ month, sales, comparison, attainment, source }) => [
           month,
           sales,
-          budget,
+          comparison,
           attainment,
           source,
         ]),
       }}
     >
-      {hasActual || hasBudget ? (
+      {hasActual || hasComparison ? (
         <>
           <PlotGrid {...axis} top={top} bottom={bottom} />
           <line x1={70} x2={770} y1={baseline} y2={baseline} stroke="#b8b5ad" />
-          {points.map(({ month, sales, budget, attainment }, index) => {
+          {points.map(({ month, sales, comparison, attainment }, index) => {
             const x = 70 + (index + 0.5) * monthWidth;
             const bars = [
-              { value: sales, color: actualColor, x: hasBudget ? x - 11 : x },
-              { value: budget, color: budgetColor, x: x + 11 },
+              {
+                value: sales,
+                color: actualColor,
+                x: hasComparison ? x - 11 : x,
+              },
+              {
+                value: comparison,
+                color: comparisonColor,
+                x: hasActual ? x + 11 : x,
+              },
             ];
             return (
               <g key={month}>
-                {(sales !== null || budget !== null) && (
+                {(sales !== null || comparison !== null) && (
                   <ChartMark
-                    color={sales !== null ? actualColor : budgetColor}
+                    color={sales !== null ? actualColor : comparisonColor}
                     data={{
                       title: `${month} ${filters.year}`,
                       rows: [
@@ -148,8 +185,8 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
                           value: chartAmount(sales, locale),
                         },
                         {
-                          label: budgetLabel,
-                          value: chartAmount(budget, locale),
+                          label: comparisonLabel,
+                          value: chartAmount(comparison, locale),
                         },
                         {
                           label: attainmentLabel,
@@ -183,7 +220,7 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
                     {attainment !== null && (
                       <text
                         x={x}
-                        y={Math.min(y(sales ?? 0), y(budget ?? 0)) - 9}
+                        y={Math.min(y(sales ?? 0), y(comparison ?? 0)) - 9}
                         textAnchor="middle"
                         fontSize="11"
                       >
@@ -201,7 +238,9 @@ export function MonthlySalesAttainment({ data }: { data: Dashboard }) {
           <Legend
             labels={[
               ...(hasActual ? [{ name: actualLabel, color: actualColor }] : []),
-              ...(hasBudget ? [{ name: budgetLabel, color: budgetColor }] : []),
+              ...(hasComparison
+                ? [{ name: comparisonLabel, color: comparisonColor }]
+                : []),
             ]}
           />
         </>

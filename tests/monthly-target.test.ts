@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as XLSX from "xlsx";
-import { defaultFilters } from "../lib/dashboard";
+import { defaultFilters, getDashboardSnapshot } from "../lib/dashboard";
 import {
   previewImport,
   previewRestore,
@@ -14,6 +14,7 @@ import {
   monthlyTargetPoints,
   monthlyTargetView,
 } from "../lib/monthly-target";
+import { salesAttainment } from "../lib/sales-graphics";
 import type { ImportBatch, Store, User } from "../lib/types";
 
 function workbook(invalid = false) {
@@ -119,6 +120,25 @@ test("reviewed monthly target reconciles source controls, publishes by planning 
     monthlyTargetView(state, admin, { ...china, salesType: "external" }),
     undefined,
   );
+  const report = getDashboardSnapshot(state, admin, china);
+  assert.deepEqual(report.graphics.monthlyTarget, target);
+  assert.equal(
+    getDashboardSnapshot(state, admin, { ...china, year: 2026 }).graphics
+      .monthlyTarget,
+    undefined,
+  );
+  assert.equal(
+    getDashboardSnapshot(state, viewer, china).graphics.monthlyTarget,
+    undefined,
+  );
+  assert.equal(
+    salesAttainment(report.totals.monthly[0].sales, target.monthly[0]),
+    null,
+  );
+  assert.equal(salesAttainment(12, target.monthly[0]), 12 / 9);
+  assert.equal(salesAttainment(0, target.monthly[0]), 0);
+  assert.equal(salesAttainment(12, 0), null);
+  assert.equal(salesAttainment(12, null), null);
   assert.deepEqual(state.budgetVersions, []);
   restoreReviewed(
     state,

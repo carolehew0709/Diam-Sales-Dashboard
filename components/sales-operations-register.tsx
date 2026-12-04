@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CircleChevronRight, Search, X } from "lucide-react";
+import { CircleChevronRight, Search } from "lucide-react";
 import type { OpsValueCurrency } from "@/lib/sales-operations-types";
 import {
-  opsSelectedOrders,
   opsWeek,
   opsWeekNumber,
-  type OpsOrderSelection,
   type SalesOperationsView,
 } from "@/lib/sales-operations";
 import { operationsAmountKEUR } from "@/lib/sales-operations-workflow";
@@ -16,7 +14,6 @@ import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
 
 export const registerStages = [
-  "orders",
   "shipments",
   "receivables",
   "invoiceReferences",
@@ -32,145 +29,18 @@ export const opsCurrencyLabel = {
 };
 const pageSize = 20;
 
-export function orderSelectionLabel(
-  selection: OpsOrderSelection,
-  unassigned: string,
-) {
-  const name =
-    selection.dimension === "byWeek"
-      ? `W${opsWeekNumber(selection.week)}`
-      : selection.name || unassigned;
-  return `${name} · ${opsCurrencyLabel[selection.currency]}`;
-}
-
 type RegisterProps = {
   data: SalesOperationsView;
   currency: OpsValueCurrency | "all";
   onOrder: (order: string) => void;
 };
-
-export function OrderRegister({
-  data,
-  currency,
-  selection,
-  onClearSelection,
-  onOrder,
-}: RegisterProps & {
-  selection?: OpsOrderSelection;
-  onClearSelection: () => void;
-}) {
-  const { tr, locale } = useI18n();
-  const money = useMoney(locale);
-  const [query, setQuery] = useState("");
-  const [openOnly, setOpenOnly] = useState(false);
-  const [page, setPage] = useState(0);
-  const normalizedQuery = query.trim().toLowerCase();
-  const orders = opsSelectedOrders(data.orders, selection).filter(
-    (row) =>
-      (currency === "all" || row.currency === currency) &&
-      (!openOnly || row.openLines > 0) &&
-      `${row.order} ${row.customer}`.toLowerCase().includes(normalizedQuery),
-  );
-  return (
-    <>
-      <div className={ops.registerControls}>
-        {selection && (
-          <button
-            className={ops.scopePill}
-            type="button"
-            onClick={onClearSelection}
-            aria-label={tr("salesOps.clearSelection")}
-          >
-            {orderSelectionLabel(selection, tr("team.unassigned"))}
-            <X size={14} aria-hidden="true" />
-          </button>
-        )}
-        <SearchInput
-          label={tr("salesOps.findOrder")}
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setPage(0);
-          }}
-        />
-        <label className={ops.checkbox}>
-          <input
-            type="checkbox"
-            checked={openOnly}
-            onChange={(event) => {
-              setOpenOnly(event.target.checked);
-              setPage(0);
-            }}
-          />
-          {tr("salesOps.openOnly")}
-        </label>
-      </div>
-      <p className={styles.note}>
-        {tr(
-          selection?.dimension === "byWeek"
-            ? "salesOps.selectedWeekNote"
-            : "salesOps.orderRegisterNote",
-        )}
-      </p>
-      <RegisterTable
-        headers={[
-          tr("salesOps.order"),
-          tr("salesOps.orderDate"),
-          tr("common.customer"),
-          tr("team.label"),
-          tr("salesOps.currency"),
-          tr("salesOps.orderedAmount"),
-          tr("salesOps.shippedAmount"),
-          tr("salesOps.openSnapshot"),
-          tr("salesOps.openLines"),
-          tr("salesOps.receivables"),
-          tr("salesOps.invoiceReferences"),
-          tr("salesOps.payments"),
-        ]}
-        rows={orders
-          .slice(page * pageSize, (page + 1) * pageSize)
-          .map((row) => ({
-            key: `${row.order}/${row.currency}`,
-            cells: [
-              <OrderLink key={row.order} order={row.order} onOrder={onOrder} />,
-              row.date,
-              row.customer,
-              row.teams
-                .map(({ name }) => name ?? tr("team.unassigned"))
-                .join(" · "),
-              row.currency === "PENDING"
-                ? tr("salesOps.pricePending")
-                : opsCurrencyLabel[row.currency],
-              money(row.ordered, row.currency),
-              money(row.shipped, row.currency),
-              money(row.open, row.currency),
-              row.openLines,
-              row.receivableCount || "—",
-              row.invoiceCount || "—",
-              row.receiptCount || "—",
-            ],
-          }))}
-        empty={tr("salesOps.noOrders")}
-      />
-      <RegisterPages
-        count={orders.length}
-        page={page}
-        onPage={setPage}
-        orders={!data.coverage}
-      />
-      {openOnly && <p className={styles.note}>{tr("salesOps.noDueDate")}</p>}
-    </>
-  );
-}
-
-type DocumentStage = Exclude<RegisterStage, "orders">;
 type DocumentRow =
   | SalesOperationsView["shipmentRegister"][number]
   | SalesOperationsView["receivableRegister"][number]
   | SalesOperationsView["paymentRegister"][number];
 
 const dateColumn: Record<
-  DocumentStage,
+  RegisterStage,
   "date" | "receivableDate" | "receiptDate"
 > = {
   shipments: "date",
@@ -184,7 +54,7 @@ export function DocumentRegister({
   data,
   currency,
   onOrder,
-}: RegisterProps & { stage: DocumentStage }) {
+}: RegisterProps & { stage: RegisterStage }) {
   const { tr, locale } = useI18n();
   const money = useMoney(locale);
   const [week, setWeek] = useState("");
@@ -535,19 +405,17 @@ function RegisterPages({
   count,
   page,
   onPage,
-  orders,
 }: {
   count: number;
   page: number;
   onPage: (page: number) => void;
-  orders?: boolean;
 }) {
   const { tr } = useI18n();
   const total = Math.max(1, Math.ceil(count / pageSize));
   return (
     <div className={ops.pagination}>
       <span role="status">
-        {tr(orders ? "salesOps.page" : "salesOps.documentPage", {
+        {tr("salesOps.documentPage", {
           count,
           current: page + 1,
           total,

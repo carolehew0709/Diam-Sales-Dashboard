@@ -13,9 +13,11 @@ import type {
 } from "../lib/sales-operations-types";
 import {
   filterOperationsWorkflow,
+  operationsPeriods,
+  operationsReportingWeeks,
   operationsStageTotals,
-  operationsOrderPeriods,
   operationsWorkflowView,
+  type OperationsWorkflowView,
 } from "../lib/sales-operations-workflow";
 import type {
   OperationsEntity,
@@ -283,7 +285,7 @@ test("the workflow uses independent order, outbound, invoice and receipt Entity 
     amounts: [["USD", 40]],
     kEUR: 40 / 1.1 / 1000,
   });
-  const periods = operationsOrderPeriods(view);
+  const periods = operationsPeriods(view, "orders");
   assert.equal(periods.ytd.from, view.from);
   assert.equal(periods.ytd.through, view.asOf);
   assert.equal(
@@ -322,6 +324,134 @@ test("the workflow uses independent order, outbound, invoice and receipt Entity 
       (row) => row.amount === null && !row.originalOrder,
     ),
   );
+});
+
+test("reporting weeks use covered intervals and period totals preserve scope and cash dates", () => {
+  const receipt = (
+    entity: OperationsEntity,
+    date: string,
+    amount: number | null,
+    document = date,
+  ): OperationsWorkflowRecord => ({
+    entity,
+    date,
+    amount,
+    document,
+    customer: "Customer A",
+    team: null,
+    currency: "EUR",
+    sourceRow: 2,
+    division: "external",
+  });
+  const source = (entity: OperationsEntity, from: string, asOf: string) => ({
+    entity,
+    from,
+    asOf,
+    file: "receipts.xlsx",
+    sheet: "Receipts",
+  });
+  const emptyStage = { records: [], sources: [], expected: [] };
+  const workflow: OperationsWorkflowView = {
+    from: "2026-06-01",
+    asOf: "2026-10-14",
+    entities: ["DDC", "DEHK"],
+    arBalances: [{ entity: "DDC", dates: ["2026-10-01"], kEUR: 900 }],
+    stages: {
+      orders: emptyStage,
+      shipments: emptyStage,
+      invoices: emptyStage,
+      receipts: {
+        records: [
+          receipt("DDC", "2026-06-30", 99000),
+          receipt("DDC", "2026-07-02", 7100),
+          receipt("DDC", "2026-08-05", 98000),
+          receipt("DDC", "2026-10-07", 4000, "adjustment"),
+          receipt("DDC", "2026-10-07", -1000, "adjustment"),
+          receipt("DDC", "2026-10-08", null),
+          receipt("DEHK", "2026-10-08", 97000),
+          receipt("DEHK", "2026-10-13", 6000),
+          receipt("DDC", "2026-10-14", 5000),
+        ],
+        sources: [
+          source("DDC", "2026-06-01", "2026-07-03"),
+          source("DDC", "2026-10-07", "2026-10-13"),
+          source("DDC", "2026-10-14", "2026-10-14"),
+          source("DEHK", "2026-10-13", "2026-10-14"),
+        ],
+        expected: ["DDC", "DEHK"],
+      },
+    },
+  };
+  assert.deepEqual(operationsReportingWeeks(workflow), [
+    { week: "2026-10-12", through: "2026-10-14" },
+    { week: "2026-10-05", through: "2026-10-11" },
+    { week: "2026-06-29", through: "2026-07-03" },
+  ]);
+  const latest = operationsPeriods(workflow, "receipts");
+  assert.deepEqual(latest.ytd.coverage, [
+    { entity: "DDC", from: "2026-07-01", through: "2026-07-03" },
+    { entity: "DDC", from: "2026-10-07", through: "2026-10-14" },
+    { entity: "DEHK", from: "2026-10-13", through: "2026-10-14" },
+  ]);
+  assert.equal(latest.ytd.kEUR, 21.1);
+  assert.equal(latest.ytd.from, "2026-07-01");
+  assert.equal(latest.month.kEUR, 14);
+  assert.equal(latest.month.from, "2026-10-07");
+  assert.equal(latest.month.documents, 4);
+  assert.equal(latest.month.missing, 1);
+  const prior = operationsPeriods(workflow, "receipts", "2026-10-11");
+  assert.equal(prior.month.kEUR, 3);
+  assert.equal(prior.month.through, "2026-10-11");
+  assert.equal(prior.month.documents, 2);
+  const dehk = filterOperationsWorkflow(workflow, "DEHK");
+  assert.deepEqual(operationsReportingWeeks(dehk), [
+    { week: "2026-10-12", through: "2026-10-14" },
+  ]);
+  assert.equal(operationsPeriods(dehk, "receipts").month.kEUR, 6);
+  assert.equal(operationsPeriods(dehk, "receipts", "2026-10-11").month.hasSource, false);
+  assert.equal(operationsPeriods(dehk, "shipments").month.kEUR, null);
+});
+
+test("periods use January in later years and keep explicit zero amounts", () => {
+  const orders = operationsWorkflowView({
+    orders: [{
+      entity: "DDC",
+      from: "2026-12-31",
+      asOf: "2027-01-07",
+      file: "orders.xlsx",
+      sheet: "Orders",
+      fingerprint: "orders",
+      records: [
+        {
+          entity: "DDC",
+          date: "2026-12-31",
+          amount: 1000,
+          document: "old-year",
+          customer: "Customer A",
+          team: null,
+          currency: "EUR",
+          sourceRow: 2,
+        },
+        {
+          entity: "DDC",
+          date: "2027-01-01",
+          amount: 0,
+          document: "current-year",
+          customer: "Customer A",
+          team: null,
+          currency: "EUR",
+          sourceRow: 3,
+        },
+      ],
+    }],
+    invoices: [],
+    receipts: [],
+  }, undefined, ["DDC"])!;
+  const { ytd, month } = operationsPeriods(orders, "orders");
+  assert.deepEqual(ytd, month);
+  assert.equal(ytd.from, "2027-01-01");
+  assert.equal(ytd.kEUR, 0);
+  assert.equal(ytd.documents, 1);
 });
 
 test("partial receipt exports add verified documents without replacing the covered period", () => {

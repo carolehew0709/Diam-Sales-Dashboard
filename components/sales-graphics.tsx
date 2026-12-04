@@ -17,6 +17,7 @@ import { useWorkbookGroup } from "./use-workbook-group";
 import { ChartMark } from "./chart-interaction";
 import { chartAmount, salesNumber } from "@/lib/chart-tooltip";
 import { SalesMonthlyGraphic } from "./sales-monthly-graphic";
+import { MonthlySalesAttainment } from "./monthly-sales-attainment";
 import {
   businessUnitShares,
   exploreBusinessUnitRows,
@@ -220,7 +221,7 @@ export const SalesGraphics = memo(function SalesGraphics({
           )}
         </GraphicCard>
 
-        <InvoiceProgress data={data} />
+        <MonthlySalesAttainment data={data} />
       </div>
 
     </section>
@@ -352,57 +353,6 @@ export const TeamContributionGraphic = memo(function TeamContributionGraphic({
     </div>
   );
 });
-
-function InvoiceProgress({ data }: { data: Dashboard }) {
-  const { tr, display } = useI18n();
-  const t = data.totals;
-  return (
-    <article className="panel invoice-progress-card">
-      <div className="panel-heading">
-        <div>
-          <p className="panel-kicker">{tr("chart.control")}</p>
-          <h2>{tr("chart.invoice")}</h2>
-          <p>
-            {[
-              ...new Set(
-                data.rows.flatMap((r) =>
-                  r.snapshot && r.metrics.monthEstimate !== null
-                    ? [display(months[r.snapshot.month - 1])]
-                    : [],
-                ),
-              ),
-            ].join(" / ")}{" "}
-            {tr("chart.sourceMonth")}
-          </p>
-        </div>
-      </div>
-      <div className="apac-delivery">
-        <strong>
-          {formatK(t.monthSales)}
-          <small>{tr("chart.mtd")}</small>
-        </strong>
-        <span>
-          {tr("notes.estimate", { amount: formatK(t.monthEstimate) })}
-        </span>
-        <div className="delivery-track">
-          <i
-            style={{
-              width: `${t.monthEstimate ? Math.min(100, ((t.monthSales ?? 0) / t.monthEstimate) * 100) : 0}%`,
-            }}
-          />
-        </div>
-        <p>
-          {tr("chart.stillInvoice")}
-          <b>{formatK(t.remaining)} kEUR</b>
-        </p>
-      </div>
-      <div className="panel-foot">
-        <span>{tr("chart.monthNote")}</span>
-        <span className="source-note">{tr("chart.partialMonth")}</span>
-      </div>
-    </article>
-  );
-}
 
 export const BusinessUnitGraphics = memo(function BusinessUnitGraphics({
   data,

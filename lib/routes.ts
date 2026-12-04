@@ -30,6 +30,19 @@ export const pipelineSectionLabels: Record<PipelineSection, MessageKey> = {
 export function isPipelineSection(value: string): value is PipelineSection {
   return pipelineSections.some((section) => section === value);
 }
+export const salesOperationSections = [
+  "overview",
+  "goods-on-the-way",
+  "finished-goods",
+  "stock-reserve",
+  "rebate",
+  "exchange",
+  "freight",
+] as const;
+export type SalesOperationSection = (typeof salesOperationSections)[number];
+export function isSalesOperationSection(value: string): value is SalesOperationSection {
+  return salesOperationSections.some((section) => section === value);
+}
 export const departmentPages = [
   "sales",
   "engineering",
@@ -91,10 +104,15 @@ export function pipelineSectionPath(locale: Locale, section: PipelineSection) {
   const root = pagePath(locale, "pipeline");
   return section === "overview" ? root : `${root}/${section}`;
 }
+export function salesOperationSectionPath(locale: Locale, section: SalesOperationSection) {
+  const root = pagePath(locale, "sales-operations");
+  return section === "overview" ? root : `${root}/${section}`;
+}
 export function parsePagePath(path: string): {
   locale: Locale;
   page: Page;
   pipelineSection?: PipelineSection;
+  salesOperationSection?: SalesOperationSection;
 } | null {
   const parts = path.split("/").filter(Boolean);
   const [locale, page, section] = parts;
@@ -102,6 +120,8 @@ export function parsePagePath(path: string): {
   if (parts.length === 2) return { locale, page };
   if (parts.length === 3 && page === "pipeline" && isPipelineSection(section))
     return { locale, page, pipelineSection: section };
+  if (parts.length === 3 && page === "sales-operations" && isSalesOperationSection(section))
+    return { locale, page, salesOperationSection: section };
   return null;
 }
 // Every sign-in starts at the workspace, including stale login links with next.
@@ -116,6 +136,8 @@ export function switchLanguagePath(path: string, locale: Locale) {
   if (route?.page === "login") url.searchParams.delete("next");
   const translated = route?.pipelineSection
     ? pipelineSectionPath(locale, route.pipelineSection)
-    : pagePath(locale, route?.page ?? "home");
+    : route?.salesOperationSection
+      ? salesOperationSectionPath(locale, route.salesOperationSection)
+      : pagePath(locale, route?.page ?? "home");
   return translated + url.search + url.hash;
 }

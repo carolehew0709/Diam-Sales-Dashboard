@@ -1,8 +1,9 @@
 import { isDehkOrder, opsLineKey } from "./sales-operations-pricing";
-import { pipelineFx } from "./pipeline";
+import { isoDate, pipelineFx, weekStart } from "./pipeline";
 import type { SalesOperationsSnapshot } from "./sales-operations-types";
 import { teamReportingName } from "./team-actuals";
 import type { Store } from "./types";
+import { operationsStages } from "./sales-operations-workflow-types";
 import type {
   OperationsEntity,
   OperationsStage,
@@ -215,23 +216,96 @@ export function operationsSumKEUR(amounts: (number | null)[]) {
   return known.length ? known.reduce((sum, amount) => sum + amount, 0) : null;
 }
 
-export function operationsOrderPeriods(workflow: OperationsWorkflowView) {
-  const { records, sources } = workflow.stages.orders;
-  const year = workflow.asOf.slice(0, 4);
-  const month = workflow.asOf.slice(0, 7);
-  const periods = [year, month].map((prefix) => {
-    const first = prefix.length === 4 ? `${prefix}-01-01` : `${prefix}-01`;
-    const from = workflow.from > first ? workflow.from : first;
-    return {
-      from,
-      through: workflow.asOf,
-      hasSource: sources.length > 0,
-      ...operationsStageTotals(
-        records.filter((row) => row.date.startsWith(prefix)),
+export const operationsReportingStart = "2026-07-01";
+
+export function operationsYearStart(through: string) {
+  const firstOfYear = `${through.slice(0, 4)}-01-01`;
+  return firstOfYear > operationsReportingStart
+    ? firstOfYear
+    : operationsReportingStart;
+}
+
+type PeriodCoverage = { entity: OperationsEntity; from: string; through: string };
+
+function daysAfter(date: string, days: number) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return isoDate(day);
+}
+
+function operationsCoverage(
+  workflow: OperationsWorkflowView,
+  stage: OperationsStage,
+  from: string,
+  through: string,
+): PeriodCoverage[] {
+  const lower = from > workflow.from ? from : workflow.from;
+  const upper = through < workflow.asOf ? through : workflow.asOf;
+  const { sources, expected } = workflow.stages[stage];
+  const intervals = sources
+    .filter((source) => expected.includes(source.entity))
+    .map((source) => ({
+      entity: source.entity,
+      from: source.from > lower ? source.from : lower,
+      through: source.asOf < upper ? source.asOf : upper,
+    }))
+    .filter((interval) => interval.from <= interval.through)
+    .sort((a, b) => a.entity.localeCompare(b.entity) || a.from.localeCompare(b.from));
+  const merged: PeriodCoverage[] = [];
+  for (const interval of intervals) {
+    const prior = merged.at(-1);
+    if (prior?.entity === interval.entity && interval.from <= daysAfter(prior.through, 1)) {
+      if (interval.through > prior.through) prior.through = interval.through;
+    } else {
+      merged.push(interval);
+    }
+  }
+  return merged;
+}
+
+export function operationsReportingWeeks(workflow: OperationsWorkflowView) {
+  const weeks = new Map<string, string>();
+  for (const stage of operationsStages) {
+    for (const interval of operationsCoverage(workflow, stage, operationsReportingStart, workflow.asOf)) {
+      for (let week = weekStart(interval.from); week <= interval.through; week = daysAfter(week, 7)) {
+        const sunday = daysAfter(week, 6);
+        const through = sunday < interval.through ? sunday : interval.through;
+        if (through > (weeks.get(week) ?? "")) weeks.set(week, through);
+      }
+    }
+  }
+  return [...weeks]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([week, through]) => ({ week, through }));
+}
+
+export function operationsPeriods(
+  workflow: OperationsWorkflowView,
+  stage: OperationsStage,
+  through = workflow.asOf,
+) {
+  const cutoff = through < workflow.asOf ? through : workflow.asOf;
+  const yearStart = operationsYearStart(cutoff);
+  const firstOfMonth = `${cutoff.slice(0, 7)}-01`;
+  const monthStart = firstOfMonth > yearStart ? firstOfMonth : yearStart;
+  const period = (start: string) => {
+    const coverage = operationsCoverage(workflow, stage, start, cutoff);
+    const records = workflow.stages[stage].records.filter((row) =>
+      coverage.some(
+        (interval) =>
+          row.entity === interval.entity &&
+          row.date >= interval.from && row.date <= interval.through,
       ),
+    );
+    return {
+      from: coverage.map((interval) => interval.from).sort()[0] ?? start,
+      through: coverage.map((interval) => interval.through).sort().at(-1) ?? cutoff,
+      hasSource: coverage.length > 0,
+      coverage,
+      ...operationsStageTotals(records),
     };
-  });
-  return { ytd: periods[0], month: periods[1] };
+  };
+  return { ytd: period(yearStart), month: period(monthStart) };
 }
 
 export function operationsStageTotals(rows: OperationsWorkflowRecord[]) {

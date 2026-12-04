@@ -105,6 +105,12 @@ The owner's November receipt publication replaced only shared receipts, from 39 
 
 The AR screen displays amounts rounded to the nearest thousand in each source currency. Calculations and CSV retain original precision. The separate Unknown Payment section summarizes balances by currency and has its own Customer and Unknown/Advance filters, independent of the invoice filter bar. For display, Unknown includes TBC (also in the top Unknown card); import review, stored statuses and CSV retain TBC separately. Shared receipts continue to require both DEHK and DDC view scopes.
 
+## DDC source-cutoff detail and receipt offset balance (2026-12-04)
+
+The DDC period-end report can supply an external-only detail with report cutoff (M), source overdue days (N), native Balance (P), Sales Team (Q), aging Status (R), and PIC (S). Customer comes from D and Customer Group from E. Its validated source dates and classifications drive DDC External aging. When supplied, the separate full ledger reconciles external invoice identity, customer, currency, business date and balance, while any due date and classification changes come from the dated detail. The original workbook retains internal DEHK rows, supporting data and summaries. The recognized detail alone replaces DDC aging through `ar:aging:ddc`.
+
+The authoritative Unknown & Advance sheet may include a carryover balance after invoice offsets. A supplied Status and a cached sum matching the offset balance require review; retain the original balance and status, with receipt date and gross receipt amount absent when the row represents multiple receipts. Ordinary missing dates, amounts or status and stale formula controls continue to block publication. The shared `ar:payments` scope and native-currency rules apply.
+
 ## Combined aging profile (2026-11-19)
 
 Aging Profile shows each bucket once, with its signed amount in thousands and its share of filtered AR in aligned columns on the same row. Amount and percentage use the same typography and share the credit color for negative balances. Its bar uses that same share, preserving credit signs and missing shares for nonpositive denominators. Overall Overdue Proportion remains beneath the combined profile. Totals, source cutoffs, shared receipts, CSV precision and the full DDC-to-DEHK reporting exclusion are unchanged.

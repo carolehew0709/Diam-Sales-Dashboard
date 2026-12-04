@@ -1,16 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDownRight,
-  ClipboardList,
-  PackageOpen,
-  Truck,
-  Wallet,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ClipboardList, PackageOpen, Truck, Wallet } from "lucide-react";
 import {
   opsWeekNumber,
-  type OpsOrderSelection,
   type SalesOperationsView,
 } from "@/lib/sales-operations";
 import type {
@@ -30,19 +23,31 @@ import {
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
 import {
   DocumentRegister,
-  OrderRegister,
   opsCurrencyLabel,
   registerStages,
   type RegisterStage,
 } from "./sales-operations-register";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
+import type { SalesOperationSection } from "@/lib/routes";
+import { SalesOperationsModule } from "./sales-operations-module";
 
 const dimensions = ["byWeek", "byCustomer", "byTeam"] as const;
 
-export function SalesOperations() {
+export function SalesOperations({
+  section,
+}: {
+  section: SalesOperationSection;
+}) {
+  return section === "overview" ? (
+    <SalesOperationsOverview />
+  ) : (
+    <SalesOperationsModule section={section} />
+  );
+}
+
+function SalesOperationsOverview() {
   const { tr, locale } = useI18n();
-  const register = useRef<HTMLElement>(null);
   const [data, setData] = useState<SalesOperationsView | null>();
   const [workflow, setWorkflow] = useState<OperationsWorkflowView | null>(null);
   const [entity, setEntity] = useState<OperationsEntity | "">("");
@@ -58,8 +63,7 @@ export function SalesOperations() {
   const [currency, setCurrency] = useState<OpsValueCurrency | "all">("all");
   const [basis, setBasis] = useState<OpsAmountBasis>("dehk");
   const [pricingAvailable, setPricingAvailable] = useState(false);
-  const [stage, setStage] = useState<RegisterStage>("orders");
-  const [selection, setSelection] = useState<OpsOrderSelection>();
+  const [stage, setStage] = useState<RegisterStage>("shipments");
   const [order, setOrder] = useState<string>();
 
   useEffect(() => {
@@ -107,17 +111,10 @@ export function SalesOperations() {
   const hasGroupOrders = currencyTotals.some(
     ({ groupOrders }) => groupOrders > 0,
   );
-  const clearSelection = () => setSelection(undefined);
   const activeBasis = data?.coverage ? "dehk" : "ddc";
   const switchingBasis = pricingAvailable && basis !== activeBasis && !error;
   const currencyName = (code: OpsValueCurrency) =>
     code === "PENDING" ? tr("salesOps.pricePending") : opsCurrencyLabel[code];
-  function seeOrders(scope: OpsOrderSelection) {
-    setSelection(scope);
-    setStage("orders");
-    register.current?.focus({ preventScroll: true });
-    register.current?.scrollIntoView({ block: "start" });
-  }
 
   return (
     <div className={styles.workspace}>
@@ -160,7 +157,6 @@ export function SalesOperations() {
                 onChange={(event) => {
                   setCurrency("all");
                   setOrder(undefined);
-                  clearSelection();
                   setBasis(event.target.value as OpsAmountBasis);
                 }}
               >
@@ -174,10 +170,9 @@ export function SalesOperations() {
               {tr("salesOps.currency")}
               <select
                 value={currency}
-                onChange={(event) => {
-                  setCurrency(event.target.value as typeof currency);
-                  clearSelection();
-                }}
+                onChange={(event) =>
+                  setCurrency(event.target.value as typeof currency)
+                }
               >
                 <option value="all">
                   {tr(
@@ -217,9 +212,8 @@ export function SalesOperations() {
               setRefresh((latest) => latest + 1);
               return;
             }
-            clearSelection();
             setCurrency("all");
-            setStage("orders");
+            setStage("shipments");
             setPricingAvailable(Boolean(snapshot.coverage));
             setBasis(snapshot.coverage ? "dehk" : "ddc");
             setData(snapshot);
@@ -238,6 +232,7 @@ export function SalesOperations() {
         </p>
       ) : (
         <>
+          <p className={ops.valuationNote}>{tr("salesOps.legacySource")}</p>
           {data.coverage && (
             <p className={ops.valuationNote}>
               {tr("salesOps.originalPriceCoverage", {
@@ -263,10 +258,7 @@ export function SalesOperations() {
                     key={dimension}
                     type="button"
                     aria-pressed={view === dimension}
-                    onClick={() => {
-                      setView(dimension);
-                      clearSelection();
-                    }}
+                    onClick={() => setView(dimension)}
                   >
                     {tr(`salesOps.${dimension}`)}
                   </button>
@@ -316,44 +308,19 @@ export function SalesOperations() {
                 </thead>
                 <tbody>
                   {rows.filter(inCurrency).map((row) => {
-                    const scope: OpsOrderSelection =
-                      "week" in row
-                        ? {
-                            currency: row.currency,
-                            dimension: "byWeek",
-                            week: row.week,
-                          }
-                        : {
-                            currency: row.currency,
-                            dimension:
-                              view === "byTeam" ? "byTeam" : "byCustomer",
-                            name: row.name,
-                          };
                     const name =
                       "week" in row
                         ? `W${opsWeekNumber(row.week)}`
                         : row.name || tr("team.unassigned");
-                    const active =
-                      JSON.stringify(scope) === JSON.stringify(selection);
                     return (
                       <tr
-                        key={JSON.stringify(scope)}
-                        className={active ? ops.activeRow : undefined}
+                        key={JSON.stringify([
+                          "week" in row ? row.week : row.name,
+                          row.currency,
+                        ])}
                       >
                         <th scope="row">
-                          <button
-                            type="button"
-                            className={ops.orderButton}
-                            aria-pressed={active}
-                            onClick={() => seeOrders(scope)}
-                            aria-label={tr("salesOps.viewOrdersFor", {
-                              name,
-                              currency: currencyName(row.currency),
-                            })}
-                          >
-                            {name}
-                            <ArrowDownRight size={14} aria-hidden="true" />
-                          </button>
+                          {name}
                           {"week" in row && (
                             <small>
                               {row.weekFrom} – {row.weekTo}
@@ -379,9 +346,7 @@ export function SalesOperations() {
             </div>
           </section>
           <section
-            ref={register}
-            tabIndex={-1}
-            className={`${styles.panel} ${ops.register}`}
+            className={styles.panel}
             aria-label={tr("salesOps.workflow")}
           >
             <div className={styles.sectionHeading}>
@@ -403,26 +368,15 @@ export function SalesOperations() {
                 ))}
               </div>
             </div>
-            {stage === "orders" ? (
-              <OrderRegister
-                key={JSON.stringify([currency, selection, data.version])}
-                data={data}
-                currency={currency}
-                selection={selection}
-                onClearSelection={clearSelection}
-                onOrder={setOrder}
-              />
-            ) : (
-              <DocumentRegister
-                key={`${stage}/${currency}/${data.version}`}
-                stage={stage}
-                data={data}
-                currency={
-                  data.coverage && stage !== "shipments" ? "all" : currency
-                }
-                onOrder={setOrder}
-              />
-            )}
+            <DocumentRegister
+              key={`${stage}/${currency}/${data.version}`}
+              stage={stage}
+              data={data}
+              currency={
+                data.coverage && stage !== "shipments" ? "all" : currency
+              }
+              onOrder={setOrder}
+            />
           </section>
           <details className={ops.sources}>
             <summary>{tr("salesOps.sources")}</summary>

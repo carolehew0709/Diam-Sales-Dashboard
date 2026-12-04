@@ -1066,6 +1066,7 @@ export default function Home() {
             : undefined
       }
       pipelineSection={route.pipelineSection}
+      salesOperationSection={route.salesOperationSection}
     >
       {view === "home" ? (
         <DepartmentWorkspace user={user} />
@@ -1119,7 +1120,7 @@ export default function Home() {
           ) : view === "pipeline" ? (
             <PipelineApp section={route.pipelineSection ?? "overview"} />
           ) : view === "sales-operations" ? (
-            <SalesOperations />
+            <SalesOperations section={route.salesOperationSection ?? "overview"} />
           ) : view === "ar-aging" ? (
             hasReceivablesAccess(user) ? (
               <ReceivablesApp />

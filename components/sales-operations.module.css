@@ -41,7 +41,7 @@
 }
 
 .metricGrid.workflowMetrics {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .workflowMetrics .metricCard {
@@ -54,16 +54,113 @@
   font-size: clamp(23px, 2.15vw, 35px);
 }
 
-@media (max-width: 1199px) {
-  .metricGrid.workflowMetrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
+@media (max-width: 820px) {
   .metricGrid.workflowMetrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.periodControls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.trendGrid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.trendControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.arBalance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 12px;
+  margin: 0;
+  padding: 11px 16px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.arBalance small {
+  color: var(--muted);
+}
+
+.documentDetails > summary {
+  width: fit-content;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.documentDetails > [role="group"] {
+  margin-top: 16px;
+}
+
+.documentDetails .documentRegister {
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.moduleFrame {
+  display: grid;
+  gap: 18px;
+  min-height: 170px;
+  align-content: start;
+  padding: clamp(18px, 3vw, 30px);
+}
+
+.moduleHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.moduleHeading svg {
+  flex: none;
+  color: var(--gold-strong);
+}
+
+.dimensionList,
+.freightMeasures {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.dimensionList li,
+.freightMeasures li {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.freightMeasures li {
+  flex: 1 1 160px;
+  padding: 14px;
+  border-top: 2px solid var(--gold);
 }
 
 .metricHeading {
@@ -153,25 +250,6 @@
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.currentStage {
-  outline: 2px solid var(--gold);
-  outline-offset: -2px;
-}
-
-.workflowTab {
-  background: transparent;
-  color: inherit;
-  border: 0;
-  padding: 6px 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.workflowTab:hover {
-  text-decoration: underline;
 }
 
 .stageFigures {

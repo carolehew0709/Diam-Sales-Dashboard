@@ -1,4 +1,4 @@
-import type { Snapshot, SalesType } from "./types";
+import type { Amount, Snapshot, SalesType } from "./types";
 
 type ApprovedSplit = Readonly<{ external: number; group: number }>;
 
@@ -36,6 +36,23 @@ export function approvedAnnualBudget(entityId: string, year: number, salesType: 
     ? (year === 2026 ? approved2026Budgets : year === 2027 ? approved2027Budgets : {})[entityId]
     : undefined;
   return salesType === "all" ? split.external + split.group : split[salesType];
+}
+
+type ApprovedMonthlyBudget = {
+  source: string;
+  allocations: Partial<Record<SalesType, readonly Amount[]>>;
+};
+
+// Monthly allocations require approval for their own Entity, fiscal year and
+// sales type. Annual budget totals and the Graphics Target do not supply them.
+const approvedMonthlyBudgets: Partial<
+  Record<number, Readonly<Record<string, ApprovedMonthlyBudget>>>
+> = {};
+
+export function approvedMonthlyBudget(entityId: string, year: number, salesType: SalesType) {
+  const plan = approvedMonthlyBudgets[year]?.[entityId];
+  const amounts = plan?.allocations[salesType];
+  return plan && amounts ? { amounts, source: plan.source } : undefined;
 }
 
 // Owner-requested display placeholders, 2026-10-03; these are NOT approved budgets.

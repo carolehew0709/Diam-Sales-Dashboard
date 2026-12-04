@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  CalendarDays,
-  CalendarRange,
-  FileText,
-  Truck,
-  Wallet,
-  X,
-} from "lucide-react";
+import { CalendarRange, FileText, Truck, Wallet, X } from "lucide-react";
 import { pipelineFx } from "@/lib/pipeline";
 import { opsWeek, opsWeekNumber } from "@/lib/sales-operations";
 import {
@@ -19,28 +12,36 @@ import {
 import {
   operationsStageTotals,
   operationsAmountKEUR,
-  operationsOrderPeriods,
+  operationsPeriods,
+  operationsReportingWeeks,
   operationsSumKEUR,
+  operationsYearStart,
   type OperationsWorkflowView,
 } from "@/lib/sales-operations-workflow";
 import { useI18n } from "./i18n-provider";
 import { opsCurrencyLabel } from "./sales-operations-register";
+import { SalesOperationsTrend } from "./sales-operations-trends";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
 
 const summaryStages = operationsStages.filter((stage) => stage !== "orders");
 const stageIcons = {
+  orders: CalendarRange,
   shipments: Truck,
   invoices: FileText,
   receipts: Wallet,
 };
+const periodCards = [
+  ["orders", "ytd", "salesOps.ytdOrders"],
+  ["orders", "month", "salesOps.monthOrders"],
+  ["shipments", "ytd", "salesOps.ytdShipments"],
+  ["shipments", "month", "salesOps.monthShipments"],
+  ["invoices", "ytd", "salesOps.ytdInvoices"],
+  ["invoices", "month", "salesOps.monthInvoices"],
+  ["receipts", "ytd", "salesOps.ytdReceipts"],
+  ["receipts", "month", "salesOps.monthReceipts"],
+] as const;
 const pageSize = 20;
-const scopeMissing = (
-  stage: OperationsWorkflowView["stages"][OperationsStage],
-) =>
-  stage.expected.filter(
-    (entity) => !stage.sources.some((source) => source.entity === entity),
-  );
 
 export function SalesOperationsWorkflow({
   data,
@@ -48,157 +49,162 @@ export function SalesOperationsWorkflow({
   data: OperationsWorkflowView;
 }) {
   const { tr, locale } = useI18n();
-  const [stage, setStage] = useState<OperationsStage>("orders");
-  const thousands = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 2,
-  });
-  const money = (value: number | null) =>
-    value === null ? "—" : thousands.format(value);
-  const periods = operationsOrderPeriods(data);
+  const [stage, setStage] =
+    useState<(typeof summaryStages)[number]>("shipments");
+  const [weekChoice, setWeekChoice] = useState("");
+  const weekId = useId();
+  const weeks = operationsReportingWeeks(data);
+  const through =
+    weeks.find(({ week }) => week === weekChoice)?.through ?? data.asOf;
+  const reportingWeek = opsWeekNumber(opsWeek(data.asOf));
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const whole = new Intl.NumberFormat(locale);
-  const missingOrderEntities = scopeMissing(data.stages.orders);
   const month = new Intl.DateTimeFormat(locale, {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(`${data.asOf}T00:00:00Z`));
+  }).format(new Date(`${through}T00:00:00Z`));
   const arTotal = operationsSumKEUR(
     data.arBalances?.map(({ kEUR }) => kEUR) ?? [],
   );
-  const periodCard = (
-    title: string,
-    period: typeof periods.ytd,
-    Icon: typeof CalendarDays,
-  ) => (
-    <article className={`${styles.metric} ${ops.metricCard}`}>
-      <header className={ops.metricHeading}>
-        <span aria-hidden="true">
-          <Icon size={17} strokeWidth={1.8} />
-        </span>
-        <h2>{title}</h2>
-      </header>
-      <div className={ops.stageFigures}>
-        <div className={ops.metricFigures}>
-          <div className={ops.metricFigure}>
-            <strong>{money(period.kEUR)}</strong>
-            <small>kEUR</small>
-          </div>
-        </div>
-        <small>
-          {tr("salesOps.periodCount", {
-            count: period.hasSource ? whole.format(period.documents) : "—",
-          })}
-        </small>
-      </div>
-      <p className={ops.metricCaption}>
-        {tr("salesOps.orderCoverage", {
-          from: period.from,
-          through: period.through,
-        })}
-        {period.missing > 0 && (
-          <>
-            <br />
-            {tr("salesOps.workflowMissingAmounts", { count: period.missing })}
-          </>
-        )}
-        {missingOrderEntities.length > 0 && (
-          <>
-            <br />
-            {tr("salesOps.workflowMissing", {
-              entities: missingOrderEntities.join(" / "),
-            })}
-          </>
-        )}
-      </p>
-    </article>
-  );
+  const arDates = [
+    ...new Set(data.arBalances?.flatMap(({ dates }) => dates)),
+  ].sort();
+  const metrics = Object.fromEntries(
+    operationsStages.map((key) => [key, operationsPeriods(data, key, through)]),
+  ) as Record<OperationsStage, ReturnType<typeof operationsPeriods>>;
   return (
     <>
+      <div className={ops.periodControls}>
+        <p className={styles.note}>
+          {tr("salesOps.reportingWindow", { date: data.asOf })}
+        </p>
+        <div className={ops.field}>
+          <label htmlFor={weekId}>{tr("salesOps.reportingWeek")}</label>
+          <select
+            id={weekId}
+            value={
+              weekChoice && weeks.some(({ week }) => week === weekChoice)
+                ? weekChoice
+                : ""
+            }
+            onChange={(event) => setWeekChoice(event.target.value)}
+          >
+            <option value="">
+              {tr("salesOps.latestWeek", { week: reportingWeek })}
+            </option>
+            {weeks
+              .filter(({ through: end }) => end < data.asOf)
+              .map(({ week, through: end }) => (
+                <option key={week} value={week}>
+                  {tr("salesOps.selectedWeek", {
+                    week: opsWeekNumber(week),
+                    date: end,
+                  })}
+                </option>
+              ))}
+          </select>
+        </div>
+      </div>
       <section
         className={`${styles.metrics} ${ops.metricGrid} ${ops.workflowMetrics}`}
         aria-label={tr("salesOps.workflow")}
+        data-ops-period-grid
       >
-        {periodCard(
-          tr("salesOps.ytdOrders", { year: data.asOf.slice(0, 4) }),
-          periods.ytd,
-          CalendarRange,
-        )}
-        {periodCard(
-          tr("salesOps.monthOrders", { month }),
-          periods.month,
-          CalendarDays,
-        )}
-        {summaryStages.map((key) => {
-          const source = data.stages[key];
-          const totals = operationsStageTotals(source.records);
-          const missing = scopeMissing(source);
+        {periodCards.map(([key, range, label]) => {
+          const period = metrics[key][range];
           const Icon = stageIcons[key];
-          const primaryAmount = key === "receipts" ? arTotal : totals.kEUR;
+          const source = data.stages[key];
+          const missingEntities = source.expected.filter(
+            (entity) => !period.coverage.some((item) => item.entity === entity),
+          );
+          const differsByEntity = period.coverage.some(
+            (interval) =>
+              interval.from !== period.from ||
+              interval.through !== period.through,
+          );
+          const title = tr(label, { year: through.slice(0, 4), month });
           return (
             <article
-              className={`${styles.metric} ${ops.metricCard} ${stage === key ? ops.currentStage : ""}`}
-              key={key}
+              className={`${styles.metric} ${ops.metricCard}`}
+              key={`${key}/${range}`}
               data-stage={key}
+              data-period={range}
             >
               <header className={ops.metricHeading}>
                 <span aria-hidden="true">
                   <Icon size={17} strokeWidth={1.8} />
                 </span>
-                <h2>
-                  <button
-                    className={ops.workflowTab}
-                    type="button"
-                    aria-pressed={stage === key}
-                    onClick={() => setStage(key)}
-                  >
-                    {tr(`salesOps.workflow.${key}`)}
-                  </button>
-                </h2>
+                <h2>{title}</h2>
               </header>
               <div className={ops.stageFigures}>
                 <div className={ops.metricFigures}>
                   <div className={ops.metricFigure}>
-                    <strong>{money(primaryAmount)}</strong>
+                    <strong>
+                      {period.kEUR === null ? "—" : number.format(period.kEUR)}
+                    </strong>
                     <small>kEUR</small>
                   </div>
                 </div>
-                {key !== "receipts" && (
-                  <small>
-                    {tr(
-                      key === "invoices"
-                        ? "salesOps.receivableDocumentCount"
+                <small>
+                  {period.hasSource &&
+                    tr(
+                      key === "orders"
+                        ? "salesOps.periodCount"
                         : "salesOps.documentCount",
-                      {
-                        count: source.sources.length
-                          ? whole.format(totals.documents)
-                          : "—",
-                      },
+                      { count: whole.format(period.documents) },
                     )}
-                  </small>
-                )}
+                </small>
               </div>
-              {key !== "receipts" && (
-                <p className={ops.metricCaption}>
-                  {missing.length
-                    ? tr("salesOps.workflowMissing", {
-                        entities: missing.join(" / "),
-                      })
-                    : !source.expected.length
-                      ? tr("salesOps.workflowShipmentsDdcOnly")
-                      : totals.missing
-                        ? tr(
-                            key === "shipments"
-                              ? "salesOps.workflowUnvaluedShipments"
-                              : "salesOps.workflowMissingAmounts",
-                            { count: totals.missing },
+              <p className={ops.metricCaption}>
+                {period.hasSource
+                  ? differsByEntity
+                    ? tr("salesOps.sourceWindow", {
+                        ranges: period.coverage
+                          .map(
+                            (item) =>
+                              `${item.entity} ${item.from} – ${item.through}`,
                           )
-                        : tr(`salesOps.workflowBasis.${key}`)}
-                </p>
-              )}
+                          .join(" · "),
+                      })
+                    : tr("salesOps.orderCoverage", {
+                        from: period.from,
+                        through: period.through,
+                      })
+                  : key === "shipments" && !source.expected.length
+                    ? tr("salesOps.workflowShipmentsDdcOnly")
+                    : tr("salesOps.periodSourceMissing")}
+                {period.missing > 0 && (
+                  <>
+                    <br />
+                    {tr(
+                      key === "shipments"
+                        ? "salesOps.workflowUnvaluedShipments"
+                        : "salesOps.workflowMissingAmounts",
+                      { count: period.missing },
+                    )}
+                  </>
+                )}
+                {period.hasSource && missingEntities.length > 0 && (
+                  <>
+                    <br />
+                    {tr("salesOps.workflowMissing", {
+                      entities: missingEntities.join(" / "),
+                    })}
+                  </>
+                )}
+              </p>
             </article>
           );
         })}
       </section>
+      {arTotal !== null && (
+        <p className={ops.arBalance}>
+          <span>{tr("salesOps.receiptArBalance")}</span>
+          <strong>{number.format(arTotal)} kEUR</strong>
+          {arDates.length > 0 && <small>{arDates.join(" · ")}</small>}
+        </p>
+      )}
       <details className={styles.sourceDetails}>
         <summary>{tr("salesOps.currencyBasis")}</summary>
         <p className={styles.sourceBody}>
@@ -209,12 +215,35 @@ export function SalesOperationsWorkflow({
           })}
         </p>
       </details>
-      <WorkflowRegister
-        key={`${stage}/${data.entities.join("+")}/${data.from}/${data.asOf}`}
-        data={data}
-        stage={stage}
-        onShowOrders={() => setStage("orders")}
-      />
+      <div className={ops.trendGrid}>
+        <SalesOperationsTrend data={data} stage="orders" through={through} />
+        <SalesOperationsTrend data={data} stage="invoices" through={through} />
+      </div>
+      <details className={`${styles.panel} ${ops.documentDetails}`}>
+        <summary>{tr("salesOps.workflowDocuments")}</summary>
+        <div
+          className={styles.segments}
+          role="group"
+          aria-label={tr("salesOps.registerView")}
+        >
+          {summaryStages.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={stage === key}
+              onClick={() => setStage(key)}
+            >
+              {tr(`salesOps.workflow.${key}`)}
+            </button>
+          ))}
+        </div>
+        <WorkflowRegister
+          key={`${stage}/${data.entities.join("+")}/${through}`}
+          data={data}
+          stage={stage}
+          through={through}
+        />
+      </details>
     </>
   );
 }
@@ -222,11 +251,11 @@ export function SalesOperationsWorkflow({
 function WorkflowRegister({
   data,
   stage,
-  onShowOrders,
+  through,
 }: {
   data: OperationsWorkflowView;
-  stage: OperationsStage;
-  onShowOrders: () => void;
+  stage: Exclude<OperationsStage, "orders">;
+  through: string;
 }) {
   const { tr, locale } = useI18n();
   const [week, setWeek] = useState("");
@@ -237,6 +266,13 @@ function WorkflowRegister({
   const [page, setPage] = useState(0);
   const [details, setDetails] = useState<OperationsWorkflowRecord[]>();
   const source = data.stages[stage];
+  const period = operationsPeriods(data, stage, through).ytd;
+  const periodRows = source.records.filter(({ date, entity }) =>
+    period.coverage.some(
+      (item) =>
+        item.entity === entity && date >= item.from && date <= item.through,
+    ),
+  );
   const currencyName = (value: OperationsWorkflowRecord["currency"]) =>
     value ? opsCurrencyLabel[value] : "—";
   const nf = new Intl.NumberFormat(locale, {
@@ -245,7 +281,7 @@ function WorkflowRegister({
   });
   const money = (value: number | null) =>
     value === null ? "—" : nf.format(value);
-  const matches = source.records.filter(
+  const matches = periodRows.filter(
     (row) =>
       (!week || opsWeek(row.date) === week) &&
       (!customer || row.customer === customer) &&
@@ -280,17 +316,19 @@ function WorkflowRegister({
       a[0].document.localeCompare(b[0].document),
   );
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const weeks = [...new Set(source.records.map((row) => opsWeek(row.date)))]
+  const weeks = [...new Set(periodRows.map((row) => opsWeek(row.date)))]
     .sort()
     .reverse();
-  const customers = [
-    ...new Set(source.records.map((row) => row.customer)),
-  ].sort((a, b) => a.localeCompare(b, locale));
+  const customers = [...new Set(periodRows.map((row) => row.customer))].sort(
+    (a, b) => a.localeCompare(b, locale),
+  );
   const teams = [
-    ...new Set(source.records.map((row) => row.team ?? "__unassigned")),
+    ...new Set(periodRows.map((row) => row.team ?? "__unassigned")),
   ].sort();
-  const currencies = [...new Set(source.records.map((row) => row.currency))];
-  const missing = scopeMissing(source);
+  const currencies = [...new Set(periodRows.map((row) => row.currency))];
+  const missing = source.expected.filter(
+    (entity) => !period.coverage.some((item) => item.entity === entity),
+  );
   const select = (
     label: string,
     value: string,
@@ -318,20 +356,15 @@ function WorkflowRegister({
   );
   return (
     <section
-      className={styles.panel}
+      className={`${styles.panel} ${ops.documentRegister}`}
       aria-label={tr(`salesOps.workflow.${stage}`)}
     >
       <div className={styles.sectionHeading}>
         <h2>{tr(`salesOps.workflow.${stage}`)}</h2>
         <div className={styles.statusControls}>
           <span className={styles.status}>
-            {data.from} – {data.asOf}
+            {operationsYearStart(through)} – {through}
           </span>
-          {stage !== "orders" && (
-            <button className="apac-button" type="button" onClick={onShowOrders}>
-              {tr("salesOps.orders")}
-            </button>
-          )}
         </div>
       </div>
       <p className={styles.note}>{tr(`salesOps.workflowBasis.${stage}`)}</p>
@@ -340,7 +373,7 @@ function WorkflowRegister({
           {tr("salesOps.workflowMissing", { entities: missing.join(" / ") })}
         </p>
       )}
-      {source.sources.length > 0 && (
+      {period.hasSource ? (
         <>
           <div className={ops.registerControls}>
             {select(
@@ -441,7 +474,7 @@ function WorkflowRegister({
                     return (
                       <tr key={key}>
                         <th scope="row">
-                          {stage === "orders" || stage === "shipments" ? (
+                          {stage === "shipments" ? (
                             <button
                               type="button"
                               className={ops.orderButton}
@@ -521,6 +554,8 @@ function WorkflowRegister({
             </ul>
           </details>
         </>
+      ) : (
+        <p className={styles.note}>{tr("salesOps.periodSourceMissing")}</p>
       )}
       {details && (
         <WorkflowDetail

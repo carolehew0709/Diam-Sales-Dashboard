@@ -4673,44 +4673,6 @@ input {
   font-size: 21px;
   font-weight: 700;
 }
-.apac-delivery {
-  display: grid;
-  gap: 13px;
-  padding: 25px 8px;
-  min-height: 230px;
-}
-.apac-delivery > strong {
-  font-size: clamp(36px, 3.5vw, 44px);
-  font-variant-numeric: tabular-nums lining-nums;
-}
-.apac-delivery strong small {
-  font-size: 12px;
-  margin-left: 12px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.apac-delivery > span,
-.apac-delivery p {
-  font-size: 12px;
-  color: var(--muted);
-}
-.apac-delivery p b {
-  float: right;
-  color: var(--ink);
-  font-size: 20px;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-.delivery-track {
-  height: 16px;
-  border-radius: 7px;
-  background: #eee9df;
-  overflow: hidden;
-}
-.delivery-track i {
-  display: block;
-  height: 100%;
-  background: var(--gold);
-}
 .apac-commercial {
   display: grid;
   gap: 12px;
@@ -5415,8 +5377,6 @@ html { scroll-padding-top: var(--dashboard-header-height); }
 .orderbook-grid > .commercial-panel { margin-top: 0; }
 .orderbook-grid .panel-heading { flex-wrap: wrap; }
 .orderbook-grid .commercial-filter { min-width: 180px; max-width: 100%; }
-.invoice-progress-card { display: flex; flex-direction: column; }
-.invoice-progress-card .apac-delivery { flex: 1; align-content: center; }
 .graphic-downloads { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; flex-shrink: 0; }
 .graphic-downloads button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 5px; font: inherit; font-size: 10px; padding: 6px 8px; cursor: pointer; }
 .graphic-downloads button:hover { color: var(--gold-strong); border-color: var(--gold); background: var(--gold-soft); }

@@ -74,6 +74,8 @@ The export-language selector supports English and Chinese independently of the p
 | Approved monthly budget allocations | Monthly and cumulative performance charts omit budget from titles, legends, tooltips and chart exports; annual budgets remain in annual KPIs and budget graphics and are not spread over months |
 | DCP corrected YTD monthly allocation | No fabricated October monthly amount |
 
+The Executive **Monthly Sales Attainment** chart compares invoiced Sales and approved monthly Budget for the selected fiscal year, Entities, sales type and reporting weeks. It uses complete amounts for the selected Entity scope and marks months that include a reporting week's month-to-date figure. Attainment is actual Sales divided by a positive monthly Budget. Missing monthly allocations leave Budget and attainment blank. Annual budgets, invoice estimates and Graphics monthly Targets remain in their respective views. The chart details and exports retain the monthly values and source references.
+
 ## Review layout and filter behavior (2026-10-22)
 
 The review order is: annual KPIs; full-width monthly/cumulative performance plus expandable BU monthly charts; budget bridge and invoicing progress; BU contribution and sales mix with expandable complete annual region/BU metrics; team/customer OB distribution; monthly customer analysis; Time Matrix; management/source checks. Related charts share a row where space allows and stack on smaller screens. The former Gap by BU sidebar is consolidated into the richer BU contribution detail, including Gap. Duplicate non-China annual tables are omitted because permitted region rows already include those entities.

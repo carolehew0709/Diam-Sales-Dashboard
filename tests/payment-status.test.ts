@@ -257,6 +257,24 @@ test("invalid headers, currencies, statuses, date/cache errors and stale control
     assert.ok(failures(book).length);
   }
 });
+test("a reconciled invoice-offset balance retains its status and no invented receipt date or amount", () => {
+  const book = fixture(false);
+  const ws = book.Sheets["Unknown & Advance"];
+  ws.C2 = { t: "s", v: "\\" };
+  delete ws.F2;
+  ws.G2 = { t: "n", f: "65.75+34.25", v: 100 };
+  ws.I2.v = "Remaining amount after invoice offsetting";
+  ws.L2.v = "Advance";
+  const result = parse(book);
+  assert.deepEqual(failures(book), []);
+  assert.equal(result.records[0].receivedDate, null);
+  assert.equal(result.records[0].receivedAmount, undefined);
+  assert.equal(result.records[0].category, "advance");
+  assert.equal(result.records[0].amount, 100);
+  assert.ok(result.findings.some((f) => f.code === "receipts.offsetBalances"));
+  ws.G2.f = "65.75+30.25";
+  assert.ok(failures(book).length);
+});
 
 test("zero balances and genuinely repeated receipt lines remain distinct; unknown values never become zero", () => {
   const book = fixture(false),
@@ -354,10 +372,9 @@ test("native USD, EUR and pending receipts reconcile independently, never alter 
     customer: "Customer C",
   }).paymentFilterRows;
   assert.deepEqual(independent, view.paymentFilterRows);
-  assert.deepEqual(
-    paymentBalances(independent, "", "unknown").balances,
-    [{ currency: "USD", unknown: 125, advance: null, total: 125 }],
-  );
+  assert.deepEqual(paymentBalances(independent, "", "unknown").balances, [
+    { currency: "USD", unknown: 125, advance: null, total: 125 },
+  ]);
   assert.deepEqual(
     paymentBalances(independent, "Customer C", "unknown").balances,
     [{ currency: "USD", unknown: 25, advance: null, total: 25 }],
@@ -366,7 +383,10 @@ test("native USD, EUR and pending receipts reconcile independently, never alter 
     paymentBalances(independent, "Customer C", "advance").balances,
     [],
   );
-  for (const permissions of [{ dhk: ["view"] }, { ddi: ["view", "edit"] }] as User["permissions"][]) {
+  for (const permissions of [
+    { dhk: ["view"] },
+    { ddi: ["view", "edit"] },
+  ] as User["permissions"][]) {
     const actor = { ...editor, permissions } as User,
       hidden = getReceivables(store, actor, defaultReceivablesFilters);
     assert.deepEqual(hidden.payments, []);
@@ -381,15 +401,14 @@ test("shared receipts require both edit scopes, admin publication and pending re
     incoming = batch();
   store.batches.push(incoming);
   importActor(store, editor, incoming);
-  const partial = { ...editor, id: "partial", permissions: { dhk: ["view", "edit"] } } as User;
+  const partial = {
+    ...editor,
+    id: "partial",
+    permissions: { dhk: ["view", "edit"] },
+  } as User;
   store.users.push(partial);
   assert.throws(
-    () =>
-      importActor(
-        store,
-        partial,
-        incoming,
-      ),
+    () => importActor(store, partial, incoming),
     /scope|permission|access/i,
   );
   const preview = previewImport(store, incoming);

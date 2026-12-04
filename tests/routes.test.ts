@@ -15,6 +15,8 @@ import {
   isSalesPage,
   pipelineSections,
   pipelineSectionPath,
+  salesOperationSections,
+  salesOperationSectionPath,
 } from "../lib/routes";
 
 test("Suppliers Portal is a home-level page restricted to active APAC administrators", () => {
@@ -55,6 +57,19 @@ test("language switch preserves page and URL state", () => {
     "/zh-CN/imports?draft=1#form",
   );
   assert.equal(loginDestination("zh-CN"), "/zh-CN/home");
+});
+test("Sales Operations module links preserve the section and language", () => {
+  for (const section of salesOperationSections.slice(1)) {
+    const path = salesOperationSectionPath("en", section);
+    assert.deepEqual(parsePagePath(path), {
+      locale: "en",
+      page: "sales-operations",
+      salesOperationSection: section,
+    });
+    assert.equal(switchLanguagePath(`${path}?tab=detail`, "zh-CN"), `${salesOperationSectionPath("zh-CN", section)}?tab=detail`);
+  }
+  assert.equal(salesOperationSectionPath("en", "overview"), "/en/sales-operations");
+  assert.equal(parsePagePath("/en/sales-operations/unsupported"), null);
 });
 test("login language switching drops stale return paths", () => {
   for (const next of [

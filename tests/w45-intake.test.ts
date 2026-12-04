@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as X from "xlsx";
 import { parseDdcAging } from "../lib/ddc-aging-parser";
+import { identifyWorkbook } from "../lib/workbook-intake";
 import { orderDimensionColumns } from "../lib/order-dimensions";
 import { reviewedPublish } from "./review-helper";
 test("W45 explicit Team/Brands and single-Nov header resolve left dimensions", () => {
@@ -99,6 +100,147 @@ test("DDC ledger rejects foreign organization/currency/missing balance rather th
   )!;
   assert.equal(p.records[0].aging, "not-due");
   assert.equal(p.records[0].amount, -2);
+});
+test("DDC source-cutoff detail reconciles the external ledger and preserves its own dates and classification", () => {
+  const wb = X.utils.book_new();
+  const shared = [
+    "结算组织",
+    "往来类型",
+    "往来单位编码",
+    "往来单位名称",
+    "Customer Group",
+    "币种",
+    "数据范围",
+    "收款条件",
+    "单据编号",
+    "业务日期",
+    "最后到期日",
+    "记账日期",
+  ];
+  const row = [
+    "迪亚姆展示设备（昆山）有限公司",
+    "客户",
+    "ABC",
+    "Customer A",
+    "Group A",
+    "人民币",
+    "",
+    "Terms A",
+    "INV-1",
+    "2026-10-01",
+    "2026-12-10",
+    "2026-10-01",
+  ];
+  const ledger = X.utils.aoa_to_sheet([
+    [...shared, "应收金额", "余额"],
+    [...row, 123, 123],
+    [
+      ...row.slice(0, 3),
+      "DEHK LIMITED",
+      "",
+      "欧元",
+      "",
+      "",
+      "INT-1",
+      ...row.slice(9),
+      400,
+      400,
+    ],
+  ]);
+  const detail = X.utils.aoa_to_sheet([
+    [
+      ...shared,
+      "报表截止日期",
+      "逾期天数",
+      "应收金额",
+      "余额",
+      "Sales Team",
+      "Status",
+      "PIC",
+    ],
+    [
+      ...row.slice(0, 10),
+      "2026-12-12",
+      row[11],
+      "2026-11-30",
+      0,
+      123,
+      123,
+      "Team",
+      "Not due",
+      "Person",
+      "Note",
+    ],
+  ]);
+  X.utils.book_append_sheet(wb, ledger, "Ledger");
+  X.utils.book_append_sheet(wb, detail, "External detail");
+  X.utils.book_append_sheet(
+    wb,
+    X.utils.aoa_to_sheet([["Summary", 246]]),
+    "Summary",
+  );
+  const bytes = () =>
+    X.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  assert.equal(identifyWorkbook(bytes()), "ddc-aging");
+  const result = parseDdcAging(bytes(), "DDC-20261130.xlsx");
+  assert.deepEqual(result.replacementEntityIds, ["ddc"]);
+  assert.equal(result.records.length, 1);
+  assert.deepEqual(
+    (({
+      amount,
+      currency,
+      dueDate,
+      asOfDate,
+      aging,
+      customerGroup,
+      salesTeam,
+      sourceSheet,
+    }) => ({
+      amount,
+      currency,
+      dueDate,
+      asOfDate,
+      aging,
+      customerGroup,
+      salesTeam,
+      sourceSheet,
+    }))(result.records[0]),
+    {
+      amount: 123,
+      currency: "RMB",
+      dueDate: "2026-12-12",
+      asOfDate: "2026-11-30",
+      aging: "not-due",
+      customerGroup: "Group A",
+      salesTeam: "Team",
+      sourceSheet: "External detail",
+    },
+  );
+  assert.throws(
+    () => parseDdcAging(bytes(), "DDC-20261129.xlsx"),
+    /consistent as-of date/,
+  );
+  detail.P2.v = 124;
+  assert.throws(
+    () => parseDdcAging(bytes(), "DDC-20261130.xlsx"),
+    /does not reconcile/,
+  );
+  detail.P2.v = 123;
+  detail.N2.v = 12;
+  assert.throws(
+    () => parseDdcAging(bytes(), "DDC-20261130.xlsx"),
+    /balance or aging/,
+  );
+  detail.N2.v = 0;
+  X.utils.sheet_add_aoa(
+    ledger,
+    [[...row.slice(0, 8), "INV-2", ...row.slice(9), 50, 50]],
+    { origin: "A4" },
+  );
+  assert.throws(
+    () => parseDdcAging(bytes(), "DDC-20261130.xlsx"),
+    /missing external invoices/,
+  );
 });
 test("DDC supplemental groups and teams match the ledger and preserve uncovered signed balances", () => {
   const wb = X.read(book(), { type: "buffer" });

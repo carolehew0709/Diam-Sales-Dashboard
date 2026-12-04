@@ -9,6 +9,28 @@ const text = (value: unknown) =>
     .trim();
 const numeric = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
+function isOffsetBalance(
+  receivedDate: unknown,
+  received: unknown,
+  balance: unknown,
+  formula: string | undefined,
+  note: unknown,
+) {
+  if (
+    !["", "\\"].includes(text(receivedDate)) ||
+    text(received) !== "" ||
+    !numeric(balance) ||
+    !formula ||
+    !/^\d+(?:\.\d+)?(?:\s*\+\s*\d+(?:\.\d+)?)+$/.test(formula) ||
+    !/remaining amount.*invoice.*offsetting/i.test(text(note))
+  )
+    return false;
+  return (
+    Math.abs(
+      formula.split("+").reduce((sum, part) => sum + Number(part), 0) - balance,
+    ) < 0.005
+  );
+}
 export const isPaymentStatusSheet = (name: string) =>
   /^unknown\s*&\s*advance$/i.test(name.trim());
 
@@ -72,7 +94,9 @@ export function parsePaymentStatusWorkbook(bytes: Buffer, sourceFile: string) {
     "bankslip",
     "remarks",
     "saleteam",
-    ...(groupLayout ? ["status", "customergroup"] : ["pic", "status", "customer"]),
+    ...(groupLayout
+      ? ["status", "customergroup"]
+      : ["pic", "status", "customer"]),
   ];
   for (let c = 0; c < headers.length; c++) {
     const label = header(c);
@@ -96,6 +120,7 @@ export function parsePaymentStatusWorkbook(bytes: Buffer, sourceFile: string) {
     ["tbc", "pending"],
   ]);
   let endOfDetails = false;
+  let offsetBalances = 0;
   const controls: { row: number; amount: unknown }[] = [];
   const end = XLSX.utils.decode_range(ws["!ref"] ?? "A1").e.r;
   for (let r = 1; r <= end; r++) {
@@ -122,28 +147,38 @@ export function parsePaymentStatusWorkbook(bytes: Buffer, sourceFile: string) {
       received = row[5],
       sourceStatus = text(row[groupLayout ? 10 : 11]),
       category = categories.get(sourceStatus.toLowerCase());
-    if (
-      !date ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(Date.parse(date)).toISOString().slice(0, 10) !== date
-    )
-      error(r + 1, "Received Date (C)");
+    const offset = isOffsetBalance(
+      row[2],
+      received,
+      balance,
+      balanceCell?.f,
+      row[8],
+    );
+    const validDate =
+      date &&
+      Number.isFinite(Date.parse(date)) &&
+      new Date(Date.parse(date)).toISOString().slice(0, 10) === date;
+    if (!validDate && !offset) error(r + 1, "Received Date (C)");
     if (!payer) error(r + 1, "Payer (D)");
     if (currency !== "USD" && currency !== "EUR")
       error(r + 1, "Currency (E): USD / EUR");
-    if (!numeric(received)) error(r + 1, "Received Amount (F)");
+    if (!numeric(received) && !offset) error(r + 1, "Received Amount (F)");
     if (!numeric(balance)) error(r + 1, "Balance (G)");
     if (!category)
-      error(r + 1, `Status (${groupLayout ? "K" : "L"}): Unknown / Advance / TBC`);
+      error(
+        r + 1,
+        `Status (${groupLayout ? "K" : "L"}): Unknown / Advance / TBC`,
+      );
     if (
-      !date ||
+      (!validDate && !offset) ||
       !payer ||
       (currency !== "USD" && currency !== "EUR") ||
-      !numeric(received) ||
+      (!numeric(received) && !offset) ||
       !numeric(balance) ||
       !category
     )
       continue;
+    if (offset) offsetBalances++;
     records.push({
       id: `china-payments:${name}:${r + 1}`,
       entityId: "china-payments",
@@ -168,7 +203,7 @@ export function parsePaymentStatusWorkbook(bytes: Buffer, sourceFile: string) {
       currency,
       originalBalance: balance,
       originalCurrency: currency,
-      receivedAmount: received,
+      ...(numeric(received) ? { receivedAmount: received } : {}),
       bankSlip: text(row[7]),
       sourceStatus,
       note: text(row[8]),
@@ -200,6 +235,14 @@ export function parsePaymentStatusWorkbook(bytes: Buffer, sourceFile: string) {
       code: "receipts.pendingReview",
       params: { count: pending },
       message: `${pending} TBC receipts remain pending confirmation, separate from Unknown and Advance`,
+    });
+  if (offsetBalances)
+    findings.push({
+      severity: "review",
+      code: "receipts.offsetBalances",
+      params: { count: offsetBalances },
+      message:
+        "Reconciled invoice-offset balances retain their source Status without a single receipt date or original receipt amount.",
     });
   findings.push({
     severity: "info",

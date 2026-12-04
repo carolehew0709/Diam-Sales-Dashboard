@@ -134,7 +134,9 @@ export function receivablesFiltersFrom(url: URL): ReceivablesFilters {
 const customerKey = (value: string) =>
   value.replace(/\s+/g, " ").trim().toLowerCase();
 /** Reporting-only exclusion. Preserve original invoices in storage and import history. */
-export function isExcludedDdcInvoice(record: ReceivableRecord) {
+export function isExcludedDdcInvoice(
+  record: Pick<ReceivableRecord, "entityId" | "category" | "customer" | "sourceCustomer">,
+) {
   return (
     record.category === "invoice" &&
     record.entityId === "ddc" &&

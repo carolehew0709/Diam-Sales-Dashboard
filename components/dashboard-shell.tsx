@@ -14,11 +14,14 @@ import {
   pipelineSections,
   pipelineSectionLabels,
   pipelineSectionPath,
+  salesOperationSections,
+  salesOperationSectionPath,
   salesPageLabels,
   salesPages,
   type DepartmentPage,
   type Page,
   type PipelineSection,
+  type SalesOperationSection,
 } from "@/lib/routes";
 import {
   canAccessDepartment,
@@ -188,6 +191,7 @@ export function DashboardShell({
   page,
   fromPage,
   pipelineSection = "overview",
+  salesOperationSection = "overview",
   salesExport,
   children,
 }: {
@@ -196,12 +200,13 @@ export function DashboardShell({
   page: Page;
   fromPage?: Page;
   pipelineSection?: PipelineSection;
+  salesOperationSection?: SalesOperationSection;
   salesExport?: ReactNode;
   children: ReactNode;
 }) {
   const { tr, locale } = useI18n();
   const { header, prepareNavigation } = useDashboardNavigation(page, locale);
-  const route = `${locale}/${page}/${pipelineSection}/${fromPage ?? ""}`;
+  const route = `${locale}/${page}/${pipelineSection}/${salesOperationSection}/${fromPage ?? ""}`;
   const [disclosure, setDisclosure] = useState<{
     route: string;
     kind: Disclosure;
@@ -252,7 +257,9 @@ export function DashboardShell({
     href: pagePath(locale, target),
     label: tr(label),
     current: active
-      ? page === target && (!pipeline || pipelineSection === "overview")
+      ? page === target &&
+        (!pipeline || pipelineSection === "overview") &&
+        (page !== "sales-operations" || salesOperationSection === "overview")
         ? "page"
         : "location"
       : undefined,
@@ -304,7 +311,13 @@ export function DashboardShell({
             label: pipelineSectionLabels[section],
             active: pipelineSection === section,
           }))
-        : [];
+        : page === "sales-operations" && canAccessPage(user, page)
+          ? salesOperationSections.map((section) => ({
+              href: salesOperationSectionPath(locale, section),
+              label: `salesOps.section.${section}` as const,
+              active: salesOperationSection === section,
+            }))
+          : [];
   const currentModule = moduleLinks.find(({ current }) => current)?.label;
   const showImport =
     sourceWorkspace === "sales" &&
@@ -414,7 +427,11 @@ export function DashboardShell({
           <nav
             className="topnav"
             aria-label={tr(
-              page === "pipeline" ? "pipeline.title" : "nav.performance",
+              page === "pipeline"
+                ? "pipeline.title"
+                : page === "sales-operations"
+                  ? "nav.salesOperations"
+                  : "nav.performance",
             )}
           >
             <span className="topnav-links">
@@ -425,7 +442,8 @@ export function DashboardShell({
                   scroll={false}
                   aria-current={active ? "page" : undefined}
                   onNavigate={() => {
-                    if (!active)
+                    if (page === "sales-operations") navigate(href);
+                    else if (!active)
                       window.scrollTo({ top: 0, behavior: "instant" });
                   }}
                 >

@@ -3,6 +3,7 @@ import { isoDate, pipelineFx, weekStart } from "./pipeline";
 import type { SalesOperationsSnapshot } from "./sales-operations-types";
 import { teamReportingName } from "./team-actuals";
 import type { Store } from "./types";
+import type { OperationsInvoiceFollowUp } from "./sales-operations-invoice-follow-up";
 import { operationsStages } from "./sales-operations-workflow-types";
 import type {
   OperationsEntity,
@@ -162,6 +163,7 @@ export function operationsWorkflowView(
 export type OperationsWorkflowView = NonNullable<
   ReturnType<typeof operationsWorkflowView>
 > & {
+  invoiceFollowUp?: OperationsInvoiceFollowUp;
   arBalances?: {
     entity: OperationsEntity;
     dates: string[];
@@ -191,6 +193,7 @@ export function filterOperationsWorkflow(
   return {
     ...workflow,
     entities: [entity],
+    invoiceFollowUp: undefined,
     arBalances: workflow.arBalances?.filter((row) => row.entity === entity),
     stages: {
       orders: forEntity("orders"),

@@ -21,6 +21,7 @@ import {
 } from "@/lib/sales-operations-workflow";
 import { defaultReceivablesFilters, getReceivables } from "@/lib/receivables";
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
+import { hasOperationsInvoiceFollowUpAccess } from "@/lib/sales-operations-invoice-follow-up";
 
 const ddc = entities.find(({ id }) => id === "ddc")!;
 const dehk = entities.find(({ id }) => id === "dhk")!;
@@ -77,7 +78,13 @@ export async function GET(request: Request) {
         ok: true,
         publishable,
         data: null,
-        workflow: workflow && { ...workflow, arBalances },
+        workflow: workflow && {
+          ...workflow,
+          arBalances,
+          invoiceFollowUp: hasOperationsInvoiceFollowUpAccess(user)
+            ? state.salesOperationsInvoiceFollowUp
+            : undefined,
+        },
       };
     }
     if (!canSeeDdc) throw new ApiError(403, "common.noAccess");

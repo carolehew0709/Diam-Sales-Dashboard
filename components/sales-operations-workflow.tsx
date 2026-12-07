@@ -21,6 +21,7 @@ import {
 import { useI18n } from "./i18n-provider";
 import { opsCurrencyLabel } from "./sales-operations-register";
 import { SalesOperationsTrend } from "./sales-operations-trends";
+import { SalesOperationsInvoiceFollowUp } from "./sales-operations-invoice-follow-up";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
 
@@ -204,6 +205,9 @@ export function SalesOperationsWorkflow({
           <strong>{number.format(arTotal)} kEUR</strong>
           {arDates.length > 0 && <small>{arDates.join(" · ")}</small>}
         </p>
+      )}
+      {data.invoiceFollowUp && (
+        <SalesOperationsInvoiceFollowUp data={data.invoiceFollowUp} />
       )}
       <details className={styles.sourceDetails}>
         <summary>{tr("salesOps.currencyBasis")}</summary>

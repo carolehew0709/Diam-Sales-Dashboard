@@ -232,6 +232,7 @@ export type Store = {
   monthlyTargets?: MonthlyTarget[];
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;
   salesOperationsWorkflow?: import("./sales-operations-workflow-types").OperationsWorkflowSources;
+  salesOperationsInvoiceFollowUp?: import("./sales-operations-invoice-follow-up").OperationsInvoiceFollowUp;
   pipelineSnapshots?: import("./pipeline").PipelineSnapshot[];
   monthlySalesCloses?: MonthlySalesClose[];
   teamActualData?: TeamActualData;

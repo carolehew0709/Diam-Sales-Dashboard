@@ -100,6 +100,71 @@
   color: var(--muted);
 }
 
+.invoiceFollowUp {
+  display: grid;
+  gap: 20px;
+  border-top: 2px solid var(--gold);
+}
+
+.invoiceFollowUp h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.invoiceFollowUp > div {
+  min-width: 0;
+}
+
+.invoiceFollowUp [role="region"] {
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  scrollbar-width: thin;
+}
+
+.invoiceFollowUp [role="region"]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.invoiceFollowUp :is(td, thead th:not(:first-child)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.invoiceFollowUp :is(td, th) {
+  white-space: nowrap;
+}
+
+.invoiceFollowUp tfoot {
+  font-weight: 700;
+  background: var(--panel-soft);
+}
+
+.invoiceFollowUp tfoot :is(th, td) {
+  border-top: 1px solid var(--line);
+}
+
+.negativeGap {
+  color: #a3433c;
+}
+
+.shippedFollowUp {
+  width: min(100%, 760px);
+}
+
+@media (max-width: 640px) {
+  .invoiceFollowUp tr > th:first-child {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    box-shadow: 1px 0 var(--line-soft);
+  }
+
+  .invoiceFollowUp :is(thead, tfoot) tr > th:first-child {
+    background: var(--panel-soft);
+  }
+}
+
 .documentDetails > summary {
   width: fit-content;
   font-weight: 650;

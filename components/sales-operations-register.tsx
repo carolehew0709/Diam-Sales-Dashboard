@@ -17,7 +17,6 @@ export const registerStages = [
   "shipments",
   "receivables",
   "invoiceReferences",
-  "payments",
 ] as const;
 export type RegisterStage = (typeof registerStages)[number];
 export const opsCurrencyLabel = {
@@ -36,18 +35,7 @@ type RegisterProps = {
 };
 type DocumentRow =
   | SalesOperationsView["shipmentRegister"][number]
-  | SalesOperationsView["receivableRegister"][number]
-  | SalesOperationsView["paymentRegister"][number];
-
-const dateColumn: Record<
-  RegisterStage,
-  "date" | "receivableDate" | "receiptDate"
-> = {
-  shipments: "date",
-  receivables: "receivableDate",
-  invoiceReferences: "receivableDate",
-  payments: "receiptDate",
-};
+  | SalesOperationsView["receivableRegister"][number];
 
 export function DocumentRegister({
   stage,
@@ -62,15 +50,15 @@ export function DocumentRegister({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const invoiceView = stage === "invoiceReferences";
-  const dateLabel = tr(`salesOps.${dateColumn[stage]}`);
+  const dateLabel = tr(
+    stage === "shipments" ? "salesOps.date" : "salesOps.receivableDate",
+  );
   const rows: DocumentRow[] = (
     stage === "shipments"
       ? data.shipmentRegister
-      : stage === "payments"
-        ? data.paymentRegister
-        : invoiceView
-          ? data.receivableRegister.filter((row) => row.invoices.length)
-          : data.receivableRegister
+      : invoiceView
+        ? data.receivableRegister.filter((row) => row.invoices.length)
+        : data.receivableRegister
   ).filter((row) => currency === "all" || row.currency === currency);
   const weeks = [...new Set(rows.map(({ date }) => opsWeek(date)))]
     .sort()
@@ -84,11 +72,7 @@ export function DocumentRegister({
       if (week && opsWeek(row.date) !== week) return false;
       if (customer && !row.customers.includes(customer)) return false;
       const identifiers =
-        "receipt" in row
-          ? [row.receipt, row.receivable]
-          : "invoices" in row
-            ? [row.document, ...row.invoices]
-            : [row.document];
+        "invoices" in row ? [row.document, ...row.invoices] : [row.document];
       return (
         invoiceView ||
         !search ||
@@ -144,16 +128,7 @@ export function DocumentRegister({
             "unsettledAmount",
             "settlementStatus",
           ] as const)
-        : stage === "payments"
-          ? ([
-              "receiptDocument",
-              "receivables",
-              "currency",
-              "receivedAmount",
-              "settledAmount",
-              "sourceEntry",
-            ] as const)
-          : (["invoiceNumbers", "receivables"] as const);
+        : (["invoiceNumbers", "receivables"] as const);
   const displayRows = invoiceView
     ? [...invoiceGroups]
         .slice(page * pageSize, (page + 1) * pageSize)
@@ -177,20 +152,6 @@ export function DocumentRegister({
           row.customers.join(" · ") || "—",
           reference(row.orders),
         ];
-        if ("receipt" in row)
-          return {
-            key: `${row.receipt}/${row.receivable}/${row.receivableEntry}`,
-            cells: [
-              row.receipt,
-              row.date,
-              row.receivable,
-              code,
-              money(row.received, row.currency),
-              money(row.settled, row.currency),
-              row.receivableEntry,
-              ...context,
-            ],
-          };
         if ("invoices" in row)
           return {
             key: row.document,

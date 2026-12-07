@@ -9,7 +9,7 @@ import {
 import { storage, storageStatus } from "@/lib/storage";
 import { parseSalesOperations } from "@/lib/sales-operations-parser";
 import {
-  opsExportKinds,
+  opsRequiredExportKinds,
   type SalesOperationsSnapshot,
 } from "@/lib/sales-operations-types";
 import { archiveWorkbook } from "@/lib/workbook-intake";
@@ -18,13 +18,16 @@ import {
   operationsAmountKEUR,
   operationsSumKEUR,
   operationsWorkflowView,
+  type OperationsArBalances,
 } from "@/lib/sales-operations-workflow";
-import { defaultReceivablesFilters, getReceivables } from "@/lib/receivables";
+import { isExcludedDdcInvoice } from "@/lib/receivables";
+import { receivablesAgingSnapshots } from "@/lib/receivables-trends";
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
 import { hasOperationsInvoiceFollowUpAccess } from "@/lib/sales-operations-invoice-follow-up";
 
 const ddc = entities.find(({ id }) => id === "ddc")!;
 const dehk = entities.find(({ id }) => id === "dhk")!;
+const arEntityIds = { DDC: ddc.id, DEHK: dehk.id };
 const canPublishOperations = (user: User) =>
   canAccessModule(user, "sales-operations") && canPublish(user, ddc);
 const maxUpload = 20 * 1024 * 1024;
@@ -45,40 +48,57 @@ export async function GET(request: Request) {
     )
       throw new ApiError(403, "common.noAccess");
     const state = await storage.read();
-    const snapshot = state.salesOperations;
+    const snapshot = canSeeDdc ? state.salesOperations : undefined;
     const publishable = storageStatus().writable && canPublish(user, ddc);
-    if (wantsWorkflow && state.salesOperationsWorkflow) {
-      const scopes: OperationsEntity[] = [];
-      if (canSeeDdc) scopes.push("DDC");
-      if (canSeeDehk) scopes.push("DEHK");
-      const workflow = operationsWorkflowView(
-        state.salesOperationsWorkflow,
-        snapshot,
-        scopes,
-        state.teamActualData,
+    const scopes: OperationsEntity[] = [];
+    if (canSeeDdc) scopes.push("DDC");
+    if (canSeeDehk) scopes.push("DEHK");
+    const sources = state.salesOperationsWorkflow;
+    const workflow =
+      wantsWorkflow && sources
+        ? operationsWorkflowView(
+            { ...sources, receipts: [] },
+            snapshot,
+            scopes,
+            state.teamActualData,
+          )
+        : null;
+    let arBalances: OperationsArBalances | undefined;
+    if (wantsWorkflow && canAccessModule(user, "ar-aging")) {
+      const arScopes = snapshot && !workflow ? ["DDC"] as const : scopes;
+      const through =
+        workflow?.asOf ??
+        snapshot?.asOf ??
+        new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const firstYear = Number(
+        (workflow?.from ?? snapshot?.from ?? through).slice(0, 4),
       );
-      const arBalances = canAccessModule(user, "ar-aging")
-        ? scopes.map((entity) => {
-            const ar = getReceivables(state, user, {
-              ...defaultReceivablesFilters,
-              bu: entity,
-            });
-            return {
-              entity,
-              dates: ar.asOfDates,
-              kEUR: operationsSumKEUR(
-                ar.totals.map((row) =>
-                  operationsAmountKEUR(row.ar, row.currency),
-                ),
-              ),
-            };
-          })
-        : undefined;
+      const history = receivablesAgingSnapshots(
+        state,
+        arScopes.map((entity) => arEntityIds[entity]),
+        `${firstYear - 1}-12-01`,
+        through,
+      );
+      arBalances = Object.fromEntries(
+        arScopes.map((entity) => [
+          entity,
+          [...(history.get(arEntityIds[entity]) ?? [])].map(([date, rows]) => ({
+            date,
+            kEUR: operationsSumKEUR(
+              rows
+                .filter((row) => !isExcludedDdcInvoice(row))
+                .map((row) => operationsAmountKEUR(row.amount, row.currency)),
+            ),
+          })),
+        ]),
+      );
+    }
+    if (workflow) {
       return {
         ok: true,
         publishable,
         data: null,
-        workflow: workflow && {
+        workflow: {
           ...workflow,
           arBalances,
           invoiceFollowUp: hasOperationsInvoiceFollowUpAccess(user)
@@ -87,7 +107,6 @@ export async function GET(request: Request) {
         },
       };
     }
-    if (!canSeeDdc) throw new ApiError(403, "common.noAccess");
     const order = params.get("order");
     const originalPricingAvailable = Boolean(
       snapshot?.originalPricing && canView(user, dehk),
@@ -99,6 +118,7 @@ export async function GET(request: Request) {
         ok: true,
         publishable,
         originalPricingAvailable,
+        arBalances,
         data:
           snapshot?.entityId === "ddc"
             ? salesOperationsView(
@@ -134,22 +154,27 @@ export async function POST(request: Request) {
     const form = await request.formData().catch(() => {
       throw new ApiError(400, "salesOps.importFiles");
     });
-    const files = opsExportKinds.map((kind) => form.get(kind));
     const isWorkbook = (file: FormDataEntryValue | null): file is File =>
       file instanceof File && file.size > 0 && /\.xlsx$/i.test(file.name);
+    const files = opsRequiredExportKinds.map((kind) => form.get(kind));
+    const receiptFile = form.get("receipts");
     if (
       !files.every(isWorkbook) ||
-      files.reduce((total, file) => total + file.size, 0) > maxUpload
+      (receiptFile !== null && !isWorkbook(receiptFile)) ||
+      files.reduce((total, file) => total + file.size, 0) +
+        (receiptFile?.size ?? 0) > maxUpload
     )
       throw new ApiError(400, "salesOps.importFiles");
     const load = async (file: File) => ({
       file: file.name,
       bytes: Buffer.from(await file.arrayBuffer()),
     });
-    const [summary, detail, receivables, receipts] = await Promise.all(
-      files.map(load),
-    );
-    const workbooks = [summary, detail, receivables, receipts];
+    const [[summary, detail, receivables], receipts] = await Promise.all([
+      Promise.all(files.map(load)),
+      receiptFile ? load(receiptFile) : undefined,
+    ]);
+    const workbooks = [summary, detail, receivables];
+    if (receipts) workbooks.push(receipts);
     let next: SalesOperationsSnapshot;
     try {
       next = parseSalesOperations(summary, detail, receivables, receipts);

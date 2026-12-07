@@ -129,7 +129,7 @@ export function parseSalesOperations(
   summary: Workbook,
   detail: Workbook,
   finance: Workbook,
-  receipts: Workbook,
+  receipts?: Workbook,
   {
     projectDdc = false,
     reviewedShipmentDetail = false,
@@ -176,23 +176,6 @@ export function parseSalesOperations(
     },
     1,
   );
-  const rv = worksheet(
-    receipts,
-    {
-      A: "*单据编号",
-      U: "*收款金额",
-    },
-    1,
-  );
-  const receiptColumns = receiptLayouts.find(
-    ({ received, settled, entry, source }) =>
-      text(rv.value(received, 1)) === "实收金额" &&
-      text(rv.value(settled, 1)) === "已核销金额" &&
-      text(rv.value(entry, 1)) === "源单分录ID" &&
-      text(rv.value(source, 1)) === "源单编码",
-  );
-  if (!receiptColumns)
-    throw new Error(`${receipts.file}: unrecognized ERP receipt detail layout`);
   const window = (value: Values) =>
     text(value("A", 2)).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
   const [from, asOf] = window(ss.value);
@@ -400,6 +383,46 @@ export function parseSalesOperations(
   for (const [id, options] of teams)
     if (options.size === 1) lines.get(id)!.team = [...options][0];
 
+  const receiptData = receipts && receiptAllocations(receipts, receivables);
+  return {
+    entityId: "ddc",
+    from,
+    asOf,
+    sources: [
+      ss.source,
+      dd.source,
+      ar.source,
+      ...(receiptData ? [receiptData.source] : []),
+    ],
+    lines: [...lines.values()],
+    shipments,
+    receivables: [...receivables.values()],
+    receivableLinks: [...links.values()],
+    payments: receiptData?.payments ?? [],
+  };
+}
+
+function receiptAllocations(
+  workbook: Workbook,
+  receivables: ReadonlyMap<string, OpsReceivable>,
+) {
+  const rv = worksheet(
+    workbook,
+    {
+      A: "*单据编号",
+      U: "*收款金额",
+    },
+    1,
+  );
+  const receiptColumns = receiptLayouts.find(
+    ({ received, settled, entry, source }) =>
+      text(rv.value(received, 1)) === "实收金额" &&
+      text(rv.value(settled, 1)) === "已核销金额" &&
+      text(rv.value(entry, 1)) === "源单分录ID" &&
+      text(rv.value(source, 1)) === "源单编码",
+  );
+  if (!receiptColumns)
+    throw new Error(`${workbook.file}: unrecognized ERP receipt detail layout`);
   const payments: OpsPayment[] = [],
     paymentEntries = new Set<string>();
   for (let row = 2; row <= rv.last; row++) {
@@ -437,15 +460,5 @@ export function parseSalesOperations(
       sourceRow: row,
     });
   }
-  return {
-    entityId: "ddc",
-    from,
-    asOf,
-    sources: [ss.source, dd.source, ar.source, rv.source],
-    lines: [...lines.values()],
-    shipments,
-    receivables: [...receivables.values()],
-    receivableLinks: [...links.values()],
-    payments,
-  };
+  return { source: rv.source, payments };
 }

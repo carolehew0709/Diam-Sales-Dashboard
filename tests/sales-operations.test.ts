@@ -13,6 +13,7 @@ import type {
 } from "../lib/sales-operations-types";
 import {
   filterOperationsWorkflow,
+  operationsArPeriods,
   operationsPeriods,
   operationsReportingWeeks,
   operationsStageTotals,
@@ -355,7 +356,7 @@ test("reporting weeks use covered intervals and period totals preserve scope and
     from: "2026-06-01",
     asOf: "2026-10-14",
     entities: ["DDC", "DEHK"],
-    arBalances: [{ entity: "DDC", dates: ["2026-10-01"], kEUR: 900 }],
+    arBalances: { DDC: [{ date: "2026-10-01", kEUR: 900 }], DEHK: [] },
     stages: {
       orders: emptyStage,
       shipments: emptyStage,
@@ -410,6 +411,35 @@ test("reporting weeks use covered intervals and period totals preserve scope and
   assert.equal(operationsPeriods(dehk, "receipts").month.kEUR, 6);
   assert.equal(operationsPeriods(dehk, "receipts", "2026-10-11").month.hasSource, false);
   assert.equal(operationsPeriods(dehk, "shipments").month.kEUR, null);
+});
+
+test("AR cards use dated balances, with a single prior-month fallback by scope", () => {
+  const history = {
+    DDC: [
+      { date: "2026-10-31", kEUR: 900 },
+      { date: "2026-11-30", kEUR: 1_000 },
+      { date: "2026-12-10", kEUR: 0 },
+    ],
+    DEHK: [{ date: "2026-10-31", kEUR: 2_000 }],
+  };
+  const fallback = operationsArPeriods(history, "2026-12-07");
+  assert.equal(fallback.ytd.kEUR, 3_000);
+  assert.equal(fallback.month.month, "2026-11");
+  assert.equal(fallback.month.kEUR, 1_000);
+  assert.equal(fallback.month.fallback, true);
+  assert.equal(fallback.month.rows[1].snapshot, undefined);
+
+  const current = operationsArPeriods(history, "2026-12-10");
+  assert.equal(current.ytd.kEUR, 2_000);
+  assert.equal(current.month.month, "2026-12");
+  assert.equal(current.month.kEUR, 0);
+  assert.equal(current.month.fallback, false);
+
+  const previousYear = operationsArPeriods(history, "2027-01-04");
+  assert.equal(previousYear.ytd.kEUR, null);
+  assert.equal(previousYear.month.month, "2026-12");
+  assert.equal(previousYear.month.kEUR, 0);
+  assert.equal(operationsArPeriods(history, "2027-02-07").month.kEUR, null);
 });
 
 test("periods use January in later years and keep explicit zero amounts", () => {

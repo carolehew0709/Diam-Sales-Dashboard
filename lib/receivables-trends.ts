@@ -7,15 +7,12 @@ import {
 } from "./receivables-types";
 import type { Store, User } from "./types";
 
-export function getReceivablesTrends(state: Store, user: User, today: string) {
-  const year = Number(today.slice(0, 4));
-  const months = Array.from(
-    { length: Number(today.slice(5, 7)) },
-    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
-  );
-  const allowed = entities.filter(
-    (entity) => ["dhk", "ddc"].includes(entity.id) && canView(user, entity),
-  );
+export function receivablesAgingSnapshots(
+  state: Store,
+  entityIds: string[],
+  from: string,
+  through: string,
+) {
   const dates = new Map<string, Map<string, ReceivableRecord[]>>();
   const addSnapshot = (records: ReceivableRecord[]) => {
     const snapshot = new Map<string, Map<string, ReceivableRecord[]>>();
@@ -24,9 +21,9 @@ export function getReceivablesTrends(state: Store, user: User, today: string) {
       if (
         row.category !== "invoice" ||
         !date ||
-        date > today ||
-        !months.includes(date.slice(0, 7)) ||
-        !allowed.some((entity) => entity.id === row.entityId)
+        date < from ||
+        date > through ||
+        !entityIds.includes(row.entityId)
       )
         continue;
       const byDate = snapshot.get(row.entityId) ?? new Map();
@@ -57,6 +54,24 @@ export function getReceivablesTrends(state: Store, user: User, today: string) {
     );
   }
   addSnapshot(state.receivables ?? []);
+  return dates;
+}
+
+export function getReceivablesTrends(state: Store, user: User, today: string) {
+  const year = Number(today.slice(0, 4));
+  const months = Array.from(
+    { length: Number(today.slice(5, 7)) },
+    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
+  );
+  const allowed = entities.filter(
+    (entity) => ["dhk", "ddc"].includes(entity.id) && canView(user, entity),
+  );
+  const dates = receivablesAgingSnapshots(
+    state,
+    allowed.map(({ id }) => id),
+    `${year}-01-01`,
+    today,
+  );
   const panels = allowed.flatMap((entity) => {
     const byDate =
       dates.get(entity.id) ?? new Map<string, ReceivableRecord[]>();

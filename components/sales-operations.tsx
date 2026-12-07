@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardList, PackageOpen, Truck, Wallet } from "lucide-react";
+import { ClipboardList, PackageOpen, Truck } from "lucide-react";
 import {
   opsWeekNumber,
   type SalesOperationsView,
@@ -11,6 +11,7 @@ import type {
   OpsValueCurrency,
 } from "@/lib/sales-operations-types";
 import { useI18n } from "./i18n-provider";
+import { SalesOperationsArBalanceCards } from "./sales-operations-ar-balance";
 import { SalesOperationsOrderDialog } from "./sales-operations-order-dialog";
 import { SalesOperationsImport } from "./sales-operations-import";
 import { SalesOperationsWorkflow } from "./sales-operations-workflow";
@@ -50,6 +51,8 @@ function SalesOperationsOverview() {
   const { tr, locale } = useI18n();
   const [data, setData] = useState<SalesOperationsView | null>();
   const [workflow, setWorkflow] = useState<OperationsWorkflowView | null>(null);
+  const [arBalances, setArBalances] =
+    useState<OperationsWorkflowView["arBalances"]>();
   const [entity, setEntity] = useState<OperationsEntity | "">("");
   const filteredWorkflow = useMemo(
     () => workflow && filterOperationsWorkflow(workflow, entity),
@@ -79,6 +82,7 @@ function SalesOperationsOverview() {
         if (!controller.signal.aborted) {
           setData(result.data);
           setWorkflow(result.workflow ?? null);
+          setArBalances(result.arBalances);
           setError(undefined);
           setPublishable(result.publishable === true);
           setPricingAvailable(result.originalPricingAvailable === true);
@@ -227,9 +231,21 @@ function SalesOperationsOverview() {
       ) : filteredWorkflow ? (
         <SalesOperationsWorkflow data={filteredWorkflow} />
       ) : !data ? (
-        <p role="status" className={styles.panel}>
-          {tr(data === undefined ? "auth.loading" : "salesOps.empty")}
-        </p>
+        <>
+          {arBalances && (
+            <section className={`${styles.metrics} ${ops.metricGrid}`}>
+              <SalesOperationsArBalanceCards
+                balances={arBalances}
+                through={new Date(Date.now() + 8 * 60 * 60 * 1000)
+                  .toISOString()
+                  .slice(0, 10)}
+              />
+            </section>
+          )}
+          <p role="status" className={styles.panel}>
+            {tr(data === undefined ? "auth.loading" : "salesOps.empty")}
+          </p>
+        </>
       ) : (
         <>
           <p className={ops.valuationNote}>{tr("salesOps.legacySource")}</p>
@@ -241,7 +257,12 @@ function SalesOperationsOverview() {
               })}
             </p>
           )}
-          <OpsSummary data={data} totals={currencyTotals} currency={currency} />
+          <OpsSummary
+            data={data}
+            totals={currencyTotals}
+            currency={currency}
+            arBalances={arBalances}
+          />
           {!data.coverage && hasGroupOrders && (
             <p className={ops.groupSource}>{tr("salesOps.groupSource")}</p>
           )}
@@ -413,10 +434,12 @@ function OpsSummary({
   data,
   totals,
   currency,
+  arBalances,
 }: {
   data: SalesOperationsView;
   totals: SalesOperationsView["currencies"];
   currency: OpsValueCurrency | "all";
+  arBalances: OperationsWorkflowView["arBalances"];
 }) {
   const { tr, locale } = useI18n();
   const number = new Intl.NumberFormat(locale);
@@ -455,21 +478,6 @@ function OpsSummary({
       Icon: PackageOpen,
       caption: tr("salesOps.knownSnapshot", { asOf: data.asOf }),
     },
-    {
-      key: "matchedCash",
-      measure: "matchedCash",
-      Icon: Wallet,
-      caption: tr("salesOps.receiptCoverage", {
-        receipts:
-          currency === "all" || data.coverage
-            ? data.receiptCount
-            : (totals[0]?.receiptCount ?? 0),
-        receivables:
-          currency === "all" || data.coverage
-            ? data.paymentReceivables
-            : (totals[0]?.paymentReceivables ?? 0),
-      }),
-    },
   ] as const;
   return (
     <section
@@ -477,15 +485,11 @@ function OpsSummary({
       aria-label={tr("salesOps.orderSummary")}
     >
       {cards.map(({ key, measure, Icon, caption }) => {
-        const values =
-          measure === "matchedCash" && data.coverage
-            ? data.receiptTotals.map((row) =>
-                operationsAmountKEUR(row.matchedCash, row.currency),
-              )
-            : displayedAmounts.map((row) =>
-                operationsAmountKEUR(row[measure], row.currency),
-              );
-        const value = operationsSumKEUR(values);
+        const value = operationsSumKEUR(
+          displayedAmounts.map((row) =>
+            operationsAmountKEUR(row[measure], row.currency),
+          ),
+        );
         return (
           <article key={key} className={`${styles.metric} ${ops.metricCard}`}>
             <header className={ops.metricHeading}>
@@ -517,6 +521,7 @@ function OpsSummary({
           </article>
         );
       })}
+      <SalesOperationsArBalanceCards balances={arBalances} through={data.asOf} />
     </section>
   );
 }

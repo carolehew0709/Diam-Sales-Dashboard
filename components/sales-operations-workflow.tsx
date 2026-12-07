@@ -1,36 +1,31 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CalendarRange, FileText, Truck, Wallet, X } from "lucide-react";
+import { CalendarRange, FileText, Truck, X } from "lucide-react";
 import { pipelineFx } from "@/lib/pipeline";
 import { opsWeek, opsWeekNumber } from "@/lib/sales-operations";
-import {
-  operationsStages,
-  type OperationsStage,
-  type OperationsWorkflowRecord,
-} from "@/lib/sales-operations-workflow-types";
+import type { OperationsWorkflowRecord } from "@/lib/sales-operations-workflow-types";
 import {
   operationsStageTotals,
   operationsAmountKEUR,
   operationsPeriods,
   operationsReportingWeeks,
-  operationsSumKEUR,
   operationsYearStart,
   type OperationsWorkflowView,
 } from "@/lib/sales-operations-workflow";
 import { useI18n } from "./i18n-provider";
 import { opsCurrencyLabel } from "./sales-operations-register";
+import { SalesOperationsArBalanceCards } from "./sales-operations-ar-balance";
 import { SalesOperationsTrend } from "./sales-operations-trends";
 import { SalesOperationsInvoiceFollowUp } from "./sales-operations-invoice-follow-up";
 import styles from "./commercial.module.css";
 import ops from "./sales-operations.module.css";
 
-const summaryStages = operationsStages.filter((stage) => stage !== "orders");
+const summaryStages = ["shipments", "invoices"] as const;
 const stageIcons = {
   orders: CalendarRange,
   shipments: Truck,
   invoices: FileText,
-  receipts: Wallet,
 };
 const periodCards = [
   ["orders", "ytd", "salesOps.ytdOrders"],
@@ -39,8 +34,6 @@ const periodCards = [
   ["shipments", "month", "salesOps.monthShipments"],
   ["invoices", "ytd", "salesOps.ytdInvoices"],
   ["invoices", "month", "salesOps.monthInvoices"],
-  ["receipts", "ytd", "salesOps.ytdReceipts"],
-  ["receipts", "month", "salesOps.monthReceipts"],
 ] as const;
 const pageSize = 20;
 
@@ -65,15 +58,11 @@ export function SalesOperationsWorkflow({
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${through}T00:00:00Z`));
-  const arTotal = operationsSumKEUR(
-    data.arBalances?.map(({ kEUR }) => kEUR) ?? [],
-  );
-  const arDates = [
-    ...new Set(data.arBalances?.flatMap(({ dates }) => dates)),
-  ].sort();
-  const metrics = Object.fromEntries(
-    operationsStages.map((key) => [key, operationsPeriods(data, key, through)]),
-  ) as Record<OperationsStage, ReturnType<typeof operationsPeriods>>;
+  const metrics = {
+    orders: operationsPeriods(data, "orders", through),
+    shipments: operationsPeriods(data, "shipments", through),
+    invoices: operationsPeriods(data, "invoices", through),
+  };
   return (
     <>
       <div className={ops.periodControls}>
@@ -198,14 +187,11 @@ export function SalesOperationsWorkflow({
             </article>
           );
         })}
+        <SalesOperationsArBalanceCards
+          balances={data.arBalances}
+          through={through}
+        />
       </section>
-      {arTotal !== null && (
-        <p className={ops.arBalance}>
-          <span>{tr("salesOps.receiptArBalance")}</span>
-          <strong>{number.format(arTotal)} kEUR</strong>
-          {arDates.length > 0 && <small>{arDates.join(" · ")}</small>}
-        </p>
-      )}
       {data.invoiceFollowUp && (
         <SalesOperationsInvoiceFollowUp data={data.invoiceFollowUp} />
       )}
@@ -258,7 +244,7 @@ function WorkflowRegister({
   through,
 }: {
   data: OperationsWorkflowView;
-  stage: Exclude<OperationsStage, "orders">;
+  stage: (typeof summaryStages)[number];
   through: string;
 }) {
   const { tr, locale } = useI18n();

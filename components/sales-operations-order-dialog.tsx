@@ -199,29 +199,6 @@ export function SalesOperationsOrderDialog({
             empty={tr("salesOps.noReceivable")}
             note={tr("salesOps.invoiceCaveat")}
           />
-          <DetailTable
-            title={tr("salesOps.matchedCash")}
-            headers={[
-              tr("salesOps.receiptDocument"),
-              tr("salesOps.document"),
-              tr("salesOps.date"),
-              tr("salesOps.currency"),
-              tr("salesOps.receivedAmount"),
-              tr("salesOps.settledAmount"),
-              tr("salesOps.sourceEntry"),
-            ]}
-            rows={detail.payments.map((row) => [
-              row.receipt,
-              row.receivable,
-              row.date,
-              currency(row.currency),
-              money(row.received, row.currency),
-              money(row.settled, row.currency),
-              row.receivableEntry,
-            ])}
-            empty={tr("salesOps.noPaymentMatch")}
-            note={tr("salesOps.paymentCaveat")}
-          />
         </>
       )}
     </dialog>

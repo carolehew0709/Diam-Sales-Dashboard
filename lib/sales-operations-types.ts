@@ -18,12 +18,13 @@ export type OpsOriginalPricing = {
   prices: OpsOriginalPrice[];
 };
 
-export const opsExportKinds = [
+export const opsRequiredExportKinds = [
   "summary",
   "detail",
   "receivables",
-  "receipts",
 ] as const;
+
+export const opsExportKinds = [...opsRequiredExportKinds, "receipts"] as const;
 
 export type OpsOrderLine = {
   order: string;

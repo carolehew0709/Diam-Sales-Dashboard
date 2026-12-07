@@ -1,5 +1,5 @@
 import { isDehkOrder, opsLineKey } from "./sales-operations-pricing";
-import { isoDate, pipelineFx, weekStart } from "./pipeline";
+import { isoDate, pipelineFx, previousMonth, weekStart } from "./pipeline";
 import type { SalesOperationsSnapshot } from "./sales-operations-types";
 import { teamReportingName } from "./team-actuals";
 import type { Store } from "./types";
@@ -172,15 +172,16 @@ export function operationsWorkflowView(
   };
 }
 
+type OperationsArSnapshot = { date: string; kEUR: number | null };
+export type OperationsArBalances = Partial<
+  Record<OperationsEntity, OperationsArSnapshot[]>
+>;
+
 export type OperationsWorkflowView = NonNullable<
   ReturnType<typeof operationsWorkflowView>
 > & {
   invoiceFollowUp?: OperationsInvoiceFollowUp;
-  arBalances?: {
-    entity: OperationsEntity;
-    dates: string[];
-    kEUR: number | null;
-  }[];
+  arBalances?: OperationsArBalances;
 };
 
 export function filterOperationsWorkflow(
@@ -206,7 +207,9 @@ export function filterOperationsWorkflow(
     ...workflow,
     entities: [entity],
     invoiceFollowUp: undefined,
-    arBalances: workflow.arBalances?.filter((row) => row.entity === entity),
+    arBalances: workflow.arBalances && {
+      [entity]: workflow.arBalances[entity] ?? [],
+    },
     stages: {
       orders: forEntity("orders"),
       shipments: forEntity("shipments"),
@@ -229,6 +232,48 @@ export function operationsAmountKEUR(
 export function operationsSumKEUR(amounts: (number | null)[]) {
   const known = amounts.filter((amount): amount is number => amount !== null);
   return known.length ? known.reduce((sum, amount) => sum + amount, 0) : null;
+}
+
+export function operationsArPeriods(
+  balances: OperationsArBalances,
+  through: string,
+) {
+  const year = through.slice(0, 4);
+  const month = through.slice(0, 7);
+  const entities = Object.entries(balances).map(([entity, snapshots]) => ({
+    entity,
+    snapshots: snapshots.filter(({ date }) => date <= through),
+  }));
+  const monthInScope = entities.some(({ snapshots }) =>
+    snapshots.some(({ date }) => date.startsWith(month)),
+  );
+  const monthForBalance = monthInScope ? month : previousMonth(month);
+  const latest = (prefix: string) => {
+    const rows = entities.map(({ entity, snapshots }) => ({
+      entity,
+      snapshot: snapshots.reduce<OperationsArSnapshot | undefined>(
+        (newest, row) =>
+          row.date.startsWith(prefix) && (!newest || row.date > newest.date)
+            ? row
+            : newest,
+        undefined,
+      ),
+    }));
+    return {
+      rows,
+      kEUR: operationsSumKEUR(
+        rows.map(({ snapshot }) => snapshot?.kEUR ?? null),
+      ),
+    };
+  };
+  return {
+    ytd: latest(year),
+    month: {
+      ...latest(monthForBalance),
+      month: monthForBalance,
+      fallback: !monthInScope,
+    },
+  };
 }
 
 export const operationsReportingStart = "2026-07-01";

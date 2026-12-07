@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { SalesOperationsView } from "@/lib/sales-operations";
-import { opsExportKinds } from "@/lib/sales-operations-types";
+import { opsRequiredExportKinds } from "@/lib/sales-operations-types";
 import { isMessageKey } from "@/lib/i18n";
 import { useI18n } from "./i18n-provider";
 import { opsCurrencyLabel } from "./sales-operations-register";
@@ -16,7 +16,6 @@ type ImportSummary = Pick<
   | "shipmentCount"
   | "receivableCount"
   | "invoiceCount"
-  | "receiptCount"
   | "missingOrderAmounts"
   | "currencies"
 > & { orders: number };
@@ -89,7 +88,6 @@ export function SalesOperationsImport({
           summary.shipmentCount,
           summary.receivableCount,
           summary.invoiceCount,
-          summary.receiptCount,
           summary.missingOrderAmounts,
         ]
       : [],
@@ -112,7 +110,7 @@ export function SalesOperationsImport({
         }}
       >
         <fieldset className={ops.importFields} disabled={!!pending}>
-          {opsExportKinds.map((kind) => (
+          {opsRequiredExportKinds.map((kind) => (
             <label key={kind} className={ops.field}>
               {tr(`salesOps.import.${kind}`)}
               <input type="file" name={kind} accept=".xlsx" required />
@@ -149,7 +147,6 @@ export function SalesOperationsImport({
                     "shipmentCount",
                     "receivables",
                     "invoiceReferences",
-                    "payments",
                     "missingAmountCount",
                   ] as const
                 ).map((metric, i) => (
@@ -167,7 +164,7 @@ export function SalesOperationsImport({
                     ].map((row) => row.currency),
                   ),
                 ].flatMap((currency) =>
-                  (["ordered", "shipped", "open", "matchedCash"] as const).map(
+                  (["ordered", "shipped", "open"] as const).map(
                     (measure) => {
                       const previous = review.previous?.currencies.find(
                         (row) => row.currency === currency,
@@ -180,9 +177,7 @@ export function SalesOperationsImport({
                           ? "orderedAmount"
                           : measure === "shipped"
                             ? "shippedAmount"
-                            : measure === "open"
-                              ? "openSnapshot"
-                              : "matchedCash";
+                            : "openSnapshot";
                       return (
                         <tr key={currency + measure}>
                           <th scope="row">

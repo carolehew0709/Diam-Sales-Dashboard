@@ -193,6 +193,21 @@ test("both receipt layouts keep the detail allocation, reconciled order line and
   }
 });
 
+test("execution import can use three workbooks and retains all non-receipt evidence", () => {
+  const [summary, detail, finance, receipts] = fixtures({ shifted: true });
+  const withReceipts = parseSalesOperations(summary, detail, finance, receipts);
+  const withoutReceipts = parseSalesOperations(summary, detail, finance);
+  assert.deepEqual(withoutReceipts, {
+    ...withReceipts,
+    sources: withReceipts.sources.filter(({ file }) => file !== receipts.file),
+    payments: [],
+  });
+  assert.throws(
+    () => parseSalesOperations(summary, detail, finance, finance),
+    /unrecognized ERP export layout/,
+  );
+});
+
 test("mixed execution export requires explicit DDC projection and rejects unsupported Entities", () => {
   const combined = fixtures({ shifted: true, secondIssuer: "DEHK" });
   assert.throws(() => parseSalesOperations(...combined), /unexpected Entity/);

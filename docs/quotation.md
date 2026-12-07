@@ -11,9 +11,11 @@ images for the current page session. Download the quote to keep a copy.
 
 The reader recognizes costing sheets with `PART NAME` in A7, `PART QUANTITY`
 in A10 and a formula in D69. The editor displays business inputs and formula
-results through row 70. Referenced helpers below row 70 are evaluated from
-the imported sheet. The quotation cover sheet and drawings do not supply input
-values. Enter item details and attach pictures in the quotation grid.
+results through row 70, including the workbook's part columns and totals
+beyond U. Formula references can use cells below row 70 and other tabs in
+the same workbook, including hidden rate tables. The quotation cover sheet
+and drawings do not supply input values. Enter item details and attach
+pictures in the quotation grid.
 
 Cost details open in a grouped form with a part selector, editable inputs,
 expandable process sections, pricing settings and a separate process-standard
@@ -25,11 +27,15 @@ For example, EUR 16.3388955780907 at 1.2818 becomes SGD 20.943196351996658.
 Labour included in that source total is not added again.
 
 Column B standards initially use the workbook values and formulas. Recognized
-external process rates start from their saved numeric results. An edit applies
-to every quotation line using that cost sheet. Linked standards recalculate
-until explicitly overridden. Restore workbook standards to remove the overrides
-for that sheet. Unsupported or active broken references surface a calculation
-error with the cell address.
+external process rates start from the numeric value saved in the rate cell,
+including when the pricing switch moved to a different column. An active
+external rate with no saved numeric value requires manual entry. Imported
+cost sheet edits apply to every quotation line and formula referencing that
+sheet. The blank template keeps line-specific inputs. Linked standards
+recalculate until explicitly overridden. Restore workbook standards to remove
+the overrides for that sheet. Same-workbook material tables support exact
+`VLOOKUP` formulas. An active reference to an unavailable lookup table or
+broken cell surfaces a calculation error. External workbooks are not fetched.
 
 Choose the source cost cell or range for each line. D69 is the default and the
 cost basis defaults to one unit. If the chosen amount covers more than one

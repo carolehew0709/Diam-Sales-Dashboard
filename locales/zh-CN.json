@@ -2000,7 +2000,7 @@
   "quote.rates": "B 列工序标准",
   "quote.rate": "工序标准",
   "quote.resetRates": "恢复工作簿标准",
-  "quote.rateHint": "修改即时应用于使用这张成本页的所有品项。联动标准按原公式计算，手动填写后使用新值。外部费率初始取工作簿保存值。",
+  "quote.rateHint": "修改会立即应用到引用此成本页的报价行和公式。联动标准按原公式计算，手动填写后使用新值。外部工序标准初始取工作簿保存值。",
   "quote.grid": "成本录入和公式计算结果",
   "quote.importExcel": "导入 Excel",
   "quote.blankTemplate": "空白成本模板",

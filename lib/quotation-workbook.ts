@@ -8,8 +8,14 @@ type Expression =
   | { kind: "operator"; symbol: string; left: Expression; right: Expression }
   | { kind: "call"; name: string; args: Expression[] };
 
-export type CostSheet = { name: string; cells: Record<string, Cell>; template?: boolean };
+export type CostSheet = {
+  name: string;
+  cells: Record<string, Cell>;
+  template?: boolean;
+  references?: ReadonlyMap<string, CostSheet>;
+};
 export type CostInputs = Record<string, string>;
+export type CostSheetEdits = ReadonlyMap<string, { inputs?: CostInputs; standards?: CostInputs }>;
 export type QuoteLine = {
   id: number;
   item: string;
@@ -27,10 +33,11 @@ export type QuoteLine = {
 };
 
 const addressPattern = /^[A-Z]{1,3}[1-9]\d*$/;
-const externalPattern = /^\[\d+\][\w ]+![A-Z]{1,3}[1-9]\d*$/i;
-const externalRateFormula = /^IF\(\$S\$6="P",#REF!,\[\d+\]Data!\$?B\$?\d+\)$/i;
+const externalSheet = /^\[\d+\]/;
+const externalRateFormula = /^IF\(\$?[A-Z]{1,3}\$?6\s*=\s*"P"\s*,\s*#REF!\s*,\s*(?:\[\d+\]Data|'\[\d+\]Data')!\$?B\$?\d+\s*\)$/i;
 const precedence: Record<string, number> = { "=": 1, "<>": 1, "+": 2, "-": 2, "*": 3, "/": 3 };
-const cellToken = /\s+|\[\d+\][\w ]+!\$?[A-Z]{1,3}\$?\d+|"(?:[^"]|"")*"|#[A-Z0-9/?!]+|\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\d+(?:\.\d*)?(?:E[+-]?\d+)?|\.\d+|[A-Z_][A-Z_0-9.]*|<>|[+*/=,()-]/giy;
+const cellToken = /\s+|"(?:[^"]|"")*"|#[A-Z0-9/?!]+|(?:(?:\[\d+\][\w ]+|'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\d+(?:\.\d*)?(?:E[+-]?\d+)?|\.\d+|[A-Z_][A-Z_0-9.]*|<>|[+*/=,()-]/giyu;
+const visibleRows = 70;
 
 function parseFormula(formula: string): Expression {
   const text = formula.replace(/^=/, "");
@@ -72,7 +79,7 @@ function parseFormula(formula: string): Expression {
       take(")");
       return { kind: "call", name: token.toUpperCase(), args };
     }
-    return { kind: "reference", address: token.replace(/\$/g, "").toUpperCase() };
+    return { kind: "reference", address: token };
   }
   function expression(minimum: number): Expression {
     let left = term();
@@ -94,20 +101,25 @@ function isCostSheet(sheet: WorkSheet) {
 }
 
 export function readCostSheets(workbook: WorkBook): CostSheet[] {
-  return workbook.SheetNames.flatMap((name) => {
+  const references = new Map<string, CostSheet>();
+  const costs: CostSheet[] = [];
+  for (const name of workbook.SheetNames) {
     const sheet = workbook.Sheets[name];
-    if (!sheet || !isCostSheet(sheet)) return [];
+    if (!sheet) continue;
     const cells: CostSheet["cells"] = {};
     for (const [address, cell] of Object.entries(sheet)) {
       if (!addressPattern.test(address)) continue;
       const { f, t, v } = cell;
       if (f || (t !== "z" && v != null)) cells[address] = { value: v ?? null, formula: f, error: t === "e" };
     }
-    return [{ name, cells }];
-  });
+    const source = { name, cells };
+    references.set(name.toUpperCase(), source);
+    if (isCostSheet(sheet)) costs.push({ ...source, references });
+  }
+  return costs;
 }
 
-function isExternalRate(cell: Cell | undefined) {
+function isExternalRate(cell: Cell | undefined): cell is Cell {
   return !!cell?.formula && externalRateFormula.test(cell.formula);
 }
 
@@ -129,6 +141,23 @@ function columnName(index: number): string {
   return columnName(Math.floor((index - 1) / 26)) + columnName((index - 1) % 26 + 1);
 }
 
+export function costSheetLayout(sheet: CostSheet) {
+  const columns = new Set(Array.from({ length: 21 }, (_, index) => index + 1));
+  for (const address of Object.keys(sheet.cells)) {
+    const { column, row } = decodeAddress(address);
+    if (row <= visibleRows) columns.add(column);
+  }
+  const sorted = [...columns].sort((a, b) => a - b);
+  const total = sorted.find((index) =>
+    index > 3 && /^TOTAL$/i.test(String(sheet.cells[columnName(index) + "7"]?.value).trim()),
+  ) ?? 19;
+  return {
+    columns: sorted.map(columnName),
+    partColumns: sorted.filter((index) => index >= 3 && index < total).map(columnName),
+    summaryColumn: (column: string) => columnName(decodeAddress(column + "1").column + total - 19),
+  };
+}
+
 function rangeAddresses(range: string, limit: number): string[] {
   const [first, last = first] = range.split(":");
   const start = decodeAddress(first);
@@ -147,7 +176,43 @@ function toNumber(value: CellValue) {
   return number;
 }
 
-export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standards: CostInputs = {}, now = Date.now()) {
+export function calculateCosts(
+  sheet: CostSheet,
+  inputs: CostInputs = {},
+  standards: CostInputs = {},
+  now = Date.now(),
+  edits?: CostSheetEdits,
+) {
+  const evaluators = new Map<string, (address: string) => CellValue>();
+  function resolve(name: string, address: string): CellValue {
+    if (!evaluators.has(name)) {
+      const source = sheet.references?.get(name);
+      if (!source) throw new Error("#REF!");
+      const edit = edits?.get(source.name);
+      evaluators.set(name, calculateSheet(source, edit?.inputs ?? {}, edit?.standards ?? {}, now, resolve));
+    }
+    return evaluators.get(name)!(address);
+  }
+  const value = calculateSheet(sheet, inputs, standards, now, resolve);
+  evaluators.set(sheet.name.toUpperCase(), value);
+  return { value };
+}
+
+function splitReference(reference: string) {
+  const separator = reference.lastIndexOf("!");
+  return {
+    sheetName: separator < 0 ? undefined : reference.slice(0, separator).replace(/^'|'$/g, "").replace(/''/g, "'").toUpperCase(),
+    address: reference.slice(separator + 1).replace(/\$/g, "").toUpperCase(),
+  };
+}
+
+function calculateSheet(
+  sheet: CostSheet,
+  inputs: CostInputs,
+  standards: CostInputs,
+  now: number,
+  resolve: (name: string, address: string) => CellValue,
+) {
   const memo = new Map<string, CellValue>();
   const visiting = new Set<string>();
   const standardAddresses = new Set(processStandardAddresses(sheet));
@@ -162,9 +227,11 @@ export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standa
       return rate;
     }
     if (!cell?.formula) {
-      if (cell?.error) throw new Error(`${address} #VALUE!`);
       const input = inputs[address];
-      if (input === undefined) return cell?.value ?? null;
+      if (input === undefined) {
+        if (cell?.error) throw new Error(`${address} #VALUE!`);
+        return cell?.value ?? null;
+      }
       if (!input.trim()) return null;
       return Number.isFinite(Number(input)) ? Number(input) : input;
     }
@@ -180,24 +247,35 @@ export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standa
       visiting.delete(address);
     }
   }
+  function readReference(name: string | undefined, address: string, origin: string): CellValue {
+    if (name && externalSheet.test(name)) {
+      const cell = sheet.cells[origin];
+      if (!standardAddresses.has(origin) || !isExternalRate(cell)) throw new Error("#REF!");
+      if (cell.error || typeof cell.value !== "number" || !Number.isFinite(cell.value)) {
+        throw new Error(`${origin} standardRequired`);
+      }
+      return cell.value;
+    }
+    if (!addressPattern.test(address)) throw new Error("#REF!");
+    return name ? resolve(name, address) : value(address);
+  }
   function values(node: Expression, origin: string): CellValue[] {
-    return node.kind === "reference" && node.address.includes(":") && !node.address.startsWith("#")
-      ? rangeAddresses(node.address, 10000).map(value)
-      : [scalar(node, origin)];
+    if (node.kind === "reference" && !node.address.startsWith("#")) {
+      const { sheetName, address } = splitReference(node.address);
+      if (address.includes(":")) {
+        return rangeAddresses(address, 10000).map((cell) => readReference(sheetName, cell, origin));
+      }
+    }
+    return [scalar(node, origin)];
   }
   function scalar(node: Expression, origin: string): CellValue {
     if (node.kind === "value") return node.value;
     if (node.kind === "reference") {
-      const { address } = node;
-      if (address.startsWith("#")) throw new Error(address);
-      if (externalPattern.test(address)) {
-        const cell = sheet.cells[origin];
-        const rate = cell.error ? null : cell.value;
-        if (!isExternalRate(cell) || rate === null) throw new Error("#REF!");
-        return toNumber(rate);
-      }
-      if (!addressPattern.test(address)) throw new Error("#REF!");
-      return value(address);
+      if (node.address.startsWith("#")) throw new Error(node.address);
+      const { sheetName, address } = splitReference(node.address);
+      if (!sheetName && address === "TRUE") return true;
+      if (!sheetName && address === "FALSE") return false;
+      return readReference(sheetName, address, origin);
     }
     if (node.kind === "operator") {
       const left = scalar(node.left, origin);
@@ -216,9 +294,30 @@ export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standa
     }
     const { name, args } = node;
     if (name === "IF" && args.length === 3) return scalar(args[scalar(args[0], origin) ? 1 : 2], origin);
+    if (name === "OR") return args.flatMap((arg) => values(arg, origin)).some(Boolean);
     if (name === "NOW" && args.length === 0) return now / 86400000 + 25569;
+    if (name === "COLUMN" && args.length === 0) return decodeAddress(origin).column;
     if (name === "LEN" && args.length === 1) return String(scalar(args[0], origin) ?? "").length;
     if (name === "INT" && args.length === 1) return Math.floor(toNumber(scalar(args[0], origin)));
+    if (name === "VLOOKUP" && args.length === 4 && args[1].kind === "reference") {
+      const key = scalar(args[0], origin);
+      const index = toNumber(scalar(args[2], origin));
+      if (scalar(args[3], origin)) throw new Error("Unsupported formula");
+      if (args[1].address.startsWith("#")) throw new Error(args[1].address);
+      const { sheetName, address } = splitReference(args[1].address);
+      const [first, last = first] = address.split(":");
+      const width = decodeAddress(last).column - decodeAddress(first).column + 1;
+      if (!Number.isInteger(index) || index < 1 || index > width) throw new Error("#REF!");
+      const table = rangeAddresses(address, 10000);
+      for (let row = 0; row < table.length; row += width) {
+        const current = readReference(sheetName, table[row], origin);
+        const equal = typeof key === "string" && typeof current === "string"
+          ? key.toUpperCase() === current.toUpperCase()
+          : key === current;
+        if (equal) return readReference(sheetName, table[row + index - 1], origin);
+      }
+      throw new Error("#N/A");
+    }
     if (name === "SUM" || name === "MAX") {
       const numbers = args.flatMap((arg) => values(arg, origin))
         .filter((x) => x !== null && x !== "" && Number.isFinite(Number(x))).map(Number);
@@ -226,12 +325,12 @@ export function calculateCosts(sheet: CostSheet, inputs: CostInputs = {}, standa
     }
     throw new Error("#NAME?");
   }
-  return { value };
+  return value;
 }
 
-export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: string, standards: CostInputs = {}) {
+export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
   const source = line.source.trim().replace(/\$/g, "").toUpperCase();
-  if (!/^[A-U](?:[1-9]|[1-6]\d|70)(?::[A-U](?:[1-9]|[1-6]\d|70))?$/.test(source))
+  if (!/^[A-Z]{1,3}(?:[1-9]|[1-6]\d|70)(?::[A-Z]{1,3}(?:[1-9]|[1-6]\d|70))?$/.test(source))
     throw new Error("costSource");
   let addresses: string[];
   try {
@@ -245,7 +344,7 @@ export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: stri
   if (!Number.isSafeInteger(count) || count <= 0) throw new Error("costUnits");
   const fx = Number(exchange);
   if (!Number.isFinite(fx) || fx <= 0) throw new Error("exchange");
-  const calc = calculateCosts(sheet, line.inputs, standards);
+  const calc = calculateCosts(sheet, line.inputs, standards, Date.now(), edits);
   if (sheet.template) {
     const partColumns = [..."CDEFGHIJKLMNOPQR"];
     const activeParts = partColumns.filter((column) => Number(calc.value(column + "10")) > 0);
@@ -265,8 +364,8 @@ export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: stri
   return { sourceCost, costUnits: count, exchange: fx, cost };
 }
 
-export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}) {
-  const { cost } = quoteCostBasis(sheet, line, exchange, standards);
+export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
+  const { cost } = quoteCostBasis(sheet, line, exchange, standards, edits);
   const margin = Number(markup);
   const additionalCharge = Number(line.additionalCharge ?? 0);
   if (!Number.isFinite(additionalCharge) || additionalCharge < 0) throw new Error("additionalCharge");

@@ -2000,7 +2000,7 @@
   "quote.rates": "Column B process standards",
   "quote.rate": "Process standard",
   "quote.resetRates": "Restore workbook standards",
-  "quote.rateHint": "Changes recalculate every item using this cost sheet. Linked standards follow their formulas until overridden. External rates start from the workbook’s saved values.",
+  "quote.rateHint": "Edits update all quote lines and formulas linked to this cost sheet. Linked standards follow their formulas until overridden. External process rates start from the workbook’s saved values.",
   "quote.grid": "Cost inputs and formula results",
   "quote.importExcel": "Import Excel",
   "quote.blankTemplate": "Blank cost template",

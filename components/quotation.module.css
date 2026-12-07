@@ -132,7 +132,7 @@
 .rateFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); margin-top: 10px; }
 .rateFields input { width: 100%; }
 .editor .scroll { max-height: 565px; }
-.grid { min-width: 1980px; table-layout: fixed; }
+.grid { table-layout: fixed; }
 .grid th:first-child { width: 42px; }
 .grid th:nth-child(2) { width: 176px; }
 .grid tbody th, .grid tbody td:nth-child(2) { position: sticky; background: var(--panel); }
@@ -173,6 +173,8 @@
 .partSelect { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; min-width: 0; }
 .partSelect select { max-width: 240px; font-size: 12px; }
 .partTabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 18px; }
+.partTabs[data-wide=true] { flex-wrap: nowrap; overflow-x: auto; padding: 4px 4px 8px; }
+.partTabs[data-wide=true] button { flex-shrink: 0; }
 .partTabs button { display: inline-flex; align-items: center; gap: 7px; max-width: 230px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
 .partTabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .partTabs button code { color: var(--gold-strong); }

@@ -4,6 +4,7 @@ import { read, utils } from "xlsx";
 import { buildQuotationWorkbook } from "../lib/quotation-export";
 import {
   calculateCosts,
+  costSheetLayout,
   processStandardAddresses,
   quoteAmounts,
   quoteCostBasis,
@@ -76,6 +77,49 @@ test("process standards cascade and still allow local overrides", () => {
   assert.equal(calculateCosts(sheet, {}, { B45: "2", B47: "1.5" }).value("B45"), 2);
   assert.throws(() => calculateCosts(sheet, { S6: "P" }).value("D69"), /B47 #REF!/);
   assert.equal(calculateCosts(sheet, { S6: "P" }, { B47: "1" }).value("D69"), 22.4);
+});
+
+test("imported costs follow hidden rate tables, other cost sheets and wide part columns", () => {
+  const source = utils.book_new();
+  utils.book_append_sheet(source, utils.aoa_to_sheet([["PMMA", 4], ["PET", 3]]), "Data's rates");
+  utils.book_append_sheet(source, {
+    "!ref": "A7:Z69",
+    A7: { t: "s", v: "PART NAME" },
+    A10: { t: "s", v: "PART QUANTITY" },
+    X7: { t: "s", v: "part X" },
+    X10: { t: "n", v: 2 },
+    X11: { t: "s", v: "pmma" },
+    X12: { t: "n", f: `IF(OR(LEN(X10)=0,LEN(X11)=0),0,VLOOKUP(X11,'Data''s rates'!$A$1:$B$2,2,FALSE))`, v: 4 },
+    X60: { t: "n", f: "X10*X12", v: 8 },
+    Z7: { t: "s", v: "TOTAL" },
+    D69: { t: "n", f: "X60", v: 8 },
+  }, "Primary cost");
+  utils.book_append_sheet(source, {
+    "!ref": "A6:AB69",
+    A7: { t: "s", v: "PART NAME" },
+    A10: { t: "s", v: "PART QUANTITY" },
+    AB6: { t: "s", v: "d" },
+    AB7: { t: "s", v: "TOTAL" },
+    B32: { t: "n", f: 'IF($AB$6="P",#REF!,[3]Data!B46)', v: 0.5 },
+    B33: { t: "n", f: 'IF($AB$6="P",#REF!,[3]Data!B47)' },
+    D69: { t: "n", f: "'Primary cost'!X60+B32", v: 8.5 },
+    E69: { t: "n", f: "B33" },
+    F69: { t: "n", f: "'Second cost'!F69" },
+  }, "Second cost");
+  utils.book_set_sheet_visibility(source, "Data's rates", 1);
+  const [primary, second] = readCostSheets(source);
+  assert.ok(costSheetLayout(primary).partColumns.includes("X"));
+  assert.ok(costSheetLayout(primary).columns.includes("Z"));
+  assert.ok(!costSheetLayout(primary).partColumns.includes("Z"));
+  assert.equal(costSheetLayout(second).summaryColumn("S"), "AB");
+  assert.equal(quoteCostBasis(primary, { ...line, source: "X60" }, "1").cost, 8);
+  assert.equal(calculateCosts(second).value("D69"), 8.5);
+  const edits = new Map([["Primary cost", { inputs: { X11: "PET", X10: "3" } }]]);
+  assert.equal(quoteAmounts(second, line, "5", "1", { B32: "1" }, edits).cents, 3150);
+  assert.throws(() => calculateCosts(second).value("E69"), /B33 standardRequired/);
+  assert.equal(calculateCosts(second, {}, { B33: "0" }).value("E69"), 0);
+  assert.throws(() => calculateCosts(second, { AB6: "P" }).value("D69"), /B32 #REF!/);
+  assert.throws(() => calculateCosts(second).value("F69"), /#CYCLE!/);
 });
 
 test("markup applies to unit cost and order quantity affects only line amount", () => {

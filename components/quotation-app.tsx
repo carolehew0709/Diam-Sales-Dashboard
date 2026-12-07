@@ -5,7 +5,7 @@ import { ExportAccess } from "./export-access";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
-import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type QuoteLine } from "@/lib/quotation-workbook";
+import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type CostSheetEdits, type QuoteLine } from "@/lib/quotation-workbook";
 import { createEmptyCostSheet } from "@/lib/quotation-template";
 import { QuotationCostEditor } from "./quotation-cost-editor";
 import styles from "./quotation.module.css";
@@ -49,7 +49,7 @@ export default function QuotationApp() {
   const [notice, setNotice] = useState<MessageKey>();
   const [lines, setLines] = useState<QuoteLine[]>(() => [blank(1, "Cost")]);
   const [activeId, setActiveId] = useState<number>(1);
-  const [standards, setStandards] = useState<Record<string, CostInputs>>({});
+  const [edits, setEdits] = useState<CostSheetEdits>(() => new Map());
   const [markup, setMarkup] = useState("");
   const [currency, setCurrency] = useState<Currency>("EUR");
   const [exchange, setExchange] = useState("");
@@ -58,16 +58,18 @@ export default function QuotationApp() {
   const sheetByName = useMemo(() => new Map(sheets.map((sheet) => [sheet.name, sheet])), [sheets]);
   const active = lines.find((line) => line.id === activeId);
   const activeSheet = active ? sheetByName.get(active.sheet) : undefined;
+  const activeEdit = active ? edits.get(active.sheet) : undefined;
   const fx = currency === "EUR" ? "1" : exchange;
   const results = useMemo<QuoteResult[]>(() => lines.map((line) => {
     const sheet = sheetByName.get(line.sheet);
     if (!sheet) return { line, error: "costSource" };
+    const edit = edits.get(line.sheet);
     try {
-      return { line, ...quoteAmounts(sheet, line, markup, fx, standards[line.sheet]) };
+      return { line, ...quoteAmounts(sheet, { ...line, inputs: edit?.inputs ?? line.inputs }, markup, fx, edit?.standards, edits) };
     } catch (error) {
       return { line, error: (error as Error).message };
     }
-  }), [lines, sheetByName, markup, fx, standards]);
+  }), [lines, sheetByName, markup, fx, edits]);
   const complete = results.flatMap((row) =>
     row.line.item.trim() && row.cost !== undefined && row.unit != null && row.cents != null
       ? [{ line: row.line, cost: row.cost, unit: row.unit, cents: row.cents }]
@@ -82,6 +84,10 @@ export default function QuotationApp() {
     setLines((current) => current.map((line) => line.id === id ? { ...line, ...patch } : line));
   }
 
+  function updateSheet(name: string, patch: { inputs?: CostInputs; standards?: CostInputs }) {
+    setEdits((previous) => new Map(previous).set(name, { ...previous.get(name), ...patch }));
+  }
+
   async function loadWorkbook(file: File) {
     setBusy(true);
     setNotice(undefined);
@@ -94,7 +100,7 @@ export default function QuotationApp() {
       }
       setSheets(found);
       setFileName(file.name);
-      setStandards({});
+      setEdits(new Map());
       const first = blank(nextId.current++, found[0].name);
       setLines([first]);
       setActiveId(first.id);
@@ -263,10 +269,14 @@ export default function QuotationApp() {
             {active && activeSheet && <QuotationCostEditor
               key={active.id + ":" + active.sheet}
               sheet={activeSheet}
-              line={active}
-              update={(patch) => updateLine(active.id, patch)}
-              standards={standards[active.sheet] ?? emptyStandards}
-              updateStandards={(values) => setStandards((previous) => ({ ...previous, [active.sheet]: values }))}
+              line={activeEdit?.inputs ? { ...active, inputs: activeEdit.inputs } : active}
+              update={({ inputs, ...patch }) => {
+                if (inputs && !activeSheet.template) updateSheet(active.sheet, { inputs });
+                else updateLine(active.id, inputs ? { ...patch, inputs } : patch);
+              }}
+              standards={activeEdit?.standards ?? emptyStandards}
+              updateStandards={(values) => updateSheet(active.sheet, { standards: values })}
+              edits={edits}
               currency={currency}
               exchange={fx}
               markup={markup}

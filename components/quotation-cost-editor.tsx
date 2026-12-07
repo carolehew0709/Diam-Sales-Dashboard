@@ -6,17 +6,17 @@ import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import {
   calculateCosts,
+  costSheetLayout,
   processStandardAddresses,
   quoteAmounts,
   quoteCostBasis,
   type CostInputs,
   type CostSheet,
+  type CostSheetEdits,
   type QuoteLine,
 } from "@/lib/quotation-workbook";
 import styles from "./quotation.module.css";
 
-const columns = [..."ABCDEFGHIJKLMNOPQRSTU"];
-const partColumns = [..."CDEFGHIJKLMNOPQR"];
 const partInputRows = new Set([
   7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 26, 29, 32, 33, 34, 38, 39,
   40, 41, 45, 46, 47, 48, 49, 50, 51, 53, 54, 58,
@@ -129,6 +129,7 @@ export function QuotationCostEditor({
   update,
   standards,
   updateStandards,
+  edits,
   currency,
   exchange,
   markup,
@@ -138,6 +139,7 @@ export function QuotationCostEditor({
   update: (patch: Partial<QuoteLine>) => void;
   standards: CostInputs;
   updateStandards: (standards: CostInputs) => void;
+  edits: CostSheetEdits;
   currency: string;
   exchange: string;
   markup: string;
@@ -145,9 +147,16 @@ export function QuotationCostEditor({
   const { tr, locale } = useI18n();
   const [view, setView] = useState<"form" | "sheet">("form");
   const [selectedColumn, setSelectedColumn] = useState<string>();
+  const { columns, partColumns, summaryColumn } = useMemo(() => costSheetLayout(sheet), [sheet]);
+  const partColumnSet = new Set(partColumns);
+  function summaryAddress(address: string) {
+    return address.replace(/^[Q-T](?=\d)/, summaryColumn);
+  }
+  const summaryCells = new Set([...summaryInputs].map(summaryAddress));
+  const textCells = new Set([...textInputs].map(summaryAddress));
   const calc = useMemo(
-    () => calculateCosts(sheet, line.inputs, standards),
-    [sheet, line.inputs, standards],
+    () => calculateCosts(sheet, line.inputs, standards, Date.now(), edits),
+    [sheet, line.inputs, standards, edits],
   );
   const formatter = useMemo(
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }),
@@ -176,7 +185,7 @@ export function QuotationCostEditor({
     (row) =>
       columns.some(
         (column) =>
-          sheet.cells[column + row] || summaryInputs.has(column + row),
+          sheet.cells[column + row] || summaryCells.has(column + row),
       ),
   );
   const usedColumns = partColumns.filter((column) =>
@@ -199,8 +208,8 @@ export function QuotationCostEditor({
   let price: number | null = null;
   let calculationError = "";
   try {
-    basis = quoteCostBasis(sheet, line, exchange, standards);
-    price = quoteAmounts(sheet, line, markup, exchange, standards).unit;
+    basis = quoteCostBasis(sheet, line, exchange, standards, edits);
+    price = quoteAmounts(sheet, line, markup, exchange, standards, edits).unit;
   } catch (error) {
     const key = (error as Error).message;
     const errors: Record<string, MessageKey> = {
@@ -257,16 +266,18 @@ export function QuotationCostEditor({
             aria-label={label}
             title={cell?.formula}
           >
-            {String((error as Error).message)}
+            {(error as Error).message.endsWith(" standardRequired")
+              ? tr("quote.missingStandard", { address: (error as Error).message.split(" ")[0] })
+              : (error as Error).message}
           </output>
         );
       }
     }
-    const partInput = column >= "C" && column <= "R" && partInputRows.has(row);
-    const freeInput = typeof cell?.value === "number" && row !== 8;
-    if (partInput || freeInput || summaryInputs.has(address)) {
+    const partInput = partColumnSet.has(column) && partInputRows.has(row);
+    const freeInput = (typeof cell?.value === "number" || cell?.error) && row !== 8;
+    if (partInput || freeInput || summaryCells.has(address)) {
       const type =
-        textInputs.has(address) ||
+        textCells.has(address) ||
         row === 7 ||
         row === 11 ||
         (typeof cell?.value === "string" &&
@@ -280,7 +291,7 @@ export function QuotationCostEditor({
           data-cell={address}
           type={type}
           step={type === "number" ? "any" : undefined}
-          value={line.inputs[address] ?? cell?.value?.toString() ?? ""}
+          value={line.inputs[address] ?? (cell?.error ? "" : cell?.value?.toString() ?? "")}
           onChange={(event) =>
             update({
               inputs: { ...line.inputs, [address]: event.target.value },
@@ -426,6 +437,7 @@ export function QuotationCostEditor({
               </div>
               <div
                 className={styles.partTabs}
+                data-wide={usedColumns.length > 12}
                 role="group"
                 aria-label={tr("quote.selectPart")}
               >
@@ -482,7 +494,7 @@ export function QuotationCostEditor({
                   </summary>
                   <div className={styles.fieldGrid}>
                     {overheadFields.map(([address, label]) =>
-                      field(address, label),
+                      field(summaryAddress(address), label),
                     )}
                     {(
                       [
@@ -509,7 +521,7 @@ export function QuotationCostEditor({
                 tabIndex={0}
                 aria-label={tr("quote.grid")}
               >
-                <table className={styles.grid}>
+                <table className={styles.grid} style={{ minWidth: 218 + (columns.length - 1) * 88 }}>
                   <thead>
                     <tr>
                       <th scope="col">#</th>

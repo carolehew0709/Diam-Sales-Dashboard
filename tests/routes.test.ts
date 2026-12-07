@@ -125,6 +125,7 @@ test("home is the default login destination and retains its locale", () => {
 });
 
 test("Pipeline section URLs share the Pipeline route and preserve the section across locales", () => {
+  assert.deepEqual(pipelineSections, ["overview", "by-salesperson", "by-customer"]);
   assert.equal(pipelineSectionPath("en", "overview"), "/en/pipeline");
   for (const section of pipelineSections.filter(
     (item) => item !== "overview",
@@ -142,4 +143,15 @@ test("Pipeline section URLs share the Pipeline route and preserve the section ac
   }
   assert.equal(parsePagePath("/en/pipeline/unknown"), null);
   assert.equal(parsePagePath("/en/pipeline/forecast/extra"), null);
+});
+
+test("Retired Pipeline links lead to the page that contains the moved content", () => {
+  for (const section of ["sales-status", "contributions", "forecast"]) {
+    const path = `/en/pipeline/${section}`;
+    assert.equal(parsePagePath(path)?.pipelineSection, "overview");
+    assert.equal(switchLanguagePath(path, "zh-CN"), "/zh-CN/pipeline");
+  }
+  const details = "/en/pipeline/details";
+  assert.equal(parsePagePath(details)?.pipelineSection, "by-salesperson");
+  assert.equal(switchLanguagePath(details, "zh-CN"), "/zh-CN/pipeline/by-salesperson");
 });

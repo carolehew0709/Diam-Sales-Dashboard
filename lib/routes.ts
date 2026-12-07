@@ -12,23 +12,24 @@ export const salesPageLabels: Record<SalesPage, MessageKey> = {
   customer: "common.customer",
   "management-checks": "nav.checks",
 };
-export const pipelineSections = [
-  "overview",
-  "sales-status",
-  "contributions",
-  "forecast",
-  "details",
-] as const;
+export const pipelineSections = ["overview", "by-salesperson", "by-customer"] as const;
 export type PipelineSection = (typeof pipelineSections)[number];
 export const pipelineSectionLabels: Record<PipelineSection, MessageKey> = {
   overview: "pipeline.section.overview",
-  "sales-status": "pipeline.section.status",
-  contributions: "pipeline.section.contributions",
-  forecast: "pipeline.section.forecast",
-  details: "pipeline.section.detail",
+  "by-salesperson": "pipeline.section.bySalesperson",
+  "by-customer": "pipeline.section.byCustomer",
 };
-export function isPipelineSection(value: string): value is PipelineSection {
-  return pipelineSections.some((section) => section === value);
+export function resolvePipelineSection(
+  value: string,
+): PipelineSection | undefined {
+  if (value === "details") return "by-salesperson";
+  if (
+    value === "sales-status" ||
+    value === "contributions" ||
+    value === "forecast"
+  )
+    return "overview";
+  return pipelineSections.find((section) => section === value);
 }
 export const salesOperationSections = [
   "overview",
@@ -118,8 +119,10 @@ export function parsePagePath(path: string): {
   const [locale, page, section] = parts;
   if (!isLocale(locale) || !isPage(page)) return null;
   if (parts.length === 2) return { locale, page };
-  if (parts.length === 3 && page === "pipeline" && isPipelineSection(section))
-    return { locale, page, pipelineSection: section };
+  if (parts.length === 3 && page === "pipeline") {
+    const pipelineSection = resolvePipelineSection(section);
+    if (pipelineSection) return { locale, page, pipelineSection };
+  }
   if (parts.length === 3 && page === "sales-operations" && isSalesOperationSection(section))
     return { locale, page, salesOperationSection: section };
   return null;

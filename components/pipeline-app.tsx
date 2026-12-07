@@ -17,7 +17,8 @@ import { PipelineImport } from "./pipeline-import";
 import {
   ExpectedClose,
   PipelineContributions,
-  PipelineDetail,
+  PipelineCustomerDetail,
+  PipelineSalespersonDetail,
 } from "./pipeline-workspace";
 import { PipelineTrend } from "./pipeline-trend";
 import {
@@ -427,24 +428,15 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   </p>
                   <p className={styles.note}>{tr("pipeline.monthNote")}</p>
                 </section>
-              </>
-            )}
-            {section === "sales-status" && (
-              <PipelineStatusPanel
-                rows={rows}
-                reference={reference}
-                asOf={asOf}
-                context={chartContext}
-                byStage
-              />
-            )}
-            {section === "contributions" && (
-              <PipelineContributions rows={rows} />
-            )}
-            {section === "forecast" && <ExpectedClose rows={rows} />}
-            {section === "details" && (
-              <>
-                <PipelineDetail rows={rows} />
+                <PipelineStatusPanel
+                  rows={rows}
+                  reference={reference}
+                  asOf={asOf}
+                  context={chartContext}
+                  byStage
+                />
+                <PipelineContributions rows={rows} />
+                <ExpectedClose rows={rows} />
                 <section className={styles.panel}>
                   <h2>{tr("pipeline.keyProjects")}</h2>
                   {keyRows.length ? (
@@ -454,6 +446,12 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   )}
                 </section>
               </>
+            )}
+            {section === "by-salesperson" && (
+              <PipelineSalespersonDetail rows={rows} />
+            )}
+            {section === "by-customer" && (
+              <PipelineCustomerDetail rows={rows} />
             )}
           </>
         )}

@@ -2,7 +2,7 @@
 
 Pipeline is based on an opportunity export from CRM. Sales Performance and its weekly Prospect allocations retain their own sources.
 
-The main Pipeline URL opens Overview. Sales Status, Contributions, Forecast and Details have their own links in the fixed section navigation. Switching sections keeps the reporting week and filters. The filter bar stays below the page title and pins under the navigation while scrolling.
+The fixed section navigation contains Overview, By Salesperson and By Customer. Overview contains the Sales Status, Contributions, Forecast and Key Projects modules. The old Sales Status, Contributions and Forecast links redirect to Overview, and Details redirects to By Salesperson. Switching sections keeps the reporting week and filters. The filter bar stays below the page title and pins under the navigation while scrolling.
 
 ## Import and scope
 
@@ -16,7 +16,7 @@ In Pipeline, an authorized publisher selects an XLSX export, enters the export's
 - The new-opportunity comparison uses the current month to date and full previous month from source dates. Status and income comparisons use the most recent published snapshot from the previous month for each Entity in scope. Missing comparisons stay blank. Integer y-axis ticks do not round the underlying chart data.
 - Overview shows YTD new, Ongoing, Won and Lost project cards. YTD uses the creation cohort. The three status cards use the selected snapshot, summing opportunity amounts and deduplicating Entity/project for their counts. Average equals known expected income divided by every included opportunity. Win and loss rates divide Won and Lost opportunity counts by their combined count. A zero denominator leaves rates blank.
 - Project and brand Top 5 rank known expected income, with share of all known income in the same filters. Project Status shows the trends. Sales Status uses teams as rows and stage project counts as columns for the Weekly/YTD cohort. The team's project total deduplicates across stages, its amount sums opportunity income, and its win rate divides won opportunities by closed opportunities. All sections use the same reporting week and scope.
-- Read the optional `项目编号.项目名称`, `销售员` and `预计成交日期` headers. The month table uses expected close month and sums `预计收入` at opportunity grain for the selected source, including all displayed business statuses. Salesperson and brand summaries follow the same selected snapshots and filters. The source does not supply delivery dates. Previously published originals require a reviewed republication to expose these new fields. Older snapshots remain readable.
+- Read the optional `项目编号.项目名称`, `销售员` and `预计成交日期` headers. The month table uses expected close month and sums `预计收入` at opportunity grain for the selected source, including all displayed business statuses. By Salesperson shows pipeline, won and ongoing amounts per person. By Customer uses the source customer field and retains the brand summary in its own panel. Both pages follow the same selected snapshots and filters. The source does not supply delivery dates. Previously published originals require a reviewed republication to expose these new fields. Older snapshots remain readable.
 - The existing Entity view and publish permissions apply. The workbook and commercial detail stay out of Git.
 
 ## Sales Operation Management

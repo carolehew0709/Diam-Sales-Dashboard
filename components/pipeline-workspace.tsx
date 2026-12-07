@@ -153,7 +153,10 @@ export function ExpectedClose({ rows }: { rows: Opportunity[] }) {
   );
   const title = tr("pipeline.detail.expectedClose");
   return (
-    <section className={styles.panel}>
+    <section
+      className={styles.panel}
+      aria-label={tr("pipeline.section.forecast")}
+    >
       <div className={styles.sectionHeading}>
         <h2>{title}</h2>
         {year && (
@@ -225,7 +228,10 @@ export function PipelineContributions({ rows }: { rows: Opportunity[] }) {
   const opportunities = tr("pipeline.detail.opportunities");
   const amountTitle = tr("pipeline.detail.amount");
   return (
-    <div className={styles.rankingPanels}>
+    <section
+      className={styles.rankingPanels}
+      aria-label={tr("pipeline.section.contributions")}
+    >
       {(["project", "brand"] as const).map((by) => {
         const title = tr(
           by === "project"
@@ -277,60 +283,42 @@ export function PipelineContributions({ rows }: { rows: Opportunity[] }) {
           </section>
         );
       })}
-    </div>
+    </section>
   );
 }
 
-export function PipelineDetail({ rows }: { rows: Opportunity[] }) {
+function groupDetails(
+  rows: Opportunity[],
+  field: "salesperson" | "customer" | "brand",
+) {
+  if (field !== "customer" && !rows.some((row) => row[field])) return [];
+  return [...groupPipelineRows(rows, (row) => row[field] || "")]
+    .map(([key, records]) => ({ key, records, value: forecast(records) }))
+    .sort(
+      (a, b) =>
+        (b.value ?? -Infinity) - (a.value ?? -Infinity) ||
+        a.key.localeCompare(b.key),
+    );
+}
+
+export function PipelineSalespersonDetail({ rows }: { rows: Opportunity[] }) {
   const { tr } = useI18n();
   const { amount } = useFormats();
-  const opportunities = tr("pipeline.detail.opportunities");
-  const amountTitle = tr("pipeline.detail.amount");
-  const groupDetails = (field: "salesperson" | "brand") =>
-    [...groupPipelineRows(rows, (row) => row[field] || "")]
-      .filter(([key]) => key || rows.some((row) => !!row[field]))
-      .map(([key, records]) => ({ key, records, value: forecast(records) }))
-      .sort(
-        (a, b) =>
-          (b.value ?? -Infinity) - (a.value ?? -Infinity) ||
-          a.key.localeCompare(b.key),
-      );
-  const [field, setField] = useState<"salesperson" | "brand">("salesperson");
-  const peopleTitle = tr("pipeline.detail.people");
-  const brandsTitle = tr("pipeline.detail.brands");
+  const title = tr("pipeline.detail.people");
   return (
     <section className={styles.panel}>
-      <div
-        className={styles.segments}
-        role="group"
-        aria-label={tr("pipeline.section.detail")}
-      >
-        <button
-          type="button"
-          aria-pressed={field === "salesperson"}
-          onClick={() => setField("salesperson")}
-        >
-          {peopleTitle}
-        </button>
-        <button
-          type="button"
-          aria-pressed={field === "brand"}
-          onClick={() => setField("brand")}
-        >
-          {brandsTitle}
-        </button>
-      </div>
-      {field === "salesperson" ? (
-        <Table
-          title={peopleTitle}
-          columns={[
-            tr("pipeline.detail.salesperson"),
-            opportunities,
-            tr("pipeline.detail.pipeline"),
-            tr("pipeline.detail.won"),
-            tr("pipeline.detail.ongoing"),
-          ]}
-          rows={groupDetails("salesperson").map(({ key, records, value }) => ({
+      <h2>{title}</h2>
+      <Table
+        title={title}
+        columns={[
+          tr("pipeline.detail.salesperson"),
+          tr("pipeline.detail.opportunities"),
+          tr("pipeline.detail.pipeline"),
+          tr("pipeline.detail.won"),
+          tr("pipeline.detail.ongoing"),
+        ]}
+        rows={groupDetails(rows, "salesperson").map(
+          ({ key, records, value }) => ({
             key,
             cells: [
               key || tr("pipeline.unspecified"),
@@ -341,18 +329,33 @@ export function PipelineDetail({ rows }: { rows: Opportunity[] }) {
                 return amount(subset.length ? forecast(subset) : 0);
               }),
             ],
-          }))}
-        />
-      ) : (
+          }),
+        )}
+      />
+    </section>
+  );
+}
+
+export function PipelineCustomerDetail({ rows }: { rows: Opportunity[] }) {
+  const { tr } = useI18n();
+  const { amount } = useFormats();
+  return (["customer", "brand"] as const).map((field) => {
+    const isCustomer = field === "customer";
+    const title = tr(
+      isCustomer ? "pipeline.detail.customers" : "pipeline.detail.brands",
+    );
+    return (
+      <section className={styles.panel} key={field}>
+        <h2>{title}</h2>
         <Table
-          title={brandsTitle}
+          title={title}
           columns={[
-            tr("pipeline.detail.brand"),
-            opportunities,
-            amountTitle,
+            tr(isCustomer ? "common.customer" : "pipeline.detail.brand"),
+            tr("pipeline.detail.opportunities"),
+            tr("pipeline.detail.amount"),
             tr("pipeline.status"),
           ]}
-          rows={groupDetails("brand").map(({ key, records, value }) => ({
+          rows={groupDetails(rows, field).map(({ key, records, value }) => ({
             key,
             cells: [
               key || tr("pipeline.unspecified"),
@@ -360,9 +363,7 @@ export function PipelineDetail({ rows }: { rows: Opportunity[] }) {
               amount(value),
               pipelineStatuses
                 .flatMap((status) => {
-                  const count = records.filter(
-                    (row) => row.status === status,
-                  ).length;
+                  const count = records.filter((row) => row.status === status).length;
                   return count
                     ? [`${tr(`pipeline.status.${status}`)} ${count}`]
                     : [];
@@ -371,7 +372,7 @@ export function PipelineDetail({ rows }: { rows: Opportunity[] }) {
             ],
           }))}
         />
-      )}
-    </section>
-  );
+      </section>
+    );
+  });
 }

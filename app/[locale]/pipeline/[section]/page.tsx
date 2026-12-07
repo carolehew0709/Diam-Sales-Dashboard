@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isLocale } from "@/lib/i18n";
-import { isPipelineSection, pipelineSectionPath } from "@/lib/routes";
+import { pipelineSectionPath, resolvePipelineSection } from "@/lib/routes";
 
 export default async function Page({
   params,
@@ -8,7 +8,10 @@ export default async function Page({
   params: Promise<{ locale: string; section: string }>;
 }) {
   const { locale, section } = await params;
-  if (!isLocale(locale) || !isPipelineSection(section)) notFound();
-  if (section === "overview") redirect(pipelineSectionPath(locale, section));
+  if (!isLocale(locale)) notFound();
+  const destination = resolvePipelineSection(section);
+  if (!destination) notFound();
+  if (destination === "overview" || destination !== section)
+    redirect(pipelineSectionPath(locale, destination));
   return null;
 }

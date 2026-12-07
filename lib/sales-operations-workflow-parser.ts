@@ -54,9 +54,10 @@ const schemas = {
     AV: "*收款币种.货币代码",
     BU: "付款单位.名称",
     CW: "单据类型.名称",
-    EF: "关联方/非关联方（客户）.名称",
   },
 } as const;
+const relatedPartyLabel = "关联方/非关联方（客户）.名称";
+const relatedPartyCode = "关联方/非关联方（客户）.编码";
 
 export function parseOperationsInvoices(
   workbook: Workbook,
@@ -211,11 +212,14 @@ export function parseOperationsRegister(
       throw new Error(`${workbook.file}: invalid source value at ${col}${row}`);
     return cell?.v;
   };
+  const relatedPartyColumn =
+    kind === "receipts" && text(value("EF", 1)) === relatedPartyCode ? "EG" : "EF";
   if (
     !sheet?.["!ref"] ||
     Object.entries(schemas[kind]).some(
       ([col, name]) => text(value(col, 1)) !== name,
-    )
+    ) ||
+    (kind === "receipts" && text(value(relatedPartyColumn, 1)) !== relatedPartyLabel)
   )
     throw new Error(`${workbook.file}: unsupported operations export layout`);
   const records: OperationsWorkflowRecord[] = [];
@@ -254,7 +258,7 @@ export function parseOperationsRegister(
     }
     if (status !== "已收款" || text(value("CW", row)) !== "销售收款") continue;
     const customer = text(value("BU", row));
-    const type = text(value("EF", row));
+    const type = text(value(relatedPartyColumn, row));
     const division =
       type === "非关联方" && !isDehkOrder({ customer })
         ? "external"

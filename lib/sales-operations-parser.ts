@@ -12,6 +12,10 @@ import type {
 type Workbook = { file: string; bytes: Buffer };
 type Values = (column: string, row: number) => unknown;
 const org = "迪亚姆展示设备昆山有限公司";
+const receiptLayouts = [
+  { received: "EI", settled: "EZ", entry: "FF", purpose: "HM", source: "ID" },
+  { received: "EJ", settled: "FA", entry: "FG", purpose: "HN", source: "IE" },
+] as const;
 const text = (value: unknown) => String(value ?? "").trim();
 const company = (value: unknown) => text(value).replace(/[()（）\s]/g, "");
 const number = (value: unknown) =>
@@ -79,6 +83,7 @@ function orderRows(
   value: Values,
   last: number,
   columns: { line: string; item: string; type: string },
+  projectDdc: boolean,
 ) {
   const rows: {
     order: string;
@@ -89,16 +94,23 @@ function orderRows(
   }[] = [];
   let order = "",
     line: number | null = null,
-    header = 0;
+    header = 0,
+    includeOrder = true;
   for (let row = 5; row <= last; row++) {
     if (number(value("A", row)) == null) continue;
     if (text(value("D", row))) {
       order = text(value("D", row));
       header = row;
       line = null;
-      if (company(value("C", row)) !== org || !text(value(columns.type, row)))
+      const issuer = company(value("C", row));
+      includeOrder = issuer === org;
+      if (
+        (!includeOrder && !(projectDdc && issuer === "DEHK")) ||
+        !text(value(columns.type, row))
+      )
         throw new Error(`Order export: unexpected Entity at row ${row}`);
     }
+    if (!includeOrder) continue;
     const index = number(value(columns.line, row));
     if (index !== null) line = index;
     if (
@@ -118,6 +130,15 @@ export function parseSalesOperations(
   detail: Workbook,
   finance: Workbook,
   receipts: Workbook,
+  {
+    projectDdc = false,
+    reviewedShipmentDetail = false,
+    reviewedPartialReceivableLinks = false,
+  }: {
+    projectDdc?: boolean;
+    reviewedShipmentDetail?: boolean;
+    reviewedPartialReceivableLinks?: boolean;
+  } = {},
 ): SalesOperationsSnapshot {
   const ss = worksheet(
     summary,
@@ -160,13 +181,18 @@ export function parseSalesOperations(
     {
       A: "*单据编号",
       U: "*收款金额",
-      EI: "实收金额",
-      EZ: "已核销金额",
-      FF: "源单分录ID",
-      ID: "源单编码",
     },
     1,
   );
+  const receiptColumns = receiptLayouts.find(
+    ({ received, settled, entry, source }) =>
+      text(rv.value(received, 1)) === "实收金额" &&
+      text(rv.value(settled, 1)) === "已核销金额" &&
+      text(rv.value(entry, 1)) === "源单分录ID" &&
+      text(rv.value(source, 1)) === "源单编码",
+  );
+  if (!receiptColumns)
+    throw new Error(`${receipts.file}: unrecognized ERP receipt detail layout`);
   const window = (value: Values) =>
     text(value("A", 2)).match(/\d{4}-\d{2}-\d{2}/g) ?? [];
   const [from, asOf] = window(ss.value);
@@ -189,6 +215,7 @@ export function parseSalesOperations(
     ss.value,
     ss.last,
     { line: "J", item: "L", type: "E" },
+    projectDdc,
   )) {
     const id = key(order, line);
     const orderDate = date(ss.value("G", header));
@@ -231,6 +258,7 @@ export function parseSalesOperations(
     dd.value,
     dd.last,
     { line: "K", item: "M", type: "E" },
+    projectDdc,
   )) {
     const id = key(order, line);
     const parent = lines.get(id);
@@ -243,8 +271,9 @@ export function parseSalesOperations(
         text(dd.value("H", header)) !== parent.customer ||
         currency(dd.value("J", header)) !== parent.currency ||
         text(dd.value("M", row)) !== parent.item ||
-        !sameAmount(number(dd.value("T", row)), parent.quantity) ||
-        !sameAmount(money(dd.value("U", row)), parent.ordered)
+        (!reviewedShipmentDetail &&
+          (!sameAmount(number(dd.value("T", row)), parent.quantity) ||
+            !sameAmount(money(dd.value("U", row)), parent.ordered)))
       )
         throw new Error(
           `Execution reports disagree at order detail row ${row}`,
@@ -287,10 +316,15 @@ export function parseSalesOperations(
     if (
       !sameAmount(total?.quantity ?? 0, shippedQty.get(id) ?? 0) ||
       !sameAmount(total?.amount ?? null, line.shipped)
-    )
-      throw new Error(
-        `Shipment does not reconcile at summary row ${line.sourceRow}`,
-      );
+    ) {
+      if (!reviewedShipmentDetail)
+        throw new Error(
+          `Shipment does not reconcile at summary row ${line.sourceRow}`,
+        );
+      // The reviewed outbound document amounts are independent of the order
+      // and open-balance figures retained from the summary.
+      line.shipped = total?.amount ?? null;
+    }
   }
 
   const referenced = new Set(
@@ -351,24 +385,34 @@ export function parseSalesOperations(
       }
     }
   }
-  if (matchedLinks.size !== links.size)
-    throw new Error("A referenced receivable is missing its order-line link");
+  if (matchedLinks.size !== links.size) {
+    if (!reviewedPartialReceivableLinks)
+      throw new Error("A referenced receivable is missing its order-line link");
+    const linkedDocuments = new Set<string>();
+    for (const [key, link] of links) {
+      if (matchedLinks.has(key)) linkedDocuments.add(link.document);
+      else links.delete(key);
+    }
+    for (const document of receivables.keys()) {
+      if (!linkedDocuments.has(document)) receivables.delete(document);
+    }
+  }
   for (const [id, options] of teams)
     if (options.size === 1) lines.get(id)!.team = [...options][0];
 
   const payments: OpsPayment[] = [],
     paymentEntries = new Set<string>();
   for (let row = 2; row <= rv.last; row++) {
-    const receivable = text(rv.value("ID", row));
+    const receivable = text(rv.value(receiptColumns.source, row));
     if (
       !receivables.has(receivable) ||
-      text(rv.value("HM", row)) !== "销售回款"
+      text(rv.value(receiptColumns.purpose, row)) !== "销售回款"
     )
       continue;
     const receipt = text(rv.value("A", row)),
-      receivableEntry = text(rv.value("FF", row));
-    const received = money(rv.value("EI", row)),
-      settled = money(rv.value("EZ", row));
+      receivableEntry = text(rv.value(receiptColumns.entry, row));
+    const received = money(rv.value(receiptColumns.received, row)),
+      settled = money(rv.value(receiptColumns.settled, row));
     const id = JSON.stringify([receipt, receivable, receivableEntry]);
     if (
       company(rv.value("M", row)) !== org ||

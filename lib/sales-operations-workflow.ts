@@ -18,12 +18,15 @@ type StageSource = {
   sheet: string;
   from: string;
   asOf: string;
+  supplemental?: true;
 };
 type StageView = {
   records: OperationsWorkflowRecord[];
   sources: StageSource[];
   expected: OperationsEntity[];
 };
+const coversDate = (source: Pick<StageSource, "from" | "asOf">, date: string) =>
+  date >= source.from && date <= source.asOf;
 
 export function operationsWorkflowView(
   sources: OperationsWorkflowSources,
@@ -31,26 +34,24 @@ export function operationsWorkflowView(
   entities: OperationsEntity[],
   mappings?: Store["teamActualData"],
 ) {
-  const scoped = sources.orders.filter((source) =>
-    entities.includes(source.entity),
-  );
-  const window =
-    (entities.includes("DDC") ? execution : undefined) ?? scoped[0];
-  if (!window) return null;
-  const { from, asOf } = window;
-  const inPeriod = ({ date }: Pick<OperationsWorkflowRecord, "date">) =>
-    date >= from && date <= asOf;
+  const allowedExecution = entities.includes("DDC") ? execution : undefined;
+  const baseSources = (kind: keyof OperationsWorkflowSources) => sources[kind]
+    .filter((source) => !source.supplemental && entities.includes(source.entity))
+    .sort((a, b) => b.asOf.localeCompare(a.asOf) || a.from.localeCompare(b.from));
+  const windows = [
+    ...baseSources("orders"),
+    ...baseSources("invoices"),
+    ...baseSources("receipts"),
+    ...(allowedExecution ? [allowedExecution] : []),
+  ];
+  if (windows.length === 0) return null;
+  const from = windows.map((source) => source.from).sort()[0];
+  const asOf = windows.map((source) => source.asOf).sort().at(-1)!;
   const documentStage = (
     kind: keyof OperationsWorkflowSources,
     filter: (row: OperationsWorkflowRecord) => boolean,
   ): StageView => {
-    const covering = sources[kind].filter(
-      (source) =>
-        !source.supplemental &&
-        entities.includes(source.entity) &&
-        source.from <= from &&
-        source.asOf >= asOf,
-    );
+    const covering = baseSources(kind);
     const available =
       kind === "receipts"
         ? [
@@ -58,33 +59,43 @@ export function operationsWorkflowView(
             ...sources.receipts.filter(
               (source) =>
                 source.supplemental &&
-                covering.some(({ entity }) => entity === source.entity) &&
-                source.from <= asOf &&
-                source.asOf >= from,
+                covering.some((base) =>
+                  base.entity === source.entity &&
+                  source.from <= base.asOf && source.asOf >= base.from,
+                ),
             ),
           ]
         : covering;
-    const receiptDocuments = new Set<string>();
-    const records = available.flatMap((source) =>
-      source.records.filter((row) => {
-        if (!inPeriod(row) || row.date < source.from || row.date > source.asOf)
+    const earlierDocuments = new Set<string>();
+    const records = available.flatMap((source) => {
+      const documents = new Set<string>();
+      const selected = source.records.filter((row) => {
+        if (row.entity !== source.entity || !coversDate(source, row.date))
           return false;
-        if (kind === "receipts") {
-          const key = JSON.stringify([row.entity, row.document]);
-          if (receiptDocuments.has(key)) return false;
-          receiptDocuments.add(key);
-        }
+        // Prefer the latest reviewed base in overlapping dates. A supplement
+        // can add documents only to an already covered Entity and date.
+        const preferred = covering.find((base) =>
+          base.entity === row.entity && coversDate(base, row.date),
+        );
+        if (source.supplemental ? !preferred : preferred !== source) return false;
+        const key = JSON.stringify([row.entity, row.document]);
+        if (earlierDocuments.has(key)) return false;
+        if (kind !== "orders" && documents.has(key)) return false;
+        documents.add(key);
         return filter(row);
-      }),
-    );
+      });
+      for (const key of documents) earlierDocuments.add(key);
+      return selected;
+    });
     return {
       expected: entities,
-      sources: available.map(({ entity, file, sheet, from, asOf }) => ({
+      sources: available.map(({ entity, file, sheet, from, asOf, supplemental }) => ({
         entity,
         file,
         sheet,
         from,
         asOf,
+        ...(supplemental ? { supplemental } : {}),
       })),
       records: records.map((row) => ({
         ...row,
@@ -109,18 +120,19 @@ export function operationsWorkflowView(
     sources: [],
     expected: entities.includes("DDC") ? ["DDC"] : [],
   };
-  if (execution && entities.includes("DDC")) {
+  if (allowedExecution) {
+    const { from, asOf } = allowedExecution;
     const byOrderLine = new Map(
-      execution.lines.map((row) => [opsLineKey(row), row]),
+      allowedExecution.lines.map((row) => [opsLineKey(row), row]),
     );
     const pricing = entities.includes("DEHK")
-      ? execution.originalPricing
+      ? allowedExecution.originalPricing
       : undefined;
     const byPrice = new Map(
       pricing?.prices.map((row) => [opsLineKey(row), row]),
     );
     shipments.sources = [
-      ...execution.sources
+      ...allowedExecution.sources
         .slice(0, 2)
         .map((source) => ({ ...source, entity: "DDC" as const, from, asOf })),
       ...(pricing?.sources ?? []).map((source) => ({
@@ -131,10 +143,10 @@ export function operationsWorkflowView(
         asOf,
       })),
     ];
-    for (const row of execution.shipments) {
+    for (const row of allowedExecution.shipments) {
       const key = opsLineKey(row);
       const order = byOrderLine.get(key);
-      if (!order || !inPeriod(row)) continue;
+      if (!order || !coversDate(allowedExecution, row.date)) continue;
       const price = isDehkOrder(order) ? byPrice.get(key) : undefined;
       shipments.records.push({
         entity: "DDC",
@@ -246,7 +258,7 @@ function operationsCoverage(
   const upper = through < workflow.asOf ? through : workflow.asOf;
   const { sources, expected } = workflow.stages[stage];
   const intervals = sources
-    .filter((source) => expected.includes(source.entity))
+    .filter((source) => !source.supplemental && expected.includes(source.entity))
     .map((source) => ({
       entity: source.entity,
       from: source.from > lower ? source.from : lower,

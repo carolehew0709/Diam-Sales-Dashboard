@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import ExcelJS from 'exceljs';
-import archiver from 'archiver';
-import unzipper from 'unzipper';
+
+const require = createRequire(import.meta.url);
+const fromExcelJS = createRequire(require.resolve('exceljs'));
+const archiver = fromExcelJS('archiver');
+const unzipper = fromExcelJS('unzipper');
 
 test('patched pattern dependency supports Excel export round-trip and archive file matching', async () => {
   const workbook = new ExcelJS.Workbook();

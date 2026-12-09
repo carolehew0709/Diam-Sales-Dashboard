@@ -74,13 +74,14 @@ export function salesTeamState(
   state: Store,
   salesTeam = "all",
   customer = "all",
+  teamRestricted = false,
 ): Store {
-  if (salesTeam === "all" && customer === "all") return state;
+  if (!teamRestricted && salesTeam === "all" && customer === "all") return state;
   const lines = state.lines.filter((line) =>
     matchesOrderDimensions(line, salesTeam, customer),
   );
   const snapshots = state.snapshots.map((s): Snapshot => {
-    if (s.teamScope) return s;
+    if (s.teamScope && !teamRestricted) return s;
     const source = state.lines.filter(
       (line) =>
         line.entityId === s.entityId &&
@@ -121,6 +122,13 @@ export function salesTeamState(
     return projectTeamActuals(state, {
       ...s,
       teamScope: true,
+      ...(teamRestricted ? {
+        teamActualSource: undefined,
+        managedBudgets: undefined,
+        policyMetrics: undefined,
+        sourceCells: {},
+        sourceNote: "",
+      } : {}),
       turnover: { external: null, group: null },
       monthTurnover: { external: null, group: null },
       monthEstimate: { external: null, group: null },
@@ -162,13 +170,13 @@ export function salesTeamState(
       monthlyBaseOverride: null,
       findings: [
         ...new Set([
-          ...s.findings,
+          ...(teamRestricted ? [] : s.findings),
           customer !== "all"
             ? "Customer invoices and budget not supplied; only customer orderbook is available"
             : "Team invoices and budget not supplied; only team orderbook is available",
         ]),
       ],
-    }, salesTeam, customer);
+    }, salesTeam, customer, teamRestricted);
   });
   return { ...state, snapshots, lines };
 }

@@ -1435,6 +1435,8 @@
   "admin.draftNote": "切换账户时保留本页编辑，离开前请保存。",
   "admin.details": "账户资料",
   "admin.passwordHint": "至少 12 个字符；已有账户留空则保留原密码。",
+  "admin.salesTeamAccess": "销售团队权限",
+  "admin.salesTeamAccessHint": "每行输入一个报表中的团队名称。按团队授权的账号仅可查询，不能编辑或导出。留空按实体授权。",
   "admin.entityAccess": "实体权限",
   "admin.superadminHint": "超级管理员可查看、编辑所有 APAC 实体并管理账户。",
   "admin.regionHint": "区域管理员可为拥有编辑权限的实体导入及发布数据；只有超级管理员可管理账户。",

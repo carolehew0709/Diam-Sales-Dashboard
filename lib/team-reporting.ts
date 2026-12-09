@@ -14,12 +14,11 @@ export function retainTeamSource(state: Store, at: string) {
     retainedAt: at,
   };
 }
-export function teamReportingState(state: Store, filters: Filters): Store {
+export function teamReportingState(state: Store, filters: Filters, teamRestricted = false): Store {
   state = teamNamesState(state);
   if (
     !state.retainedTeamSource ||
-    !filters.salesTeam ||
-    filters.salesTeam === "all"
+    (!teamRestricted && (!filters.salesTeam || filters.salesTeam === "all"))
   )
     return state;
   return {

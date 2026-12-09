@@ -1,6 +1,7 @@
 import { entities, matchesRegion } from "./entities";
 import { canView, canAccessModule } from "./permissions";
 import { teamName } from "./sales-teams";
+import { canViewSalesTeam } from "./sales-team-scope";
 import { teamReportingName } from "./team-actuals";
 import type { Store, User } from "./types";
 import type {
@@ -202,7 +203,7 @@ function summarizeRanking(rows: ReceivableRecord[]) {
     }));
   });
 }
-function arTeamName(value: string, state: Store) {
+export function arTeamName(value: string, state: Store) {
   const source = teamName(value);
   if (source === "预收" || source.toUpperCase() === "TBC") return "";
   const name = teamReportingName(
@@ -223,13 +224,14 @@ export function getReceivables(
       ["dhk", "ddc"].includes(e.id) &&
       canView(user, e),
   );
-  const paymentsAllowed = ["dhk", "ddc"].every((id) =>
+  const paymentsAllowed = user.salesTeamPermissions === undefined && ["dhk", "ddc"].every((id) =>
     allowed.some((e) => e.id === id),
   );
   // Shared China receipts have no BU allocation and require access to both source BUs.
   const authorizedSources = (state.receivables ?? []).filter((r) =>
     r.category === "invoice"
-      ? allowed.some((e) => e.id === r.entityId)
+      ? allowed.some((e) => e.id === r.entityId) &&
+        canViewSalesTeam(user, arTeamName(r.salesTeam, state))
       : paymentsAllowed && r.entityId === "china-payments",
   );
   const classification = new Map<

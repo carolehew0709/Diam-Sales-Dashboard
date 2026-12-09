@@ -2,7 +2,8 @@ import { isDehkOrder, opsLineKey } from "./sales-operations-pricing";
 import { isoDate, pipelineFx, previousMonth, weekStart } from "./pipeline";
 import type { SalesOperationsSnapshot } from "./sales-operations-types";
 import { teamReportingName } from "./team-actuals";
-import type { Store } from "./types";
+import { canViewSalesTeam } from "./sales-team-scope";
+import type { Store, User } from "./types";
 import type { OperationsInvoiceFollowUp } from "./sales-operations-invoice-follow-up";
 import { operationsStages } from "./sales-operations-workflow-types";
 import type {
@@ -33,6 +34,7 @@ export function operationsWorkflowView(
   execution: SalesOperationsSnapshot | undefined,
   entities: OperationsEntity[],
   mappings?: Store["teamActualData"],
+  user?: User,
 ) {
   const allowedExecution = entities.includes("DDC") ? execution : undefined;
   const baseSources = (kind: keyof OperationsWorkflowSources) => sources[kind]
@@ -125,7 +127,7 @@ export function operationsWorkflowView(
     const byOrderLine = new Map(
       allowedExecution.lines.map((row) => [opsLineKey(row), row]),
     );
-    const pricing = entities.includes("DEHK")
+    const pricing = entities.includes("DEHK") && user?.salesTeamPermissions === undefined
       ? allowedExecution.originalPricing
       : undefined;
     const byPrice = new Map(
@@ -164,11 +166,19 @@ export function operationsWorkflowView(
       });
     }
   }
+  const stages = { orders, shipments, invoices, receipts };
+  if (user?.salesTeamPermissions !== undefined) {
+    for (const stage of operationsStages) {
+      stages[stage].records = stages[stage].records.filter((row) =>
+        canViewSalesTeam(user, row.team),
+      );
+    }
+  }
   return {
     from,
     asOf,
     entities,
-    stages: { orders, shipments, invoices, receipts },
+    stages,
   };
 }
 

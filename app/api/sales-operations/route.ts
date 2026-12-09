@@ -23,7 +23,7 @@ import {
 import { isExcludedDdcInvoice } from "@/lib/receivables";
 import { receivablesAgingSnapshots } from "@/lib/receivables-trends";
 import type { OperationsEntity } from "@/lib/sales-operations-workflow-types";
-import { hasOperationsInvoiceFollowUpAccess } from "@/lib/sales-operations-invoice-follow-up";
+import { hasOperationsInvoiceFollowUpAccess, scopeInvoiceFollowUp } from "@/lib/sales-operations-invoice-follow-up";
 
 const ddc = entities.find(({ id }) => id === "ddc")!;
 const dehk = entities.find(({ id }) => id === "dhk")!;
@@ -47,6 +47,8 @@ export async function GET(request: Request) {
       (!canSeeDdc && !(wantsWorkflow && canSeeDehk))
     )
       throw new ApiError(403, "common.noAccess");
+    const teamRestricted = user.salesTeamPermissions !== undefined;
+    if (teamRestricted && !wantsWorkflow) throw new ApiError(403, "common.noAccess");
     const state = await storage.read();
     const snapshot = canSeeDdc ? state.salesOperations : undefined;
     const publishable = storageStatus().writable && canPublish(user, ddc);
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
             snapshot,
             scopes,
             state.teamActualData,
+            user,
           )
         : null;
     let arBalances: OperationsArBalances | undefined;
@@ -78,6 +81,7 @@ export async function GET(request: Request) {
         arScopes.map((entity) => arEntityIds[entity]),
         `${firstYear - 1}-12-01`,
         through,
+        user,
       );
       arBalances = Object.fromEntries(
         arScopes.map((entity) => [
@@ -102,11 +106,12 @@ export async function GET(request: Request) {
           ...workflow,
           arBalances,
           invoiceFollowUp: hasOperationsInvoiceFollowUpAccess(user)
-            ? state.salesOperationsInvoiceFollowUp
+            ? scopeInvoiceFollowUp(state.salesOperationsInvoiceFollowUp, user, state.teamActualData)
             : undefined,
         },
       };
     }
+    if (teamRestricted) return { ok: true, publishable: false, data: null, workflow: null };
     const order = params.get("order");
     const originalPricingAvailable = Boolean(
       snapshot?.originalPricing && canView(user, dehk),

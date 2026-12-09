@@ -19,6 +19,7 @@ import {
   orderCustomerKey,
   teamOrderbookSummary,
 } from "./sales-teams";
+import { scopeSalesSources } from "./sales-team-scope";
 import { salesGraphicSeries } from "./sales-graphics";
 import { customerAnalysisView } from "./customer-analysis";
 import { customerMonthlyProspect } from "./customer-sales-trend";
@@ -387,11 +388,13 @@ export function getDashboardSnapshot(
     customerTrendName?: string;
   } = {},
 ) {
+  const teamRestricted = user.salesTeamPermissions !== undefined;
+  state = scopeSalesSources(state, user);
   const availableWeeks = availableReportingWeeks(state, user, filters);
   state=reportingPeriod(state,filters.week);
   const actualTeams=teamActualView(state,user,filters);
   const retainedTeams = retainedTeamView(state,user,filters);
-  state = teamReportingState(state,filters);
+  state = teamReportingState(state,filters,teamRestricted);
   state = reportingState(
     policyState(state, filters.salesType),
     filters.salesType,
@@ -431,9 +434,11 @@ export function getDashboardSnapshot(
       customerLabels.set(orderCustomerKey(name), name);
   }
   const customers = [...customerLabels.values()].sort();
-  state = salesTeamState(state, filters.salesTeam, filters.customer);
+  state = salesTeamState(state, filters.salesTeam, filters.customer, teamRestricted);
+  const metricFilters = teamRestricted && (filters.salesTeam ?? "all") === "all"
+    ? { ...filters, salesTeam: "__authorized__" } : filters;
   const dimensionScoped =
-    (filters.salesTeam ?? "all") !== "all" ||
+    teamRestricted || (filters.salesTeam ?? "all") !== "all" ||
     (filters.customer ?? "all") !== "all";
   const monthlyCloseFor = (
     snapshot: Snapshot | undefined,
@@ -461,10 +466,10 @@ export function getDashboardSnapshot(
       entity,
       snapshot,
       monthlyClose,
-      metrics: entityMetric(snapshot, filters, entity.id, monthlyClose),
+      metrics: entityMetric(snapshot, metricFilters, entity.id, monthlyClose),
     };
   });
-  const actualKpi = !!filters.salesTeam && filters.salesTeam !== 'all' && (!filters.customer || filters.customer==='all') && state.teamActualData?.year===filters.year;
+  const actualKpi = (teamRestricted || (!!filters.salesTeam && filters.salesTeam !== 'all')) && (!filters.customer || filters.customer==='all') && state.teamActualData?.year===filters.year;
   const scopedRows = actualKpi && rows.some(r=>r.snapshot?.teamActualSource && matchesRegion(r.entity,filters.region)) ? rows.filter(r=>r.snapshot?.teamActualSource) : rows;
   const actualKpiSource = scopedRows!==rows ? {week:state.teamActualData!.reportingWeek ?? "—",month:state.teamActualData!.month,year:state.teamActualData!.year,file:state.teamActualData!.sourceFile,entities:scopedRows.filter(r=>matchesRegion(r.entity,filters.region)).map(r=>r.entity.code).join(' / '),prospectWeeks:[...new Set(scopedRows.filter(r=>matchesRegion(r.entity,filters.region)).map(r=>r.snapshot!.week))].map(w=>'W'+w).join(' / ')} : null;
   const selected = scopedRows.filter(
@@ -510,7 +515,7 @@ export function getDashboardSnapshot(
           ? row.metrics
           : entityMetric(
               row.snapshot,
-              { ...filters, salesType },
+              { ...metricFilters, salesType },
               row.entity.id,
               monthlyCloseFor(row.snapshot, salesType),
             ),
@@ -574,7 +579,7 @@ export function getDashboardSnapshot(
           message,
         })),
   );
-  if (filters.year === 2027)
+  if (filters.year === 2027 && !teamRestricted)
     checks.push(
       ...selected
         .filter((r) =>
@@ -613,10 +618,10 @@ export function getDashboardSnapshot(
           s.year === sourceYear(state, r.entity.id, filters.year),
       )
       .sort((a, b) => a.week - b.week)
-      .map((s) => ({ week: s.week, value: entityMetric(s, filters).scenario })),
+      .map((s) => ({ week: s.week, value: entityMetric(s, metricFilters).scenario })),
   })) : [];
   const salesTypeTotal = (salesType: "external" | "group") => {
-    const scope = { ...filters, salesType };
+    const scope = { ...metricFilters, salesType };
     return sumKnown(selected.map(({ snapshot }) =>
       snapshot
         ? selectedSalesScenario({ snapshot, metrics: entityMetric(snapshot, scope) }, scope)

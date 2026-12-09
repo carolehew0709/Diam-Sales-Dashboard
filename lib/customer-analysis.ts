@@ -10,7 +10,7 @@ export function customerAnalysisSelection(
   filters: Filters,
   month?: string | null,
 ) {
-  const permitted = ["dhk", "dcp", "ddc"].every((id) =>
+  const permitted = user.salesTeamPermissions === undefined && ["dhk", "dcp", "ddc"].every((id) =>
     entities.some((e) => e.id === id && canView(user, e)),
   );
   const scopeMatches =

@@ -17,3 +17,9 @@ Existing accounts display their configured policy. Editing only ordinary account
 Save changes explicitly. Drafts survive switching accounts within the page and Reset edits restores the saved values. Successful account updates invalidate existing sessions and record the actor, target and time in the account audit. When updating their own account, the administrator receives a success screen with a link to sign in again. English and Chinese labels are supplied. Permission and interaction tests use isolated synthetic accounts; rollout does not rewrite existing account policies.
 
 Exports are an account-wide switch within the granted modules and Entity scope. It includes local Quotation Excel downloads as well as Sales/AR Excel, CSV and chart downloads. It is not a separate permission per file format.
+
+## Sales team viewers
+
+Super Admins can enter one reporting team per line for a viewer. The allowlist further narrows Entity and module access, including direct requests with an empty or different team filter. Both Panny subteams can be granted together. Blank and unassigned source team names are excluded. The team policy blocks editing and export independently of the export checkbox. Engineering access continues to use its separate Engineering Team grants.
+
+Sales Performance uses only attributed weekly Prospect and team actuals/budgets. Entity-level targets and unallocated customer finance views are unavailable in team scope. Pipeline scopes both current and comparison CRM rows. AR and its history omit shared receipts and any unassigned invoices. Sales Operations scopes workflow records, AR balances and invoice follow-up before presenting totals. Its legacy order-register/detail endpoints and linked DEHK original prices require unrestricted Entity access. Stored source data stays unchanged.

@@ -73,7 +73,7 @@ export function canAccessSuppliersPortal(user: User) {
 }
 
 export function canExportData(user: User) {
-  return !user.disabled && user.access?.export !== false;
+  return !user.disabled && user.salesTeamPermissions === undefined && user.access?.export !== false;
 }
 
 export function validUserAccess(
@@ -96,7 +96,7 @@ export function canView(user: User, entity: Entity) {
   );
 }
 export function canEdit(user: User, entity: Entity) {
-  if (!canView(user, entity)) return false;
+  if (user.salesTeamPermissions !== undefined || !canView(user, entity)) return false;
   if (user.role === "superadmin") return true;
   if (user.region !== entity.region) return false;
   return (

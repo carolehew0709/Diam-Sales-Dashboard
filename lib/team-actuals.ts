@@ -155,11 +155,12 @@ export function projectTeamActuals(
   snapshot: Snapshot,
   team: string,
   customer: string,
+  teamRestricted = false,
 ): Snapshot {
   const data = state.teamActualData;
   if (
     !data ||
-    team === "all" ||
+    (!teamRestricted && team === "all") ||
     customer !== "all" ||
     snapshot.year !== data.year ||
     snapshot.week !==
@@ -173,7 +174,8 @@ export function projectTeamActuals(
   )
     return snapshot;
   const sourceRows = data.rows.filter(
-    (r) => r.entityId === snapshot.entityId && actualTeamName(r) === team,
+    (r) => r.entityId === snapshot.entityId &&
+      ((teamRestricted && team === "all") || actualTeamName(r) === team),
   );
   if (!sourceRows.length) return snapshot;
   const rows = sourceRows.filter(

@@ -23,6 +23,7 @@ export type User = {
   region: string;
   crossRegionView: boolean;
   permissions: Record<string, Permission[]>;
+  salesTeamPermissions?: string[];
   engineeringTeamPermissions?: Partial<Record<EngineeringTeamId, Permission[]>>;
   passwordHash?: string;
   disabled?: boolean;

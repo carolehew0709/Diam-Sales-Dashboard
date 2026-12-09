@@ -1,6 +1,7 @@
 import { entities } from "./entities";
 import { canView } from "./permissions";
-import { rankCustomerGroups } from "./receivables";
+import { canViewSalesTeam } from "./sales-team-scope";
+import { arTeamName, rankCustomerGroups } from "./receivables";
 import {
   receivableCurrencies,
   type ReceivableRecord,
@@ -12,6 +13,7 @@ export function receivablesAgingSnapshots(
   entityIds: string[],
   from: string,
   through: string,
+  user?: User,
 ) {
   const dates = new Map<string, Map<string, ReceivableRecord[]>>();
   const addSnapshot = (records: ReceivableRecord[]) => {
@@ -34,7 +36,8 @@ export function receivablesAgingSnapshots(
     }
     for (const [entityId, byDate] of snapshot) {
       const known = dates.get(entityId) ?? new Map();
-      for (const [date, rows] of byDate) known.set(date, rows);
+      for (const [date, rows] of byDate) known.set(date, user
+        ? rows.filter((row) => canViewSalesTeam(user, arTeamName(row.salesTeam, state))) : rows);
       dates.set(entityId, known);
     }
   };
@@ -71,6 +74,7 @@ export function getReceivablesTrends(state: Store, user: User, today: string) {
     allowed.map(({ id }) => id),
     `${year}-01-01`,
     today,
+    user,
   );
   const panels = allowed.flatMap((entity) => {
     const byDate =

@@ -30,6 +30,7 @@ export async function GET(request: Request) {
         state.pipelineSnapshots ?? [],
         user,
         new URL(request.url).searchParams.get("week"),
+        state.teamActualData,
       ),
       publishable:
         storageStatus().writable &&

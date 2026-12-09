@@ -2,6 +2,7 @@ import { entities, matchesRegion } from "./entities";
 import { latestFiscalSnapshot, lineYear } from "./fiscal-years";
 import { excludesGroupProspect, reportingState } from "./intercompany";
 import { canView } from "./permissions";
+import { scopeSalesSources } from "./sales-team-scope";
 import { reportingPeriod } from "./reporting-period";
 import { teamActualView, teamNamesState } from "./team-actuals";
 import { retainedTeamView } from "./team-reporting";
@@ -9,7 +10,7 @@ import { matchesOrderDimensions } from "./sales-teams";
 import type { Filters, Store, User } from "./types";
 
 export function teamBudgetDetails(state: Store, user: User, filters: Filters) {
-  state = reportingPeriod(state, filters.week);
+  state = reportingPeriod(scopeSalesSources(state, user), filters.week);
   const actual = teamActualView(state, user, filters, { includeRows: true });
   if (!actual?.detailRows?.length) return null;
   const allowed = entities.filter(

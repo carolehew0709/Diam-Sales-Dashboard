@@ -1,6 +1,7 @@
 import { entities, matchesRegion } from "./entities";
 import { canView, canAccessModule } from "./permissions";
-import type { User } from "./types";
+import { authorizedSalesTeam } from "./sales-team-scope";
+import type { Store, User } from "./types";
 
 export const pipelineStatuses = ["active", "won", "lost"] as const;
 export const pipelineCurrencies = ["EUR", "RMB", "USD", "HKD"] as const;
@@ -97,6 +98,7 @@ export function pipelineForWeek(
   snapshots: PipelineSnapshot[],
   user: User,
   requested: string | null,
+  mappings?: Store["teamActualData"],
 ) {
   const scope = entities.filter(
     (entity) => hasPipelineAccess(user) && canView(user, entity),
@@ -104,6 +106,14 @@ export function pipelineForWeek(
   const allowed = new Set(scope.map((entity) => entity.id));
   const ordered = snapshots
     .filter((s) => allowed.has(s.entityId))
+    .map((snapshot) => user.salesTeamPermissions === undefined ? snapshot : {
+      ...snapshot,
+      sourceExceptions: undefined,
+      rows: snapshot.rows.flatMap((row) => {
+        const team = authorizedSalesTeam(user, row.team, mappings);
+        return team ? [{ ...row, team }] : [];
+      }),
+    })
     .sort((a, b) => b.asOf.localeCompare(a.asOf));
   const weeks = [...new Set(ordered.map((s) => weekStart(s.asOf)))];
   const week =

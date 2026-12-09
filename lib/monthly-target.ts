@@ -15,6 +15,7 @@ export type MonthlyTarget = {
 
 export function monthlyTargetView(state: Store, user: User, filters: Filters) {
   if (
+    user.salesTeamPermissions !== undefined ||
     filters.region !== "China" ||
     filters.bu !== "all" ||
     filters.entity !== "all" ||

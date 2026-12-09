@@ -4,6 +4,7 @@ import { canManageUsers, validUserAccess } from "@/lib/permissions";
 import { storage, passwordHash } from "@/lib/storage";
 import { entities } from "@/lib/entities";
 import type { User } from "@/lib/types";
+import { validSalesTeamPermissions } from "@/lib/sales-team-scope";
 import { validEngineeringTeamPermissions } from "@/lib/engineering-access";
 export const dynamic = "force-dynamic";
 export async function GET() {
@@ -46,6 +47,10 @@ export async function POST(request: Request) {
       throw new ApiError(400, "Provide valid module and export permissions");
     if (b.engineeringTeamPermissions !== undefined && !validEngineeringTeamPermissions(b.engineeringTeamPermissions))
       throw new ApiError(400, "engineering.teamAccessHelp");
+    const salesTeams = b.salesTeamPermissions;
+    if (salesTeams !== undefined && salesTeams !== null &&
+        (!validSalesTeamPermissions(salesTeams) || b.role !== "viewer"))
+      throw new ApiError(400, "Provide valid sales teams for a viewer account");
     const permissions: User["permissions"] = {};
     for (const e of entities) {
       const p = b.permissions?.[e.id] ?? [];
@@ -63,6 +68,9 @@ export async function POST(request: Request) {
           (liveActor.sessionVersion ?? 1) !== (actor.sessionVersion ?? 1))
         throw new ApiError(403, "Superadmin access required");
       const existing = state.users.find((u) => u.id === b.id);
+      const scopedTeams = salesTeams === undefined ? existing?.salesTeamPermissions : salesTeams ?? undefined;
+      if (scopedTeams !== undefined && b.role !== "viewer")
+        throw new ApiError(400, "Sales team restrictions require a viewer account");
       if (!existing && !b.password)
         throw new ApiError(400, "Password is required for a new account");
       if (
@@ -83,6 +91,7 @@ export async function POST(request: Request) {
         region: "APAC",
         crossRegionView: b.crossRegionView === true,
         permissions,
+        salesTeamPermissions: scopedTeams,
         engineeringTeamPermissions: b.engineeringTeamPermissions ?? existing?.engineeringTeamPermissions,
         access: b.access === undefined ? existing?.access : {
           modules: [...new Set<NonNullable<User["access"]>["modules"][number]>(b.access.modules)],

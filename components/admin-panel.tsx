@@ -7,7 +7,7 @@ import { canEdit, canView } from "@/lib/permissions";
 import type { User } from "@/lib/types";
 import { AccountModuleAccess } from "./account-module-access";
 
-type Draft = { user: User; password: string };
+type Draft = { user: User; password: string; salesTeams?: string };
 const newUser = (): User => ({
   id: "",
   name: "",
@@ -67,15 +67,17 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
   const draft = selected === null ? undefined : drafts[selected];
   const active = draft?.user ?? original;
   const password = draft?.password ?? "";
+  const originalSalesTeams = original?.salesTeamPermissions?.join("\n") ?? "";
+  const salesTeams = draft?.salesTeams ?? originalSalesTeams;
   const dirty =
     !!active &&
-    (password !== "" ||
+    (password !== "" || salesTeams !== originalSalesTeams ||
       JSON.stringify(active) !== JSON.stringify(original ?? newUser()));
-  const edit = (patch: Partial<User>, nextPassword = password) => {
+  const edit = (patch: Partial<User>, nextPassword = password, nextSalesTeams = salesTeams) => {
     if (!active || selected === null) return;
     setDrafts((current) => ({
       ...current,
-      [selected]: { user: { ...active, ...patch }, password: nextPassword },
+      [selected]: { user: { ...active, ...patch }, password: nextPassword, salesTeams: nextSalesTeams },
     }));
     setFeedback(null);
   };
@@ -98,6 +100,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
     setSaving(true);
     setFeedback(null);
     const key = selected!;
+    const teams = salesTeams.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
     try {
       const response = await fetch("/api/admin/users", {
         method: "POST",
@@ -107,6 +110,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
           name: active.name.trim(),
           email: active.email.trim(),
           ...(password ? { password } : {}),
+          ...(salesTeams !== originalSalesTeams ? { salesTeamPermissions: teams.length ? teams : null } : {}),
         }),
       });
       const result = await response.json();
@@ -246,6 +250,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                     {user.disabled ? ` · ${tr("admin.disabled")}` : ""}
                     {drafts[user.id] &&
                     (drafts[user.id].password ||
+                      (drafts[user.id].salesTeams ?? "") !== (user.salesTeamPermissions?.join("\n") ?? "") ||
                       JSON.stringify(drafts[user.id].user) !==
                         JSON.stringify(user))
                       ? ` · ${tr("admin.unsaved")}`
@@ -351,6 +356,15 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                 onChange={(access) => edit({ access })}
                 onEngineeringChange={(engineeringTeamPermissions) => edit({ engineeringTeamPermissions })}
               />
+              {(active.role === "viewer" || original?.salesTeamPermissions) && (
+                <label>
+                  {tr("admin.salesTeamAccess")}
+                  <textarea rows={3} value={salesTeams}
+                    onChange={(event) => edit({}, password, event.target.value)}
+                    aria-describedby="admin-sales-team-hint" />
+                  <small id="admin-sales-team-hint">{tr("admin.salesTeamAccessHint")}</small>
+                </label>
+              )}
               <div className="admin-scope-heading">
                 <h3>{tr("admin.entityAccess")}</h3>
                 <p className="muted">

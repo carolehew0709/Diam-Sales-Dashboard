@@ -1435,6 +1435,8 @@
   "admin.draftNote": "Edits stay in this page when you switch accounts. Save before leaving.",
   "admin.details": "Account details",
   "admin.passwordHint": "At least 12 characters. Leave blank to keep an existing password.",
+  "admin.salesTeamAccess": "Sales team access",
+  "admin.salesTeamAccessHint": "Enter one reporting team name per line. A team-scoped viewer cannot edit or export. Leave blank for entity-level access.",
   "admin.entityAccess": "Entity permissions",
   "admin.superadminHint": "Superadmins can view and edit all APAC entities and manage accounts.",
   "admin.regionHint": "Region admins can import and publish for entities with Edit access. Only superadmins manage accounts.",

@@ -68,6 +68,7 @@ export function AccountModuleAccess({
         <input
           type="checkbox"
           checked={access.export}
+          disabled={user.salesTeamPermissions !== undefined}
           onChange={(event) =>
             onChange({ ...access, export: event.target.checked })
           }

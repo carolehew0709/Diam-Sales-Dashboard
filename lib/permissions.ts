@@ -34,7 +34,7 @@ export function userAccessPolicy(user: User): NonNullable<User["access"]> {
     modules: workspaceModules.filter((module) =>
       configuredModule(user, module),
     ),
-    export: user.access?.export !== false,
+    export: user.salesTeamPermissions === undefined && user.access?.export !== false,
   };
 }
 
@@ -90,9 +90,11 @@ export function validUserAccess(
 export function canView(user: User, entity: Entity) {
   if (user.disabled) return false;
   if (user.role === "superadmin") return entity.region === "APAC";
+  const grants = user.salesTeamPermissions === undefined
+    ? user.permissions : user.salesTeamEntityPermissions;
   return (
     (user.region === entity.region || user.crossRegionView) &&
-    (user.permissions[entity.id]?.includes("view") ?? false)
+    (grants?.[entity.id]?.includes("view") ?? false)
   );
 }
 export function canEdit(user: User, entity: Entity) {

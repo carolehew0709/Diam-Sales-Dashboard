@@ -14,7 +14,8 @@ import type { OrderBookLine, Snapshot, Store, User } from "../lib/types";
 
 const user: User = {
   id: "team-viewer", email: "test@example.com", name: "Viewer", region: "APAC", role: "viewer",
-  crossRegionView: false, permissions: { dhk: ["view"], ddc: ["view"], dcp: ["view"] },
+  crossRegionView: false, permissions: {},
+  salesTeamEntityPermissions: { dhk: ["view"], ddc: ["view"], dcp: ["view"] },
   access: { modules: ["overview", "pipeline", "sales-operations", "ar-aging"], export: true },
   salesTeamPermissions: ["Panny Team-L", "Panny Team-S"],
 };
@@ -75,6 +76,7 @@ test("sales snapshots and direct filters cannot expose another team or unallocat
   assert.equal(actual.totals.budget, 14);
   assertNoForeign(actual);
   assert.equal(canExportData(user), false);
+  assert.deepEqual(getDashboardSnapshot(state, { ...user, salesTeamPermissions: undefined }, defaultFilters).entities, []);
   assert.equal(validSalesTeamPermissions(["all"]), false);
   assert.equal(validSalesTeamPermissions(["Panny Team-L", "Panny Team–L"]), false);
 });

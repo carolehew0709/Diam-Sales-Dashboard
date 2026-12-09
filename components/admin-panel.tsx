@@ -66,6 +66,8 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
   const original = users.find((user) => user.id === selected);
   const draft = selected === null ? undefined : drafts[selected];
   const active = draft?.user ?? original;
+  const grantField = active?.salesTeamPermissions === undefined ? "permissions" : "salesTeamEntityPermissions";
+  const entityGrants = active?.[grantField];
   const password = draft?.password ?? "";
   const originalSalesTeams = original?.salesTeamPermissions?.join("\n") ?? "";
   const salesTeams = draft?.salesTeams ?? originalSalesTeams;
@@ -107,6 +109,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...active,
+          permissions: entityGrants,
           name: active.name.trim(),
           email: active.email.trim(),
           ...(password ? { password } : {}),
@@ -414,8 +417,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                                   ))
                               }
                               onChange={(event) => {
-                                const current =
-                                  active.permissions[entity.id] ?? [];
+                                const current = entityGrants?.[entity.id] ?? [];
                                 const values = event.target.checked
                                   ? [
                                       ...new Set([
@@ -433,8 +435,8 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                                           value !== "edit"),
                                     );
                                 edit({
-                                  permissions: {
-                                    ...active.permissions,
+                                  [grantField]: {
+                                    ...entityGrants,
                                     [entity.id]: values,
                                   },
                                 });

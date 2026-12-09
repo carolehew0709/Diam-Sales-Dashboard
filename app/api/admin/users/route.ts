@@ -83,6 +83,10 @@ export async function POST(request: Request) {
         throw new ApiError(409, "Email already exists");
       if (existing?.id === actor.id && (b.disabled || b.role !== "superadmin"))
         throw new ApiError(400, "Keep your own administrator account active");
+      const access = b.access === undefined ? existing?.access : {
+        modules: [...new Set<NonNullable<User["access"]>["modules"][number]>(b.access.modules)],
+        export: b.access.export,
+      };
       const next: User = {
         id: existing?.id ?? randomUUID(),
         name: b.name.trim(),
@@ -90,12 +94,13 @@ export async function POST(request: Request) {
         role: b.role,
         region: "APAC",
         crossRegionView: b.crossRegionView === true,
-        permissions,
+        permissions: scopedTeams === undefined ? permissions : {},
         salesTeamPermissions: scopedTeams,
+        salesTeamEntityPermissions: scopedTeams === undefined ? undefined : permissions,
         engineeringTeamPermissions: b.engineeringTeamPermissions ?? existing?.engineeringTeamPermissions,
-        access: b.access === undefined ? existing?.access : {
-          modules: [...new Set<NonNullable<User["access"]>["modules"][number]>(b.access.modules)],
-          export: b.access.export,
+        access: scopedTeams === undefined ? access : {
+          modules: access?.modules ?? [],
+          export: false,
         },
         disabled: b.disabled === true,
         passwordHash: b.password

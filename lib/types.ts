@@ -24,6 +24,7 @@ export type User = {
   crossRegionView: boolean;
   permissions: Record<string, Permission[]>;
   salesTeamPermissions?: string[];
+  salesTeamEntityPermissions?: Record<string, Permission[]>;
   engineeringTeamPermissions?: Partial<Record<EngineeringTeamId, Permission[]>>;
   passwordHash?: string;
   disabled?: boolean;

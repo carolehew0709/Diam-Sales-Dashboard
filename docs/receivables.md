@@ -114,3 +114,7 @@ The authoritative Unknown & Advance sheet may include a carryover balance after 
 ## Combined aging profile (2026-11-19)
 
 Aging Profile shows each bucket once, with its signed amount in thousands and its share of filtered AR in aligned columns on the same row. Amount and percentage use the same typography and share the credit color for negative balances. Its bar uses that same share, preserving credit signs and missing shares for nonpositive denominators. Overall Overdue Proportion remains beneath the combined profile. Totals, source cutoffs, shared receipts, CSV precision and the full DDC-to-DEHK reporting exclusion are unchanged.
+
+## DEHK 2026-11-30 month-end layout
+
+The revised full ledger has headers in row 1 and the cached EUR balance control in column M. The dated sheet uses P1 for the month-end cutoff. Reconcile the full ledger against the dated prior detail and the matching monthly invoice sheet, including External and Group current/prior/full controls in B:D. The monthly sheet accepts the source spelling `Group/Extermal`. Prior detail supplies Customer Group, Customer, Sales Type, Sales Team and PIC from C/D/E/R/S. Current detail supplies those fields from C/E/D/Q/P. PIC and team are displayed only when supplied. The signed EUR balance still comes from ALL; age is calculated at the cutoff from invoice date and terms. Only the DEHK aging scope is replaceable. Hidden history, December forecast, split views and subsequent settlements are excluded from month-end balances.

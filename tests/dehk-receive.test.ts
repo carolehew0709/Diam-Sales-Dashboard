@@ -371,3 +371,50 @@ test("revised DEHK classifications join to the full ledger while current-month r
   classified.N3.v = 99;
   assert.ok(errors(book).length);
 });
+
+test("November layout validates P1 and keeps the current and prior Customer Group, Team and PIC", () => {
+  const book = XLSX.utils.book_new();
+  const m = "NEW Aging 20261130";
+  const current = "Nov Invoice";
+  const amounts = ["Amount(EUR)", "Amount(USD)", "Amount(HKD)", "Amount(CNY)", "Divers in EUR"];
+  const ledger = XLSX.utils.aoa_to_sheet([
+    ["Date", "Invoice Number", "Customer Group", "Customer", "Terms", "Sub-Customer", "Project", "Quantity", ...amounts, "Job No.", "PIC", "Sales Team"],
+    ["2026-10-12", "PRIOR-1", null, "Original customer", 30, "Legal 1", "Test", 1, 120, null, null, null, 120, "JOB-1", null, "Original team"],
+    ["2026-11-29", "CUR-1", "Current Group", "Current customer", 30, "Legal 2", "Test", 1, 80, null, null, null, 80, "JOB-2", "Current PIC", "Current team"],
+    [],
+  ]);
+  ledger.M4 = { t: "n", f: "SUM(M1:M3)", v: 200 };
+  ledger["!ref"] = "A1:P4";
+  const aging = XLSX.utils.aoa_to_sheet([
+    ["Excluded November Invoices", ...Array(14).fill(null), "2026-11-30"],
+    ["Date", "Invoice Number", "Customer Group", "Customer", "Sales Type", "Sub-Customer", "Project", "Quantity", ...amounts, "Job No.", "Terms", "Overdue", "Aging", "Sales Team", "PIC", "December response"],
+    ["2026-10-12", "PRIOR-1", "Prior Group", "Reviewed customer", "Group", "Legal 1", "Test", 1, 120, null, null, null, 120, "JOB-1", 30, 99, "Old value", "Reviewed team", "Prior PIC", "Settled in December"],
+    [],
+    ["Group", 0, 120, 120],
+    ["External", 80, 0, 80],
+  ]);
+  aging.M4 = { t: "n", f: "SUM(M2:M3)", v: 120 };
+  const month = XLSX.utils.aoa_to_sheet([
+    ["Date", "Invoice Number", "Customer Group", "Group/Extermal", "Customer", "Terms", "Sub-Customer", "Project", "Quantity", ...amounts, "Job No.", "PIC", "Sales Team"],
+    ["2026-11-29", "CUR-1", "Current Group", "External", "Current customer", 30, "Legal 2", "Test", 1, 80, null, null, null, 80, "JOB-2", "Current PIC", "Current team"],
+  ]);
+  XLSX.utils.book_append_sheet(book, ledger, "ALL");
+  XLSX.utils.book_append_sheet(book, aging, m);
+  XLSX.utils.book_append_sheet(book, month, current);
+  assert.deepEqual(errors(book), []);
+  const [before, now] = parse(book).records;
+  assert.equal(before.sourceRow, 2);
+  assert.equal(before.customer, "Reviewed customer");
+  assert.equal(before.sourceCustomer, "Original customer");
+  assert.equal(before.customerGroup, "Prior Group");
+  assert.equal(before.salesTeam, "Reviewed team");
+  assert.equal(before.pic, "Prior PIC");
+  assert.equal(before.overdueDays, 19);
+  assert.match(before.note, /Settled in December/);
+  assert.equal(now.customerGroup, "Current Group");
+  assert.equal(now.pic, "Current PIC");
+  assert.deepEqual(now.classificationSource, { sheet: current, row: 2 });
+  assert.equal(now.aging, "not-due");
+  aging.P1.v = "2026-11-29";
+  assert.ok(errors(book).length);
+});

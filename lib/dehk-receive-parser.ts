@@ -56,11 +56,13 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     return finish();
   }
   const agingName = dated[0],
-    aging = book.Sheets[agingName];
+    aging = book.Sheets[agingName],
+    all = book.Sheets.ALL;
+  const monthEndWithPic = header(all.C1?.v) === "customergroup";
   const suffix = agingName.slice(-8),
     sourceDate = `${suffix.slice(0, 4)}-${suffix.slice(4, 6)}-${suffix.slice(6)}`;
   const grouped = header(aging.C2?.v) === "customergroup";
-  const cutoffCell = grouped ? "Q1" : "O1";
+  const cutoffCell = monthEndWithPic ? "P1" : grouped ? "Q1" : "O1";
   const cutoff = excelDate(aging[cutoffCell]?.v);
   const stamp = Date.parse(sourceDate + "T00:00:00Z");
   if (
@@ -77,8 +79,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
   }
   const month = Number(cutoff.slice(5, 7));
   const currentName = `${months[month - 1]} Invoice`,
-    current = book.Sheets[currentName],
-    all = book.Sheets.ALL;
+    current = book.Sheets[currentName];
   if (!current) {
     error(
       `DEHK receive status: ${currentName} is required to reconcile the complete ledger`,
@@ -101,13 +102,32 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     ws: XLSX.WorkSheet,
     name: string,
     row: number,
-    expected: Record<number, string>,
+    expected: Record<number, string | string[]>,
   ) => {
-    for (const [c, label] of Object.entries(expected))
-      if (header(validCell(ws, name, row, Number(c))) !== label)
-        error(`${name}: unsupported or shifted ${label} header`);
+    for (const [c, label] of Object.entries(expected)) {
+      const allowed = Array.isArray(label) ? label : [label];
+      if (!allowed.includes(header(validCell(ws, name, row, Number(c)))))
+        error(`${name}: unsupported or shifted ${allowed[0]} header`);
+    }
   };
-  checkHeaders(all, "ALL", 1, {
+  checkHeaders(all, "ALL", monthEndWithPic ? 0 : 1, monthEndWithPic ? {
+    0: "date",
+    1: "invoicenumber",
+    2: "customergroup",
+    3: "customer",
+    4: "terms",
+    5: "subcustomer",
+    6: "project",
+    7: "quantity",
+    8: "amounteur",
+    9: "amountusd",
+    10: "amounthkd",
+    11: "amountcny",
+    12: "diversineur",
+    13: "jobno",
+    14: "pic",
+    15: "salesteam",
+  } : {
     0: "date",
     1: "invoicenumber",
     2: "customer",
@@ -127,7 +147,23 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     aging,
     agingName,
     1,
-    grouped
+    monthEndWithPic
+      ? {
+          0: "date",
+          1: "invoicenumber",
+          2: "customergroup",
+          3: "customer",
+          4: "salestype",
+          5: "subcustomer",
+          12: "diversineur",
+          13: "jobno",
+          14: "terms",
+          15: "overdue",
+          16: "aging",
+          17: "salesteam",
+          18: "pic",
+        }
+      : grouped
       ? {
           0: "date",
           1: "invoicenumber",
@@ -156,7 +192,19 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
           15: "aging",
         },
   );
-  checkHeaders(current, currentName, 0, {
+  checkHeaders(current, currentName, 0, monthEndWithPic ? {
+    0: "date",
+    1: "invoicenumber",
+    2: "customergroup",
+    3: ["groupexternal", "groupextermal"],
+    4: "customer",
+    5: "terms",
+    6: "subcustomer",
+    13: "diversineur",
+    14: "jobno",
+    15: "pic",
+    16: "salesteam",
+  } : {
     0: "date",
     1: "invoicenumber",
     2: "groupexternal",
@@ -182,6 +230,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     job: string;
     team: string;
     customerGroup?: string;
+    pic?: string;
     type?: "External" | "Group";
     note: string;
   };
@@ -197,6 +246,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
       job: number;
       team: number;
       group?: number;
+      pic?: number;
       type?: number;
       note?: number;
     },
@@ -263,6 +313,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
         terms,
         job: text(get(cols.job)),
         team: text(get(cols.team)),
+        pic: cols.pic === undefined ? undefined : text(get(cols.pic)),
         customerGroup:
           cols.group === undefined ? undefined : text(get(cols.group)),
         type: kind as Line["type"],
@@ -278,7 +329,21 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
   const old = read(
     agingName,
     2,
-    grouped
+    monthEndWithPic
+      ? {
+          group: 2,
+          customer: 3,
+          reportingCustomer: 3,
+          type: 4,
+          sub: 5,
+          amount: 12,
+          job: 13,
+          terms: 14,
+          team: 17,
+          pic: 18,
+          note: 19,
+        }
+      : grouped
       ? {
           group: 2,
           customer: 4,
@@ -301,7 +366,18 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
           note: 18,
         },
   );
-  const added = read(currentName, 1, {
+  const added = read(currentName, 1, monthEndWithPic ? {
+    group: 2,
+    type: 3,
+    customer: 4,
+    reportingCustomer: 4,
+    terms: 5,
+    sub: 6,
+    amount: 13,
+    job: 14,
+    pic: 15,
+    team: 16,
+  } : {
     customer: 3,
     sub: 5,
     amount: 12,
@@ -310,7 +386,14 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     team: 14,
     type: 2,
   });
-  const ledger = read("ALL", 2, {
+  const ledger = read("ALL", monthEndWithPic ? 1 : 2, monthEndWithPic ? {
+    customer: 3,
+    sub: 5,
+    amount: 12,
+    terms: 4,
+    job: 13,
+    team: 15,
+  } : {
     customer: 2,
     sub: 4,
     amount: 11,
@@ -372,6 +455,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
               line.customerGroup,
               line.reportingCustomer,
               line.team,
+              line.pic,
               line.type,
             ]),
           ),
@@ -405,6 +489,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
               : overdueDays <= 120
                 ? "91-120"
                 : "over-120";
+    const evidenceSheet = source.date.slice(0, 7) === cutoff.slice(0, 7) ? currentName : agingName;
     records.push({
       id: `dhk:ALL:${line.row}`,
       entityId: "dhk",
@@ -415,11 +500,11 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
         : {}),
       ...(source.customerGroup ? { customerGroup: source.customerGroup } : {}),
       ...(source.reportingCustomer !== undefined
-        ? { classificationSource: { sheet: agingName, row: source.row } }
+        ? { classificationSource: { sheet: evidenceSheet, row: source.row } }
         : {}),
       subCustomer: line.sub,
       salesTeam: grouped ? source.team : line.team,
-      pic: "",
+      pic: source.pic ?? "",
       invoiceNumber: line.invoice,
       invoiceDate: line.date,
       receivedDate: null,
@@ -434,7 +519,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
       customerType: source.type ?? "Unclassified",
       amount: line.amount,
       currency: "EUR",
-      note: `Aging calculated at ${cutoff} from invoice date + terms. Reconciled with ${source.date.slice(0, 7) === cutoff.slice(0, 7) ? currentName : agingName} row ${source.row}.${source.note ? ` Subsequent settlement (not deducted): ${source.note}` : ""}`,
+      note: `Aging calculated at ${cutoff} from invoice date + terms. Reconciled with ${evidenceSheet} row ${source.row}.${source.note ? ` Subsequent settlement (not deducted): ${source.note}` : ""}`,
       sourceFile,
       sourceSheet: "ALL",
       sourceRow: line.row,
@@ -443,7 +528,7 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
   if ([...sourceLines.values()].some((list) => list.length))
     error("DEHK receive status: source invoices are missing from ALL ledger");
   for (const kind of ["External", "Group"] as const) {
-    const [currentCol, priorCol, fullCol] = grouped ? [1, 4, 6] : [1, 2, 3];
+    const [currentCol, priorCol, fullCol] = grouped && !monthEndWithPic ? [1, 4, 6] : [1, 2, 3];
     const controls = Array.from(
       { length: XLSX.utils.decode_range(aging["!ref"] ?? "A1").e.r + 1 },
       (_, r) => r,
@@ -478,14 +563,17 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
   }
   const total = ledger.reduce((sum, line) => sum + line.amount, 0);
   const end = XLSX.utils.decode_range(all["!ref"] ?? "A1").e.r;
+  const amountColumn = monthEndWithPic ? 12 : 11;
+  const amountLetter = XLSX.utils.encode_col(amountColumn);
+  const sumPattern = new RegExp(`^SUM\\(${amountLetter}\\d+:${amountLetter}\\d+\\)$`, "i");
   const totals = Array.from({ length: end + 1 }, (_, r) => ({
     r,
-    cell: all[`L${r + 1}`],
-  })).filter(({ cell }) => cell?.f && /^SUM\(L\d+:L\d+\)$/i.test(cell.f));
+    cell: all[`${amountLetter}${r + 1}`],
+  })).filter(({ cell }) => cell?.f && sumPattern.test(cell.f));
   if (totals.length !== 1)
     error("ALL: one cached EUR ledger control total is required");
   else {
-    const value = validCell(all, "ALL", totals[0].r, 11);
+    const value = validCell(all, "ALL", totals[0].r, amountColumn);
     if (!numeric(value) || Math.abs(value - total) > 0.005)
       error(
         "ALL: detail EUR balances do not reconcile with cached control total",
@@ -495,7 +583,12 @@ export function parseDehkReceiveWorkbook(bytes: Buffer, sourceFile: string) {
     severity: "review",
     message: `DEHK only: ${records.length} complete invoices including ${currentName}; aging calculated from invoice date + terms at ${cutoff}. Old/forecast sheets are not added; subsequent settlement notes do not reduce the month-end balance. DDC and shared receipts remain unchanged.`,
   });
-  if (grouped)
+  if (monthEndWithPic)
+    findings.push({
+      severity: "info",
+      message: `DEHK uses the published Customer Group, Customer, Sales Type, PIC and Sales Team from ${agingName} and ${currentName}. ALL column M supplies the signed EUR balance.`,
+    });
+  else if (grouped)
     findings.push({
       severity: "info",
       message: `DEHK uses Customer Group (C), Customer (D), Sales Type (F) and Sales Team (S) from ${agingName} (${old.length} prior-month lines). ${currentName} supplies its own Customer, Sales Type and Sales Team and has no Customer Group column.`,

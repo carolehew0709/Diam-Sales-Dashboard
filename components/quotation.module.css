@@ -185,7 +185,8 @@
 .fieldHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; min-height: 18px; color: var(--muted); font-size: 11px; }
 .fieldHeading small { display: block; font-size: 10px; color: var(--muted-2, var(--muted)); }
 .fieldHeading code, .standardField code { color: var(--muted-2, var(--muted)); font-size: 10px; font-weight: 400; white-space: nowrap; }
-.costField input { width: 100%; height: 39px; font-size: 13px; }
+.costField :is(input, select) { width: 100%; height: 39px; font-size: 13px; }
+.nextUnclassified { align-self: end; justify-self: start; min-height: 39px; }
 .costField output { min-height: 39px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--panel-soft); font-size: 13px; font-variant-numeric: tabular-nums; }
 .processGroups { margin-top: 22px; border-top: 1px solid var(--line); }
 .processGroup { border-bottom: 1px solid var(--line); }

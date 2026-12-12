@@ -1,4 +1,15 @@
+import type { Row } from "exceljs";
+import type { QuotationPart, QuotationPartCategory, QuotationPartDetail } from "./quotation-parts";
 import type { QuoteLine } from "./quotation-workbook";
+
+function styleHeader(row: Row) {
+  row.height = 30;
+  row.eachCell((cell) => {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF26241F" } };
+    cell.font = { color: { argb: "FFFFFFFF" }, bold: true };
+    cell.alignment = { vertical: "middle", wrapText: true };
+  });
+}
 
 export async function buildQuotationWorkbook(
   lines: { line: QuoteLine; cost: number; unit: number; cents: number }[],
@@ -28,12 +39,7 @@ export async function buildQuotationWorkbook(
   }
   const header = sheet.addRow(headers);
   widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
-  header.height = 30;
-  header.eachCell((cell) => {
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF26241F" } };
-    cell.font = { color: { argb: "FFFFFFFF" }, bold: true };
-    cell.alignment = { vertical: "middle", wrapText: true };
-  });
+  styleHeader(header);
   const money = `"${options.currency} "#,##0.00`;
   for (const { line, cost, unit, cents } of lines) {
     const values: (string | number | null)[] = [line.item, line.description || null, null, line.size || null, Number(line.quantity), cost, null, null];
@@ -61,5 +67,39 @@ export async function buildQuotationWorkbook(
   const cell = total.getCell(8);
   cell.numFmt = money;
   cell.value = { formula: `SUM(H4:H${total.number - 1})`, result: lines.reduce((sum, row) => sum + row.cents, 0) / 100 };
+  return workbook.xlsx.writeBuffer();
+}
+
+export async function buildQuotationPartsWorkbook(
+  lines: { line: QuoteLine; parts: QuotationPart[] }[],
+  options: {
+    title: string;
+    headers: string[];
+    unclassified: string;
+    categoryLabel: (category: QuotationPartCategory) => string;
+    detailLabel: (detail: QuotationPartDetail) => string;
+  },
+) {
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(options.title, { views: [{ state: "frozen", ySplit: 1 }] });
+  const widths = [12, 27, 27, 11, 44, 23, 28, 18, 19, 14, 27];
+  widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+  styleHeader(sheet.addRow(options.headers));
+  for (const [index, { line, parts }] of lines.entries()) {
+    for (const { column, name, quantity, cost, classification } of parts) {
+      const row = sheet.addRow([
+        index + 1, line.item || null, line.sheet, column, name || null,
+        classification?.category ?? null,
+        classification ? options.categoryLabel(classification.category) : options.unclassified,
+        classification?.detail ?? null,
+        classification?.detail ? options.detailLabel(classification.detail) : null,
+        quantity, cost,
+      ]);
+      row.alignment = { vertical: "middle", wrapText: true };
+      row.getCell(11).numFmt = '#,##0.00####';
+    }
+  }
+  sheet.autoFilter = `A1:K${sheet.rowCount}`;
   return workbook.xlsx.writeBuffer();
 }

@@ -5,6 +5,7 @@ import { ExportAccess } from "./export-access";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
+import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
 import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type CostSheetEdits, type QuoteLine } from "@/lib/quotation-workbook";
 import { createEmptyCostSheet } from "@/lib/quotation-template";
 import { QuotationCostEditor } from "./quotation-cost-editor";
@@ -16,6 +17,7 @@ const currencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
 type Currency = (typeof currencies)[number];
 type QuoteResult = { line: QuoteLine; cost?: number; unit?: number | null; cents?: number | null; error?: string };
 const emptyStandards: CostInputs = {};
+const emptyClassifications: PartClassifications = {};
 const blank = (id: number, sheet: string): QuoteLine => ({
   id, sheet, source: "D69", costUnits: "1", item: "", description: "", picture: null, size: "", quantity: "", inputs: {},
 });
@@ -45,11 +47,12 @@ export default function QuotationApp() {
   const [sheets, setSheets] = useState<CostSheet[]>(() => [createEmptyCostSheet()]);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"quote" | "parts" | null>(null);
   const [notice, setNotice] = useState<MessageKey>();
   const [lines, setLines] = useState<QuoteLine[]>(() => [blank(1, "Cost")]);
   const [activeId, setActiveId] = useState<number>(1);
   const [edits, setEdits] = useState<CostSheetEdits>(() => new Map());
+  const [classifications, setClassifications] = useState<ReadonlyMap<string | number, PartClassifications>>(() => new Map());
   const [markup, setMarkup] = useState("");
   const [currency, setCurrency] = useState<Currency>("EUR");
   const [exchange, setExchange] = useState("");
@@ -59,6 +62,7 @@ export default function QuotationApp() {
   const active = lines.find((line) => line.id === activeId);
   const activeSheet = active ? sheetByName.get(active.sheet) : undefined;
   const activeEdit = active ? edits.get(active.sheet) : undefined;
+  const activeClassificationKey = activeSheet?.template ? activeId : active?.sheet;
   const fx = currency === "EUR" ? "1" : exchange;
   const results = useMemo<QuoteResult[]>(() => lines.map((line) => {
     const sheet = sheetByName.get(line.sheet);
@@ -88,6 +92,16 @@ export default function QuotationApp() {
     setEdits((previous) => new Map(previous).set(name, { ...previous.get(name), ...patch }));
   }
 
+  function updateClassification(column: string, value: PartClassification | undefined) {
+    if (activeClassificationKey === undefined) return;
+    setClassifications((previous) => {
+      const forSheet = { ...previous.get(activeClassificationKey) };
+      if (value) forSheet[column] = value;
+      else delete forSheet[column];
+      return new Map(previous).set(activeClassificationKey, forSheet);
+    });
+  }
+
   async function loadWorkbook(file: File) {
     setBusy(true);
     setNotice(undefined);
@@ -101,6 +115,7 @@ export default function QuotationApp() {
       setSheets(found);
       setFileName(file.name);
       setEdits(new Map());
+      setClassifications(new Map());
       const first = blank(nextId.current++, found[0].name);
       setLines([first]);
       setActiveId(first.id);
@@ -127,32 +142,59 @@ export default function QuotationApp() {
     }
   }
 
-  async function download() {
-    if (!canExport || total === null) return;
-    setExporting(true);
+  async function download(kind: "quote" | "parts") {
+    if (!canExport || (kind === "quote" && total === null)) return;
+    setExporting(kind);
     setNotice(undefined);
     try {
-      const { buildQuotationWorkbook } = await import("@/lib/quotation-export");
-      const bytes = await buildQuotationWorkbook(complete, {
-        title: tr("quote.title"),
-        headers: columns.map((key) => tr(`quote.${key}`)),
-        markup: Number(markup),
-        markupLabel: tr("quote.markup"),
-        currency,
-        totalLabel: tr("quote.total"),
-        additionalChargeLabel: tr("quote.additionalCharge"),
-        remarkLabel: tr("quote.remark"),
-      });
+      const { buildQuotationPartsWorkbook, buildQuotationWorkbook } = await import("@/lib/quotation-export");
+      let bytes;
+      if (kind === "parts") {
+        const rows = lines.map((line) => {
+          const sheet = sheetByName.get(line.sheet);
+          const edit = edits.get(line.sheet);
+          const labels = classifications.get(sheet?.template ? line.id : line.sheet) ?? emptyClassifications;
+          const parts = sheet ? quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels) : [];
+          return { line, parts };
+        });
+        if (!rows.some(({ parts }) => parts.length)) {
+          setNotice("quote.noPartsToExport");
+          return;
+        }
+        bytes = await buildQuotationPartsWorkbook(rows, {
+          title: tr("quote.partsReport"),
+          headers: [
+            tr("quote.lineNumber"), tr("quote.item"), tr("quote.sheet"), tr("quote.partColumn"),
+            tr("quote.field.partName"), tr("quote.categoryCode"), tr("quote.partCategory"),
+            tr("quote.partDetailCode"), tr("quote.partDetailLabel"), tr("quote.field.partQuantity"),
+            tr("quote.partSourceSubtotal"),
+          ],
+          unclassified: tr("quote.partUnclassified"),
+          categoryLabel: (category) => tr(`quote.category.${category}`),
+          detailLabel: (detail) => tr(`quote.partDetail.${detail}`),
+        });
+      } else {
+        bytes = await buildQuotationWorkbook(complete, {
+          title: tr("quote.title"),
+          headers: columns.map((key) => tr(`quote.${key}`)),
+          markup: Number(markup),
+          markupLabel: tr("quote.markup"),
+          currency,
+          totalLabel: tr("quote.total"),
+          additionalChargeLabel: tr("quote.additionalCharge"),
+          remarkLabel: tr("quote.remark"),
+        });
+      }
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "DIAM-quotation.xlsx";
+      link.download = kind === "parts" ? "DIAM-quotation-parts.xlsx" : "DIAM-quotation.xlsx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       setNotice("quote.exportError");
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -259,9 +301,16 @@ export default function QuotationApp() {
                   <span>{tr("quote.total")}</span><strong>{price(total)}</strong>
                   {total === null && <small>{tr("quote.pending")}</small>}
                 </div>
-                {canExport && <button type="button" className="apac-button primary" disabled={total === null || exporting} onClick={() => void download()}>
-                  <Download size={15} />{tr(exporting ? "quote.exporting" : "quote.export")}
-                </button>}
+                {canExport && (
+                  <>
+                    <button type="button" className="apac-button" disabled={exporting !== null} onClick={() => void download("parts")}>
+                      <Download size={15} />{tr(exporting === "parts" ? "quote.exporting" : "quote.exportParts")}
+                    </button>
+                    <button type="button" className="apac-button primary" disabled={total === null || exporting !== null} onClick={() => void download("quote")}>
+                      <Download size={15} />{tr(exporting === "quote" ? "quote.exporting" : "quote.export")}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -277,6 +326,8 @@ export default function QuotationApp() {
               standards={activeEdit?.standards ?? emptyStandards}
               updateStandards={(values) => updateSheet(active.sheet, { standards: values })}
               edits={edits}
+              classifications={activeClassificationKey === undefined ? emptyClassifications : classifications.get(activeClassificationKey) ?? emptyClassifications}
+              updateClassification={updateClassification}
               currency={currency}
               exchange={fx}
               markup={markup}

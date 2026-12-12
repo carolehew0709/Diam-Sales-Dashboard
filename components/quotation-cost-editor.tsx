@@ -5,6 +5,14 @@ import { ArrowRight, ChevronDown, Plus, RotateCcw } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import {
+  quotationPartCategories,
+  quotationPartDetails,
+  type PartClassification,
+  type PartClassifications,
+  type QuotationPartCategory,
+  type QuotationPartDetail,
+} from "@/lib/quotation-parts";
+import {
   calculateCosts,
   costSheetLayout,
   processStandardAddresses,
@@ -130,6 +138,8 @@ export function QuotationCostEditor({
   standards,
   updateStandards,
   edits,
+  classifications,
+  updateClassification,
   currency,
   exchange,
   markup,
@@ -140,6 +150,8 @@ export function QuotationCostEditor({
   standards: CostInputs;
   updateStandards: (standards: CostInputs) => void;
   edits: CostSheetEdits;
+  classifications: PartClassifications;
+  updateClassification: (column: string, value: PartClassification | undefined) => void;
   currency: string;
   exchange: string;
   markup: string;
@@ -189,7 +201,7 @@ export function QuotationCostEditor({
       ),
   );
   const usedColumns = partColumns.filter((column) =>
-    [...partInputRows].some((row) => {
+    classifications[column] || [...partInputRows].some((row) => {
       const current =
         line.inputs[column + row] ?? sheet.cells[column + row]?.value;
       return (
@@ -201,6 +213,12 @@ export function QuotationCostEditor({
     }),
   );
   const activeColumn = selectedColumn ?? usedColumns[0] ?? "C";
+  const classification = classifications[activeColumn];
+  const detailOptions = classification && quotationPartDetails[classification.category];
+  const missingCategories = usedColumns.filter((column) => !classifications[column]);
+  const nextUnclassified = missingCategories.find((column) =>
+    partColumns.indexOf(column) > partColumns.indexOf(activeColumn),
+  ) ?? missingCategories[0];
   const firstEmptyColumn = partColumns.find(
     (column) => !usedColumns.includes(column),
   );
@@ -465,7 +483,53 @@ export function QuotationCostEditor({
                 )}
               </div>
               <div className={styles.primaryFields}>
-                {[7, 10, 11, 23, 24, 60].map((row) =>
+                {[7, 10].map((row) =>
+                  field(activeColumn + row, fieldLabels[row]),
+                )}
+                <label className={styles.costField}>
+                  <span className={styles.fieldHeading}>{tr("quote.partCategory")}</span>
+                  <select
+                    value={classification?.category ?? ""}
+                    onChange={(event) => {
+                      const category = event.target.value as QuotationPartCategory | "";
+                      updateClassification(activeColumn, category ? { category } : undefined);
+                    }}
+                  >
+                    <option value="">{tr("quote.partUnclassified")}</option>
+                    {quotationPartCategories.map((category) => (
+                      <option key={category} value={category}>{tr(`quote.category.${category}`)}</option>
+                    ))}
+                  </select>
+                </label>
+                {classification && detailOptions && (
+                  <label className={styles.costField}>
+                    <span className={styles.fieldHeading}>
+                      {tr(classification.category === "3d-printing" ? "quote.field.material" : "quote.partOrigin")}
+                    </span>
+                    <select
+                      value={classification.detail ?? ""}
+                      onChange={(event) => {
+                        const detail = event.target.value as QuotationPartDetail | "";
+                        updateClassification(activeColumn, { category: classification.category, detail: detail || undefined });
+                      }}
+                    >
+                      <option value="">{tr("quote.partDetailEmpty")}</option>
+                      {detailOptions.map((detail) => (
+                        <option key={detail} value={detail}>{tr(`quote.partDetail.${detail}`)}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {nextUnclassified && nextUnclassified !== activeColumn && (
+                  <button
+                    type="button"
+                    className={`${styles.textButton} ${styles.nextUnclassified}`}
+                    onClick={() => setSelectedColumn(nextUnclassified)}
+                  >
+                    {tr("quote.nextUnclassified")}
+                  </button>
+                )}
+                {[11, 23, 24, 60].map((row) =>
                   field(activeColumn + row, fieldLabels[row]),
                 )}
               </div>

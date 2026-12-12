@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { read, utils } from "xlsx";
-import { buildQuotationWorkbook } from "../lib/quotation-export";
+import { buildQuotationPartsWorkbook, buildQuotationWorkbook } from "../lib/quotation-export";
+import { quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
 import {
   calculateCosts,
   costSheetLayout,
@@ -12,6 +13,39 @@ import {
   type QuoteLine,
 } from "../lib/quotation-workbook";
 import { createEmptyCostSheet } from "../lib/quotation-template";
+
+test("part classification export keeps quote lines, stable codes and source subtotals", async () => {
+  assert.equal(quotationPartCategories.length, 25);
+  assert.deepEqual(quotationPartDetails.plastic, ["domestic", "imported"]);
+  assert.deepEqual(quotationPartDetails.fabric, quotationPartDetails.plastic);
+  assert.deepEqual(quotationPartDetails["3d-printing"], ["plastic", "metal"]);
+  const sheet = createEmptyCostSheet();
+  const first = { ...line, item: "Display", sheet: sheet.name, quantity: "30" };
+  const parts = quotationParts(sheet, {
+    C7: "Acrylic block", C10: "2", C23: "7.25",
+    D7: "Test fixture", D10: "1", D23: "3",
+    E7: "Insert", E10: "1.25", E23: "1.5",
+  }, undefined, new Map(), {
+    C: { category: "plastic", detail: "imported" },
+    D: { category: "other" },
+  });
+  assert.deepEqual(parts.map((part) => part.column), ["C", "D", "E"]);
+  const bytes = await buildQuotationPartsWorkbook([{ line, parts: [] }, { line: first, parts }], {
+    title: "Part categories",
+    headers: ["Quote line", "Item", "Sheet", "Column", "Part", "Code", "Category", "Detail code", "Detail", "Qty", "Subtotal"],
+    unclassified: "Unclassified",
+    categoryLabel: (code) => code === "other" ? "Other" : "Plastic products",
+    detailLabel: () => "Imported",
+  });
+  const exported = read(bytes).Sheets["Part categories"];
+  assert.equal(exported["!autofilter"]?.ref, "A1:K4");
+  const rows = utils.sheet_to_json(exported, { header: 1, defval: null });
+  assert.deepEqual(rows.slice(1), [
+    [2, "Display", sheet.name, "C", "Acrylic block", "plastic", "Plastic products", "imported", "Imported", 2, 14.5],
+    [2, "Display", sheet.name, "D", "Test fixture", "other", "Other", null, null, 1, 3],
+    [2, "Display", sheet.name, "E", "Insert", null, "Unclassified", null, null, 1.25, 1.875],
+  ]);
+});
 
 const workbook = utils.book_new();
 utils.book_append_sheet(workbook, utils.aoa_to_sheet([["Item", "Unit price"]]), "Summary");

@@ -26,6 +26,18 @@ The composition panel labels monetary costs in EUR and work time in minutes.
 For example, EUR 16.3388955780907 at 1.2818 becomes SGD 20.943196351996658.
 Labour included in that source total is not added again.
 
+Select a category next to each part name in the cost form. Plastic products
+and fabric can also record domestic or imported origin. 3D-printed parts can
+record plastic or metal. Parts may stay unclassified. Choose Other for a
+part reviewed as outside the named categories.
+
+Download part categories for a separate analysis workbook. Each row is one
+part column for one quotation line, with the source sheet and column, stable
+category and detail codes, localized labels, and the source part quantity and
+EUR subtotal from rows 10 and 60. The part subtotal uses the costing sheet
+quantity basis. The quote quantity, exchange rate, markup and any item-level
+charges apply in the quotation itself.
+
 Column B standards initially use the workbook values and formulas. Recognized
 external process rates start from the numeric value saved in the rate cell,
 including when the pricing switch moved to a different column. An active

@@ -80,7 +80,7 @@ import type { Filters, User, Entity } from "@/lib/types";
 
 const QuotationApp = dynamic(() => import("@/components/quotation-app"));
 const FreightQuoteWorkspace = dynamic(() => import("@/components/freight-quote-workspace"));
-const ShipmentRegisterWorkspace = dynamic(() => import("@/components/shipment-register-workspace"));
+const LogisticsStatisticsWorkspace = dynamic(() => import("@/components/logistics-statistics-workspace"));
 
 function MetricCard({
   label,
@@ -1079,7 +1079,7 @@ export default function Home() {
       ) : view === "freight-quotation" && canAccessPage(user, view) ? (
         <FreightQuoteWorkspace />
       ) : view === "logistics-statistics" && canAccessPage(user, view) ? (
-        <ShipmentRegisterWorkspace />
+        <LogisticsStatisticsWorkspace user={user} />
       ) : (view === "engineering" || view === "extra-tools" || view === "logistics") && canAccessPage(user, view) ? (
         <DepartmentWorkspace user={user} department={view} />
       ) : (

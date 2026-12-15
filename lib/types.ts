@@ -228,6 +228,7 @@ export type AuditEvent = {
   subject: string;
 };
 export type Store = {
+  domesticFreight?: import("./domestic-freight").PublishedDomesticFreight[];
   freightQuotes?: import("./freight-quote").FreightStore;
   shipmentRegister?: import("./shipment-register").ShipmentRecord[];
   engineeringSnapshots?: EngineeringSnapshot[];

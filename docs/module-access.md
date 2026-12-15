@@ -8,6 +8,8 @@ These controls are additional to Entity permissions and roles. Module access doe
 
 The home cards, global navigation and direct page rendering follow the module policy. Dashboard, customer-analysis, Pipeline and AR data APIs enforce access on the server. Disabled export hides XLSX, chart-image and CSV controls and rejects the data-export APIs. Super Admin account updates validate this configuration and preserve it when an edit does not specify a replacement.
 
+Logistics Statistics contains International Exports and Domestic Freight Costs. The domestic report and its API also require DDC view. See [Domestic Freight Costs](domestic-freight.md).
+
 ## Super Admin configuration
 
 Open `/{locale}/admin`, select an account or choose **Add account**, then set **Module permissions** and **Allow data exports** before saving. The department selector reflects the modules available to the account. Import and publish rights continue to follow role and Entity Edit permissions.

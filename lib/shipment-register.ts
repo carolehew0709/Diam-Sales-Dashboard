@@ -179,6 +179,14 @@ export type ShipmentRecord = {
   ways: ShipmentWay[];
   version: number;
   updatedAt: string;
+  source?: {
+    file: string;
+    sheet: string;
+    row: number;
+    sha256: string;
+    fingerprint: string;
+    evidence: Record<string, string>;
+  };
 };
 
 export type ShipmentFilters = {
@@ -237,7 +245,7 @@ const freightCostColumns = {
 
 export const shipmentDecimal = /^-?\d{1,15}(?:\.\d{1,9})?$/;
 export function sumShipmentValues(
-  records: readonly ShipmentRecord[],
+  records: readonly Pick<ShipmentRecord, "values">[],
   fields: readonly ShipmentColumn[],
 ) {
   let total = BigInt(0);

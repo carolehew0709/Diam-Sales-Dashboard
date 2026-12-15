@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, FilePlus2, RefreshCw } from "lucide-react";
 import {
   emptyShipmentFilters,
@@ -46,7 +46,7 @@ function numberLabel(value: string | null) {
   );
 }
 
-export default function ShipmentRegisterWorkspace() {
+export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode }) {
   const { tr, locale, display } = useI18n();
   const canExport = useContext(ExportAccess);
   const [data, setData] = useState<WorkspaceData>();
@@ -137,7 +137,7 @@ export default function ShipmentRegisterWorkspace() {
       <header className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>{tr("departments.logistics")}</p>
-          <h1>{tr("shipment.title")}</h1>
+          <h1>{tr("domesticFreight.international")}</h1>
           <p>{tr("shipment.description")}</p>
         </div>
         <div className={styles.actions}>
@@ -168,6 +168,7 @@ export default function ShipmentRegisterWorkspace() {
         </div>
       </header>
 
+      {tabs}
       {error && (
         <p role="alert" className={styles.error}>
           {errorLabel}
@@ -355,7 +356,7 @@ export default function ShipmentRegisterWorkspace() {
                                   className={styles.recordLink}
                                   onClick={() => showRecord(record)}
                                 >
-                                  {record.values.E}
+                                  {record.values.E || tr("shipment.noInvoice")}
                                 </button>
                               ) : (
                                 record.values[column] || "—"

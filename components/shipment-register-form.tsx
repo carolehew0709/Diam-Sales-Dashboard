@@ -64,6 +64,7 @@ function ShipmentPortFields({
           }}
         >
           <option value="">—</option>
+          {country && !shipmentCountries.includes(country) && <option value={country}>{country}</option>}
           {shipmentCountries.map((name) => (
             <option value={name} key={name}>
               {name}
@@ -191,6 +192,17 @@ export function ShipmentRegisterForm({
             ))}
         </select>
       </label>
+      {initial?.source && (
+        <details className={styles.group}>
+          <summary>{tr("shipment.importSource")}</summary>
+          <div className={styles.formGrid}>
+            <p>{initial.source.file} / {initial.source.sheet} · {tr("shipment.importRow", { row: initial.source.row })}</p>
+            {Object.entries(initial.source.evidence).map(([column, original]) => (
+              <label key={column} className={styles.field}>{column}<span>{original}</span></label>
+            ))}
+          </div>
+        </details>
+      )}
       <fieldset disabled={busy || readOnly} className={styles.entrySections}>
         {shipmentSections.map((section, index) => (
           <details
@@ -293,7 +305,7 @@ export function ShipmentRegisterForm({
                       type={kind === "date" ? "date" : "text"}
                       inputMode={kind === "number" ? "decimal" : undefined}
                       maxLength={kind === "number" ? 26 : 250}
-                      required={column === "A" || column === "E"}
+                      required={(column === "A" || column === "E") && (!initial?.source || !!initial.values[column])}
                       value={values[column] ?? ""}
                       onChange={(event) => set(column, event.target.value)}
                     />

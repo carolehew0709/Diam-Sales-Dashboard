@@ -22,12 +22,14 @@ export async function shipmentRegisterWorkbook(
   const details = book.addWorksheet(translate(locale, "shipment.register"), {
     views: [{ state: "frozen", xSplit: 2, ySplit: 1 }],
   });
+  const hasSources = records.some(({ source }) => source);
   const header = details.addRow([
     translate(locale, "common.entity"),
     ...shipmentFields.map(([column]) =>
       translate(locale, `shipment.field.${column}`),
     ),
     translate(locale, "shipment.originCountry"),
+    ...(hasSources ? [translate(locale, "shipment.importSource"), translate(locale, "shipment.importSourceValues")] : []),
   ]);
   header.height = 32;
   header.eachCell((cell) => {
@@ -59,6 +61,10 @@ export async function shipmentRegisterWorkbook(
         return value;
       }),
       record.originCountry ?? null,
+      ...(hasSources ? [
+        record.source ? `${record.source.file} / ${record.source.sheet} / ${record.source.row}` : null,
+        record.source ? Object.entries(record.source.evidence).map(([column, value]) => `${column} = ${value}`).join("\n") : null,
+      ] : []),
     ]);
   }
   shipmentFields.forEach(([, , kind], index) => {

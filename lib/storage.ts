@@ -58,6 +58,7 @@ function initial(): Store {
 export interface StorageAdapter {
   read(): Promise<Store>;
   readUsers(): Promise<User[]>;
+  readDomesticFreight(): Promise<NonNullable<Store["domesticFreight"]>>;
   hasEngineeringPhoto(
     teamId: EngineeringTeamId,
     rowId: string,
@@ -77,6 +78,10 @@ async function fileRead() {
   }
 }
 export const fileAdapter: StorageAdapter = {
+  readDomesticFreight: async () => {
+    await queue;
+    return (await fileRead()).domesticFreight ?? [];
+  },
   readUsers: async () => {
     await queue;
     return (await fileRead()).users;
@@ -126,6 +131,13 @@ async function database() {
   return pool;
 }
 export const postgresAdapter: StorageAdapter = {
+  readDomesticFreight: async () => {
+    const db = await database();
+    const result = await db.query<{ sources: Store["domesticFreight"] }>(
+      "SELECT payload -> 'domesticFreight' AS sources FROM diam_dashboard_state WHERE id=1",
+    );
+    return result.rows[0]?.sources ?? [];
+  },
   readUsers: async () => {
     const db = await database();
     const result = await db.query<{ users: User[] }>(

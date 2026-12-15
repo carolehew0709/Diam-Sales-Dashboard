@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import XLSX from "xlsx";
+import { domesticFreightMonth, domesticFreightTotal } from "../lib/domestic-freight";
+import { analyzeDomesticFreight } from "../lib/domestic-freight-import";
+import { publishDomesticFreight, requireDomesticFreightAccess } from "../lib/domestic-freight-service";
+import { canAccessDepartment } from "../lib/permissions";
+import type { Store, User } from "../lib/types";
+
+const file = "2026年 货拉拉明细--已对齐.xlsx";
+const user: User = {
+  id: "domestic-test",
+  email: "fixture@example.test",
+  name: "Logistics",
+  role: "editor",
+  region: "APAC",
+  crossRegionView: false,
+  permissions: { ddc: ["view", "edit"] },
+  access: { modules: ["logistics-statistics"], export: false },
+};
+
+function fixture({ total = 120.37, missing = false } = {}) {
+  const detail = XLSX.utils.aoa_to_sheet([]);
+  XLSX.utils.sheet_add_aoa(detail, [["国内段\n(RMB)"]], { origin: "AH2" });
+  XLSX.utils.sheet_add_aoa(detail, [["总金额"]], { origin: "AL3" });
+  XLSX.utils.sheet_add_aoa(detail, [[undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, "00001"]], { origin: "A5" });
+  XLSX.utils.sheet_add_aoa(detail, [[123.45], [-3.08], [0]], { origin: "AL5" });
+  if (missing) delete detail.AL5;
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, detail, "数据源");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+    ["MONTH", "求和项:实付金额"], ["Jan", total], ["总计", total],
+  ]), "Summary");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([[500_000]]), "Old copy");
+  return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+test("aligned detail keeps cent precision, adjustments, zero, blank dates and source rows", () => {
+  const source = analyzeDomesticFreight(file, fixture(), 2026, "lalamove");
+  assert.equal(domesticFreightTotal(source), 12037);
+  assert.deepEqual(source.rows.map((row) => [row.sourceRow, row.cents]), [[5, 12345], [6, -308], [7, 0]]);
+  assert.equal(source.rows[0].job, "00001");
+  assert.equal(source.rows[0].date, "");
+  assert.equal(domesticFreightMonth(source, 1), 12037);
+  assert.equal(domesticFreightMonth(source, 12), undefined);
+});
+
+test("an inconsistent summary neither overrides the annual details nor creates monthly amounts", () => {
+  const source = analyzeDomesticFreight(file, fixture({ total: 100 }), 2026, "lalamove");
+  assert.equal(domesticFreightTotal(source), 12037);
+  assert.equal(source.summary.totalCents, 10000);
+  assert.equal(domesticFreightMonth(source, 1), undefined);
+  assert.throws(() => analyzeDomesticFreight(file, fixture({ missing: true }), 2026, "lalamove"), /detail without an amount/);
+});
+
+test("domestic freight uses the Logistics Statistics module and is restricted to internal DDC readers", () => {
+  assert.equal(canAccessDepartment(user, "logistics"), true);
+  assert.doesNotThrow(() => requireDomesticFreightAccess(user));
+  for (const account of [
+    { ...user, access: undefined },
+    { ...user, access: { modules: ["freight-quotation" as const], export: true } },
+    { ...user, permissions: { ddi: ["view", "edit"] } } as User,
+    { ...user, disabled: true },
+    { ...user, systemIdentity: "apac-health" as const },
+  ]) {
+    assert.throws(() => requireDomesticFreightAccess(account), { status: 403 });
+  }
+});
+
+test("publishing requires publish access and replaces only the same category and year", () => {
+  const source = analyzeDomesticFreight(file, fixture(), 2026, "lalamove");
+  const state = { audit: [] } as unknown as Store;
+  assert.throws(() => publishDomesticFreight(state, user, [source]), { status: 403 });
+  const admin: User = { ...user, role: "region_admin" };
+  assert.equal(publishDomesticFreight(state, admin, [source])[0].changed, true);
+  assert.equal(publishDomesticFreight(state, admin, [source])[0].changed, false);
+  const nextYear = { ...source, year: 2027 };
+  const replacement = analyzeDomesticFreight(file, fixture({ total: 100 }), 2026, "lalamove");
+  publishDomesticFreight(state, admin, [nextYear, replacement]);
+  assert.equal(state.audit.length, 3);
+  assert.equal(state.domesticFreight?.length, 2);
+  assert.equal(state.domesticFreight?.find((item) => item.year === 2026)?.sha256, replacement.sha256);
+  assert.equal(state.domesticFreight?.find((item) => item.year === 2027)?.sha256, nextYear.sha256);
+});

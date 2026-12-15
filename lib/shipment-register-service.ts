@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
 import { entities } from "./entities";
-import { canAccessModule, canEdit, canView } from "./permissions";
+import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import {
   filterShipments,
   normalizeShipmentCountry,
@@ -17,6 +17,7 @@ import {
   type ShipmentValues,
 } from "./shipment-register";
 import type { Store, User } from "./types";
+import type { analyzeShipmentRegister } from "./shipment-register-import";
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -107,14 +108,19 @@ export function saveShipment(
       throw new ApiError(400, "shipment.invalid");
     values[column] = value;
   }
-  if (!values.A || !values.E) throw new ApiError(400, "shipment.required");
+  if ((!values.A && (!previous?.source || previous.values.A)) ||
+      (!values.E && (!previous?.source || previous.values.E)))
+    throw new ApiError(400, "shipment.required");
   if (values.M) {
-    values.M = normalizeShipmentCountry(values.M);
-    if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
+    const country = normalizeShipmentCountry(values.M);
+    if (country) values.M = country;
+    else if (!previous?.source || values.M !== previous.values.M)
+      throw new ApiError(400, "shipment.invalidCountry");
   }
   if (values.N) {
-    if (!values.M) throw new ApiError(400, "shipment.invalidCountry");
-    values.N = normalizeShipmentPort(values.M, values.N);
+    if (values.M) values.N = normalizeShipmentPort(values.M, values.N);
+    else if (!previous?.source || values.N !== previous.values.N)
+      throw new ApiError(400, "shipment.invalidCountry");
   }
   const rawOrigin = cleanText(
     body.originCountry === undefined
@@ -135,6 +141,7 @@ export function saveShipment(
     ...(originCountry ? { originCountry } : {}),
     values,
     ways,
+    ...(previous?.source ? { source: previous.source } : {}),
     version: (previous?.version ?? 0) + 1,
     updatedAt: now,
   };
@@ -148,6 +155,31 @@ export function saveShipment(
     subject: record.id,
   });
   return record;
+}
+
+export function publishShipmentRegister(
+  state: Store,
+  actor: User,
+  analyzed: ReturnType<typeof analyzeShipmentRegister>,
+) {
+  requireShipmentAccess(actor);
+  const entity = entities.find(({ id }) => id === "ddc");
+  if (!entity || !canPublish(actor, entity)) throw new ApiError(403, "common.noAccess");
+  const register = (state.shipmentRegister ??= []);
+  const existing = new Set(register.filter((record) => record.entityId === entity.id).map((record) => record.source?.fingerprint));
+  const now = new Date().toISOString();
+  let added = 0;
+  for (const row of analyzed.rows) {
+    if (existing.has(row.source.fingerprint)) continue;
+    existing.add(row.source.fingerprint);
+    register.push({ ...row, id: randomUUID(), entityId: entity.id, version: 1, updatedAt: now });
+    added++;
+  }
+  if (added) state.audit.push({
+    id: randomUUID(), at: now, actor: actor.id,
+    action: "shipment.workbook.publish", subject: analyzed.sha256,
+  });
+  return { added, alreadyPresent: analyzed.rows.length - added, duplicates: analyzed.duplicates };
 }
 
 export function shipmentExportScope(

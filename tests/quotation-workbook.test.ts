@@ -164,6 +164,39 @@ test("markup applies to unit cost and order quantity affects only line amount", 
   assert.throws(() => quoteAmounts(sheet, line, "5", ""), /exchange/);
 });
 
+test("each quote line uses its own multiplier or the default markup", () => {
+  const override = { ...line, priceFactor: "1.20", additionalCharge: "0.32", quantity: "2" };
+  assert.deepEqual(quoteAmounts(sheet, override, "5", "1"), { cost: 21.4, unit: 26, cents: 5200 });
+  assert.equal(quoteAmounts(sheet, override, "", "1").unit, 26);
+  assert.equal(quoteAmounts(sheet, { ...override, priceFactor: "" }, "5", "1").unit, 22.79);
+  assert.equal(quoteAmounts(sheet, { ...line, priceFactor: "1.01" }, "5", "1").unit, 21.61);
+  assert.deepEqual(quoteAmounts(sheet, { ...line, priceFactor: "0" }, "5", "1"), { cost: 21.4, unit: null, cents: null });
+});
+
+test("Excel uses the per-line factor when set and retains the editable default otherwise", async () => {
+  const first = { ...line, priceFactor: "1.2", additionalCharge: "0.32", remark: "Optional finish", quantity: "2" };
+  const second = { ...line, quantity: "2" };
+  const entries = [first, second].map((entry) => {
+    const { cost, unit, cents } = quoteAmounts(sheet, entry, "5", "1");
+    return { line: entry, cost, unit: unit!, cents: cents! };
+  });
+  const bytes = await buildQuotationWorkbook(entries, {
+    title: "Quote", headers: ["Item", "Description", "PIC", "Size", "Qty", "Cost", "Price", "Amount"],
+    markup: 5, markupLabel: "Default markup", currency: "EUR", totalLabel: "Total",
+    priceFactorLabel: "Quote multiplier",
+  });
+  const quote = read(bytes).Sheets.Quote;
+  assert.equal(quote.B1.v, 0.05);
+  assert.equal(quote.K3.v, "Quote multiplier");
+  assert.equal(quote.K4.v, 1.2);
+  assert.equal(quote.K5, undefined);
+  assert.equal(quote.G4.v, 26);
+  assert.equal(quote.G5.v, 22.47);
+  assert.match(quote.G4.f!, /F4\*IF\(K4="",1\+\$B\$1,K4\)\+I4/);
+  assert.match(quote.G5.f!, /F5\*IF\(K5="",1\+\$B\$1,K5\)/);
+  assert.equal(quote.H6.v, 96.94);
+});
+
 test("per-unit quoted additions are added after markup and rounded together", () => {
   assert.deepEqual(quoteAmounts(sheet, { ...line, additionalCharge: "11.832" }, "5", "1"), {
     cost: 21.4, unit: 34.3, cents: 10290,

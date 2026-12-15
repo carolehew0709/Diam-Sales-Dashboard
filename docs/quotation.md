@@ -52,8 +52,10 @@ broken cell surfaces a calculation error. External workbooks are not fetched.
 Choose the source cost cell or range for each line. D69 is the default and the
 cost basis defaults to one unit. If the chosen amount covers more than one
 chargeable unit, enter the corresponding unit count. The quotation quantity
-only affects the line amount. The price uses the entered cost markup
-(`unit cost × (1 + markup / 100)`). The workbook template uses EUR for its
+only affects the line amount. Enter a default cost markup for the quote.
+Each line can override it with a quote multiplier, such as 1.05 for
+`unit cost × 1.05`. Leave the line multiplier blank to use
+`unit cost × (1 + default markup / 100)`. The workbook template uses EUR for its
 cost totals. If the quotation uses a different currency, enter its conversion
 rate per EUR. Line amounts use the two-decimal quoted price, and the quotation
 total is the sum of the line amounts.
@@ -66,4 +68,4 @@ amounts retain their input precision in the calculation.
 The Excel export includes item details, pictures, quantity, cost per unit,
 quoted unit price, line amount and total. The cost is a snapshot of the browser
 calculation. The workbook formulas let the exported price, line amount and
-total follow edits to cost, markup and quantity.
+total follow edits to cost, default markup, line multipliers and quantity.

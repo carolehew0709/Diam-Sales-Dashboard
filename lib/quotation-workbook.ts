@@ -25,6 +25,7 @@ export type QuoteLine = {
   quantity: string;
   quantityUnit?: string;
   additionalCharge?: string;
+  priceFactor?: string;
   remark?: string;
   sheet: string;
   source: string;
@@ -364,13 +365,21 @@ export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: stri
   return { sourceCost, costUnits: count, exchange: fx, cost };
 }
 
+export function quotePriceFactor(line: Pick<QuoteLine, "priceFactor">, markup: string): number | null {
+  if (line.priceFactor?.trim()) {
+    const factor = Number(line.priceFactor);
+    return Number.isFinite(factor) && factor > 0 ? factor : null;
+  }
+  const margin = Number(markup);
+  return markup.trim() && Number.isFinite(margin) && margin >= 0 ? 1 + margin / 100 : null;
+}
+
 export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
   const { cost } = quoteCostBasis(sheet, line, exchange, standards, edits);
-  const margin = Number(markup);
+  const factor = quotePriceFactor(line, markup);
   const additionalCharge = Number(line.additionalCharge ?? 0);
   if (!Number.isFinite(additionalCharge) || additionalCharge < 0) throw new Error("additionalCharge");
-  const candidate = cost * (1 + margin / 100) + additionalCharge;
-  const unit = markup.trim() !== "" && margin >= 0 && Number.isFinite(candidate) ? candidate : null;
+  const unit = factor === null ? null : cost * factor + additionalCharge;
   const unitCents = unit === null ? null : Math.round((unit + Number.EPSILON * unit) * 100);
   const quantity = Number(line.quantity);
   const amount = unitCents !== null && Number.isSafeInteger(quantity) && quantity > 0 ? unitCents * quantity : null;

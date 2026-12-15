@@ -412,10 +412,9 @@ export function QuotationCostEditor({
             {price === null ? "—" : money.format(price)}
           </strong>
           <small>
-            {tr("quote.markupStep", {
-              markup: markup || "—",
-              extra: money.format(Number(line.additionalCharge) || 0),
-            })}
+            {line.priceFactor?.trim()
+              ? tr("quote.priceFactorStep", { factor: line.priceFactor, extra: money.format(Number(line.additionalCharge) || 0) })
+              : tr("quote.markupStep", { markup: markup || "—", extra: money.format(Number(line.additionalCharge) || 0) })}
           </small>
         </div>
       </div>

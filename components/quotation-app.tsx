@@ -6,13 +6,14 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
-import { quoteAmounts, readCostSheets, type CostInputs, type CostSheet, type CostSheetEdits, type QuoteLine } from "@/lib/quotation-workbook";
+import { quoteAmounts, quotePriceFactor, readCostSheets, type CostInputs, type CostSheet, type CostSheetEdits, type QuoteLine } from "@/lib/quotation-workbook";
 import { createEmptyCostSheet } from "@/lib/quotation-template";
 import { QuotationCostEditor } from "./quotation-cost-editor";
 import styles from "./quotation.module.css";
 import commercial from "./commercial.module.css";
 
 const columns = ["item", "description", "picture", "size", "quantity", "cost", "unit", "amount"] as const;
+const quoteColumns = [...columns.slice(0, 6), "priceFactor", "unit", "amount"] as const;
 const currencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
 type Currency = (typeof currencies)[number];
 type QuoteResult = { line: QuoteLine; cost?: number; unit?: number | null; cents?: number | null; error?: string };
@@ -66,7 +67,7 @@ export default function QuotationApp() {
   const fx = currency === "EUR" ? "1" : exchange;
   const results = useMemo<QuoteResult[]>(() => lines.map((line) => {
     const sheet = sheetByName.get(line.sheet);
-    if (!sheet) return { line, error: "costSource" };
+    if (!sheet) return { line, error: "costSheet" };
     const edit = edits.get(line.sheet);
     try {
       return { line, ...quoteAmounts(sheet, { ...line, inputs: edit?.inputs ?? line.inputs }, markup, fx, edit?.standards, edits) };
@@ -83,6 +84,7 @@ export default function QuotationApp() {
   const total = complete.length > 0 && complete.length === lines.length && Number.isSafeInteger(sum) ? sum / 100 : null;
   const money = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" });
   const price = (value: number | null | undefined) => value == null ? "—" : money.format(value);
+  const defaultFactor = quotePriceFactor({}, markup);
 
   function updateLine(id: number, patch: Partial<QuoteLine>) {
     setLines((current) => current.map((line) => line.id === id ? { ...line, ...patch } : line));
@@ -177,12 +179,13 @@ export default function QuotationApp() {
         bytes = await buildQuotationWorkbook(complete, {
           title: tr("quote.title"),
           headers: columns.map((key) => tr(`quote.${key}`)),
-          markup: Number(markup),
+          markup: defaultFactor === null ? null : Number(markup),
           markupLabel: tr("quote.markup"),
           currency,
           totalLabel: tr("quote.total"),
           additionalChargeLabel: tr("quote.additionalCharge"),
           remarkLabel: tr("quote.remark"),
+          priceFactorLabel: tr("quote.priceFactor"),
         });
       }
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -199,6 +202,7 @@ export default function QuotationApp() {
   }
 
   const errors: Record<string, MessageKey> = {
+    costSheet: "quote.badCostSheet",
     costSource: "quote.badCostSource",
     costUnits: "quote.badCostUnits",
     exchange: "quote.badExchange",
@@ -242,13 +246,15 @@ export default function QuotationApp() {
                 </label>}
               </div>
             </div>
+            <p className={styles.note} id="quote-price-factor-hint">{tr("quote.priceFactorHint")}</p>
             <div className={styles.scroll} role="region" tabIndex={0} aria-label={tr("quote.lines")}>
               <table className={styles.quoteTable}>
-                <thead><tr>{columns.map((key) => <th scope="col" key={key}>{key === "cost" ? tr("quote.convertedCost", { currency }) : tr(`quote.${key}`)}</th>)}<th scope="col">{tr("quote.sheet")}</th><th scope="col">{tr("quote.actions")}</th></tr></thead>
+                <thead><tr>{quoteColumns.map((key) => <th scope="col" key={key}>{key === "cost" ? tr("quote.convertedCost", { currency }) : tr(`quote.${key}`)}</th>)}<th scope="col">{tr("quote.sheet")}</th><th scope="col">{tr("quote.actions")}</th></tr></thead>
                 <tbody>
                   {results.map((row, index) => {
                     const { line } = row;
                     const label = (key: MessageKey) => `${index + 1} · ${tr(key)}`;
+                    const invalidFactor = Boolean(line.priceFactor?.trim()) && quotePriceFactor(line, markup) === null;
                     return (
                       <tr key={line.id} data-active={line.id === activeId}>
                         <td><input value={line.item} aria-label={label("quote.item")} onChange={(event) => updateLine(line.id, { item: event.target.value })} /></td>
@@ -270,10 +276,22 @@ export default function QuotationApp() {
                           {price(row.cost)}
                           {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{errors[row.error] ? tr(errors[row.error]) : row.error.endsWith(" standardRequired") ? tr("quote.missingStandard", { address: row.error.split(" ")[0] }) : row.error}</span>}
                         </td>
+                        <td>
+                          <input
+                            className={styles.priceFactor} type="number" step="any"
+                            value={line.priceFactor ?? ""}
+                            placeholder={defaultFactor === null ? undefined : String(defaultFactor)}
+                            aria-label={label("quote.priceFactor")}
+                            aria-describedby="quote-price-factor-hint"
+                            aria-invalid={invalidFactor || undefined}
+                            onChange={(event) => updateLine(line.id, { priceFactor: event.target.value })}
+                          />
+                          {invalidFactor && <span className={styles.cellError}>{tr("quote.badPriceFactor")}</span>}
+                        </td>
                         <td className={styles.money}>{price(row.unit)}</td>
                         <td className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
                         <td><select value={line.sheet} aria-label={label("quote.sheet")} onChange={(event) => updateLine(line.id, { sheet: event.target.value, inputs: {}, source: "D69", costUnits: "1" })}>
-                          {sheets.map((sheet) => <option key={sheet.name}>{sheet.name}</option>)}
+                          {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
                         </select></td>
                         <td>
                           <div className={styles.rowActions}>

@@ -59,6 +59,13 @@ test("language switch preserves page and URL state", () => {
   assert.equal(loginDestination("zh-CN"), "/zh-CN/home");
 });
 test("Sales Operations module links preserve the section and language", () => {
+  assert.deepEqual(salesOperationSections, [
+    "overview",
+    "goods-on-the-way",
+    "finished-goods",
+    "rebate",
+    "freight",
+  ]);
   for (const section of salesOperationSections.slice(1)) {
     const path = salesOperationSectionPath("en", section);
     assert.deepEqual(parsePagePath(path), {
@@ -70,6 +77,17 @@ test("Sales Operations module links preserve the section and language", () => {
   }
   assert.equal(salesOperationSectionPath("en", "overview"), "/en/sales-operations");
   assert.equal(parsePagePath("/en/sales-operations/unsupported"), null);
+});
+test("retired Sales Operations links resolve to the overview", () => {
+  for (const section of ["stock-reserve", "exchange"]) {
+    const path = `/en/sales-operations/${section}`;
+    assert.deepEqual(parsePagePath(path), {
+      locale: "en",
+      page: "sales-operations",
+      salesOperationSection: "overview",
+    });
+    assert.equal(switchLanguagePath(path, "zh-CN"), "/zh-CN/sales-operations");
+  }
 });
 test("login language switching drops stale return paths", () => {
   for (const next of [

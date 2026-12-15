@@ -35,14 +35,15 @@ export const salesOperationSections = [
   "overview",
   "goods-on-the-way",
   "finished-goods",
-  "stock-reserve",
   "rebate",
-  "exchange",
   "freight",
 ] as const;
 export type SalesOperationSection = (typeof salesOperationSections)[number];
-export function isSalesOperationSection(value: string): value is SalesOperationSection {
-  return salesOperationSections.some((section) => section === value);
+export function resolveSalesOperationSection(
+  value: string,
+): SalesOperationSection | undefined {
+  if (value === "stock-reserve" || value === "exchange") return "overview";
+  return salesOperationSections.find((section) => section === value);
 }
 export const departmentPages = [
   "sales",
@@ -123,8 +124,10 @@ export function parsePagePath(path: string): {
     const pipelineSection = resolvePipelineSection(section);
     if (pipelineSection) return { locale, page, pipelineSection };
   }
-  if (parts.length === 3 && page === "sales-operations" && isSalesOperationSection(section))
-    return { locale, page, salesOperationSection: section };
+  if (parts.length === 3 && page === "sales-operations") {
+    const salesOperationSection = resolveSalesOperationSection(section);
+    if (salesOperationSection) return { locale, page, salesOperationSection };
+  }
   return null;
 }
 // Every sign-in starts at the workspace, including stale login links with next.

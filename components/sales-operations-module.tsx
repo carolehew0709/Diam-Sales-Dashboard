@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  Boxes,
   ClipboardList,
-  Coins,
   HandCoins,
   PackageCheck,
   Truck,
@@ -25,16 +23,8 @@ const modules = {
     dimensions: ["team.label", "common.month"],
     entities: "DDC",
   },
-  "stock-reserve": {
-    icon: Boxes,
-    dimensions: ["team.label", "common.customer", "common.month"],
-  },
   rebate: {
     icon: HandCoins,
-    dimensions: ["team.label", "common.customer", "common.month"],
-  },
-  exchange: {
-    icon: Coins,
     dimensions: ["team.label", "common.customer", "common.month"],
   },
   freight: {

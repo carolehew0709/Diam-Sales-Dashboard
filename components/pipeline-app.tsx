@@ -22,6 +22,7 @@ import {
 } from "./pipeline-workspace";
 import { PipelineTrend } from "./pipeline-trend";
 import {
+  PipelineSalesStatusPanel,
   PipelineStatusPanel,
   PipelineStatusSummary,
 } from "./pipeline-status-panel";
@@ -377,13 +378,6 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                     </article>
                   ))}
                 </div>
-                <PipelineStatusPanel
-                  rows={rows}
-                  reference={reference}
-                  asOf={asOf}
-                  context={chartContext}
-                />
-                <PipelineTrend series={movement.trend} context={chartContext} />
                 <section className={styles.panel}>
                   <div className={styles.sectionHeading}>
                     <h2>{tr("pipeline.monthComparison")}</h2>
@@ -428,12 +422,10 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   </p>
                   <p className={styles.note}>{tr("pipeline.monthNote")}</p>
                 </section>
-                <PipelineStatusPanel
+                <PipelineSalesStatusPanel
                   rows={rows}
                   reference={reference}
                   asOf={asOf}
-                  context={chartContext}
-                  byStage
                 />
                 <PipelineContributions rows={rows} />
                 <ExpectedClose rows={rows} />
@@ -445,6 +437,13 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                     <p className={styles.note}>{tr("pipeline.noKey")}</p>
                   )}
                 </section>
+                <PipelineStatusPanel
+                  rows={rows}
+                  reference={reference}
+                  asOf={asOf}
+                  context={chartContext}
+                />
+                <PipelineTrend series={movement.trend} context={chartContext} />
               </>
             )}
             {section === "by-salesperson" && (

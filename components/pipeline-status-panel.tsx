@@ -74,55 +74,37 @@ export function PipelineStatusSummary({
   );
 }
 
-type Props = {
+type StatusData = {
   rows: Opportunity[];
   reference: Opportunity[];
   asOf: string;
-  context: string;
-  byStage?: boolean;
 };
-const colors = [
-  "#346e9c",
-  "#aa5654",
-  "#b18438",
-  "#38765f",
-  "#765690",
-  "#77776f",
-];
+type Props = StatusData & {
+  context: string;
+};
+const colors = ["#346e9c", "#aa5654"];
 function StatusTrend({
   rows,
   reference,
   asOf,
   context,
-  byStage = false,
   period,
   metric,
 }: Props & { period: PipelinePeriod; metric: "projects" | "kEUR" }) {
   const { tr, locale } = useI18n();
-  const keys = byStage
-    ? [
-        ...pipelineStages,
-        ...(rows.some((r) => !r.stage) ? ["unspecified"] : []),
-      ]
-    : ["active", "lost"];
+  const keys = ["active", "lost"];
   const series = projectStatusTrend(
     rows,
     reference,
     asOf,
     period,
     keys,
-    byStage,
+    false,
   );
   const label = (key: string) =>
-    tr(
-      key === "unspecified"
-        ? "pipeline.unspecified"
-        : byStage
-          ? `pipeline.stage.${key as (typeof pipelineStages)[number]}`
-          : `pipeline.status.${key as "active" | "lost"}`,
-    );
+    tr(`pipeline.status.${key as "active" | "lost"}`);
   const title = tr("pipeline.statusTrendTitle", {
-    name: tr(byStage ? "pipeline.salesStages" : "pipeline.weeklyStatus"),
+    name: tr("pipeline.weeklyStatus"),
     period: tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd"),
   });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
@@ -236,6 +218,56 @@ function StatusTrend({
   );
 }
 
+function StatusPeriodControl({
+  period,
+  onChange,
+}: {
+  period: PipelinePeriod;
+  onChange: (period: PipelinePeriod) => void;
+}) {
+  const { tr } = useI18n();
+  return (
+    <div
+      className={styles.segments}
+      role="group"
+      aria-label={tr("pipeline.period")}
+    >
+      {(["weekly", "ytd"] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={period === value}
+          onClick={() => onChange(value)}
+        >
+          {tr(value === "weekly" ? "pipeline.weekly" : "pipeline.ytd")}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PipelineSalesStatusPanel({
+  rows,
+  reference,
+  asOf,
+}: StatusData) {
+  const { tr } = useI18n();
+  const [period, setPeriod] = useState<PipelinePeriod>("weekly");
+  const title = tr("pipeline.salesStages");
+  return (
+    <section className={styles.panel} data-pipeline-status="stage">
+      <div className={styles.sectionHeading}>
+        <h2>{title}</h2>
+        <StatusPeriodControl period={period} onChange={setPeriod} />
+      </div>
+      <PipelineStageTeamTable
+        rows={projectPeriodRows(rows, reference, asOf, period)}
+        title={title}
+      />
+    </section>
+  );
+}
+
 export function PipelineStatusPanel(props: Props) {
   const { tr } = useI18n();
   const [period, setPeriod] = useState<PipelinePeriod>("weekly"),
@@ -244,38 +276,12 @@ export function PipelineStatusPanel(props: Props) {
   useWorkbookGroup(root, () => (
     <StatusTrend {...props} period={period} metric={metric} />
   ));
-  const rows = projectPeriodRows(
-    props.rows,
-    props.reference,
-    props.asOf,
-    period,
-  );
   return (
-    <section
-      className={styles.panel}
-      data-pipeline-status={props.byStage ? "stage" : "project"}
-    >
+    <section className={styles.panel} data-pipeline-status="project">
       <div className={styles.sectionHeading}>
-        <h2>
-          {tr(props.byStage ? "pipeline.salesStages" : "pipeline.weeklyStatus")}
-        </h2>
+        <h2>{tr("pipeline.weeklyStatus")}</h2>
         <div className={styles.statusControls}>
-          <div
-            className={styles.segments}
-            role="group"
-            aria-label={tr("pipeline.period")}
-          >
-            {(["weekly", "ytd"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={period === value}
-                onClick={() => setPeriod(value)}
-              >
-                {tr(value === "weekly" ? "pipeline.weekly" : "pipeline.ytd")}
-              </button>
-            ))}
-          </div>
+          <StatusPeriodControl period={period} onChange={setPeriod} />
           <div
             className={styles.segments}
             role="group"
@@ -298,12 +304,6 @@ export function PipelineStatusPanel(props: Props) {
           </div>
         </div>
       </div>
-      {props.byStage && (
-        <PipelineStageTeamTable
-          rows={rows}
-          title={tr("pipeline.salesStages")}
-        />
-      )}
       <div ref={root}>
         <StatusTrend {...props} period={period} metric={metric} />
       </div>

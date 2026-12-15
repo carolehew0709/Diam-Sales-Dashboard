@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { isLocale } from "@/lib/i18n";
 import {
-  isSalesOperationSection,
+  resolveSalesOperationSection,
   salesOperationSectionPath,
 } from "@/lib/routes";
 
@@ -11,8 +11,10 @@ export default async function Page({
   params: Promise<{ locale: string; section: string }>;
 }) {
   const { locale, section } = await params;
-  if (!isLocale(locale) || !isSalesOperationSection(section)) notFound();
-  if (section === "overview")
-    redirect(salesOperationSectionPath(locale, section));
+  if (!isLocale(locale)) notFound();
+  const destination = resolveSalesOperationSection(section);
+  if (!destination) notFound();
+  if (destination === "overview")
+    redirect(salesOperationSectionPath(locale, destination));
   return null;
 }

@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import {
+  isPipelineExternalCustomer,
   pipelineStages,
   pipelineStatuses,
   type PipelineStage,
@@ -291,7 +292,7 @@ function groupDetails(
   rows: Opportunity[],
   field: "salesperson" | "customer" | "brand",
 ) {
-  if (field !== "customer" && !rows.some((row) => row[field])) return [];
+  if (!rows.some((row) => row[field])) return [];
   return [...groupPipelineRows(rows, (row) => row[field] || "")]
     .map(([key, records]) => ({ key, records, value: forecast(records) }))
     .sort(
@@ -339,7 +340,13 @@ export function PipelineSalespersonDetail({ rows }: { rows: Opportunity[] }) {
 export function PipelineCustomerDetail({ rows }: { rows: Opportunity[] }) {
   const { tr } = useI18n();
   const { amount } = useFormats();
-  return (["customer", "brand"] as const).map((field) => {
+  const externalRows = rows.filter((row) =>
+    isPipelineExternalCustomer(row.customer),
+  );
+  const fields = externalRows.length
+    ? (["brand", "customer"] as const)
+    : (["brand"] as const);
+  return fields.map((field) => {
     const isCustomer = field === "customer";
     const title = tr(
       isCustomer ? "pipeline.detail.customers" : "pipeline.detail.brands",
@@ -355,22 +362,26 @@ export function PipelineCustomerDetail({ rows }: { rows: Opportunity[] }) {
             tr("pipeline.detail.amount"),
             tr("pipeline.status"),
           ]}
-          rows={groupDetails(rows, field).map(({ key, records, value }) => ({
-            key,
-            cells: [
-              key || tr("pipeline.unspecified"),
-              records.length,
-              amount(value),
-              pipelineStatuses
-                .flatMap((status) => {
-                  const count = records.filter((row) => row.status === status).length;
-                  return count
-                    ? [`${tr(`pipeline.status.${status}`)} ${count}`]
-                    : [];
-                })
-                .join(" · "),
-            ],
-          }))}
+          rows={groupDetails(isCustomer ? externalRows : rows, field).map(
+            ({ key, records, value }) => ({
+              key,
+              cells: [
+                key || tr("pipeline.unspecified"),
+                records.length,
+                amount(value),
+                pipelineStatuses
+                  .flatMap((status) => {
+                    const count = records.filter(
+                      (row) => row.status === status,
+                    ).length;
+                    return count
+                      ? [`${tr(`pipeline.status.${status}`)} ${count}`]
+                      : [];
+                  })
+                  .join(" · "),
+              ],
+            }),
+          )}
         />
       </section>
     );

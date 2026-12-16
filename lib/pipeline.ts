@@ -60,6 +60,7 @@ export type PipelineFilters = {
   entity: string;
   team: string;
   group: string;
+  brand: string;
   customer: string;
 };
 
@@ -68,8 +69,27 @@ export const pipelineFilters: PipelineFilters = {
   entity: "",
   team: "",
   group: "",
+  brand: "",
   customer: "",
 };
+
+const internalPipelineCustomers = new Set([
+  "d3 llc",
+  "diam france",
+  "diam italia",
+  "diam japan k k",
+  "diam mexico",
+  "diam poland sp z o o",
+]);
+
+export function isPipelineExternalCustomer(value: string) {
+  const name = value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[.\s]+/g, " ")
+    .trim();
+  return name !== "" && !internalPipelineCustomers.has(name);
+}
 
 export const hasPipelineAccess = (user: User) =>
   canAccessModule(user, "pipeline") &&
@@ -157,6 +177,7 @@ export function pipelineRows(
         (!filters.team || (row.team || "__missing__") === filters.team) &&
         (!filters.group ||
           (row.customerGroup || "__missing__") === filters.group) &&
+        (!filters.brand || (row.brand || "__missing__") === filters.brand) &&
         (!filters.customer ||
           (row.customer || "__missing__") === filters.customer),
     );

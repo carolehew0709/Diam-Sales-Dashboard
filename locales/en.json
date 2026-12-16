@@ -348,7 +348,6 @@
   "pipeline.reportingWeek": "Reporting week",
   "pipeline.latest": "Latest published week",
   "pipeline.all": "All",
-  "pipeline.brandBasis": "Brand used when no group is supplied",
   "pipeline.unspecified": "Unspecified",
   "pipeline.salesTeam": "Sales Team",
   "pipeline.projects": "Projects",

@@ -5,6 +5,7 @@ import { matchesRegion, regions } from "@/lib/entities";
 import type { MessageKey } from "@/lib/i18n";
 import type { PipelineSection } from "@/lib/routes";
 import {
+  isPipelineExternalCustomer,
   pipelineFilters,
   pipelineFx,
   pipelineRows,
@@ -33,22 +34,32 @@ import {
 } from "@/lib/pipeline-projects";
 import styles from "./commercial.module.css";
 
-const filterKeys = ["region", "entity", "team", "group", "customer"] as const;
+const filterKeys = [
+  "region",
+  "entity",
+  "team",
+  "group",
+  "brand",
+  "customer",
+] as const;
 const filterLabels: Record<keyof PipelineFilters, MessageKey> = {
   region: "filters.region",
   entity: "common.entity",
   team: "pipeline.salesTeam",
   group: "ar.customerGroup",
+  brand: "pipeline.detail.brand",
   customer: "common.customer",
 };
 
 function FilterBar({
   data,
   filters,
+  showGroup,
   onChange,
 }: {
   data: PipelineData;
   filters: PipelineFilters;
+  showGroup: boolean;
   onChange: (filters: PipelineFilters) => void;
 }) {
   const { tr, display } = useI18n();
@@ -71,8 +82,11 @@ function FilterBar({
       ),
     };
     const field = key === "group" ? "customerGroup" : key;
+    const labels = pipelineRows(data.current, scope).map((row) => row[field]);
     const values = [
-      ...new Set(pipelineRows(data.current, scope).map((row) => row[field])),
+      ...new Set(
+        key === "customer" ? labels.filter(isPipelineExternalCustomer) : labels,
+      ),
     ].sort((a, b) => a.localeCompare(b));
     return values.map((value) => [
       value || "__missing__",
@@ -85,11 +99,12 @@ function FilterBar({
       aria-label={tr("filters.global")}
     >
       {filterKeys.map((key, index) => {
+        if (key === "group" && !showGroup) return null;
         const values = options(key, index);
+        if (key === "customer" && !values.length) return null;
         return (
           <label key={key}>
             {tr(filterLabels[key])}
-            {key === "group" && <small>{tr("pipeline.brandBasis")}</small>}
             <select
               aria-label={tr(filterLabels[key])}
               value={filters[key]}
@@ -131,7 +146,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
   const { tr, locale } = useI18n();
   const [data, setData] = useState<PipelineData | null>(null);
   const [week, setWeek] = useState("");
-  const [filters, setFilters] = useState(pipelineFilters);
+  const [selectedFilters, setFilters] = useState(pipelineFilters);
   const [publishable, setPublishable] = useState(false);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(true);
@@ -166,11 +181,29 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
       data.scope.some(
         (e) =>
           e.id === s.entityId &&
-          (!filters.entity || e.id === filters.entity) &&
-          (!filters.region || matchesRegion(e, filters.region)),
+          (!selectedFilters.entity || e.id === selectedFilters.entity) &&
+          (!selectedFilters.region || matchesRegion(e, selectedFilters.region)),
       ),
     ) ?? [];
-  const rows = pipelineRows(current, filters);
+  const showGroup = pipelineRows(current, {
+    ...pipelineFilters,
+    team: selectedFilters.team,
+  }).some((row) => row.customerGroup && row.customerGroup !== row.brand);
+  const brandScope = {
+    ...selectedFilters,
+    group: showGroup ? selectedFilters.group : "",
+    customer: "",
+  };
+  const brandRows = pipelineRows(current, brandScope);
+  const customer = selectedFilters.customer;
+  const hasCustomer =
+    customer &&
+    isPipelineExternalCustomer(customer) &&
+    brandRows.some((row) => row.customer === customer);
+  const filters = { ...brandScope, customer: hasCustomer ? customer : "" };
+  const rows = hasCustomer
+    ? brandRows.filter((row) => row.customer === customer)
+    : brandRows;
   const keyIds = new Set(
     current
       .flatMap((s) => s.rows)
@@ -212,6 +245,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
     scopeText,
     filters.team,
     filters.group,
+    filters.brand,
     filters.customer,
   ]
     .filter(Boolean)
@@ -281,7 +315,12 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
         aria-busy={busy || error}
       >
         {data && data.current.length > 0 && (
-          <FilterBar data={data} filters={filters} onChange={setFilters} />
+          <FilterBar
+            data={data}
+            filters={filters}
+            showGroup={showGroup}
+            onChange={setFilters}
+          />
         )}
         {data && !movement && (
           <p className={styles.panel}>

@@ -152,7 +152,9 @@
 
 .filters:global(.filter-bar) {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 14px;
   gap: 12px;
 }
@@ -168,10 +170,6 @@
   position: relative;
   color: var(--muted);
   font-size: 12px;
-}
-
-.filters small {
-  line-height: 1.15;
 }
 
 .workspace select,

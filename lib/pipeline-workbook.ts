@@ -44,7 +44,7 @@ const required = [
   "制单时间",
 ];
 
-export const pipelineParserVersion = 2;
+export const pipelineParserVersion = 3;
 
 function dateValue(value: unknown) {
   if (typeof value === "number") {
@@ -150,7 +150,11 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     }
     if (conflicting) currencyConflicts++;
     const brand = text("品牌.名称");
-    const group = text("客户组") || text("客户集团") || text("Customer Group");
+    const group =
+      text("客户组") ||
+      text("客户集团") ||
+      text("Customer Group") ||
+      text("品牌.分组（所属集团）.名称");
     const stage =
       text("销售阶段") ||
       text("销售阶段进度条").match(/🔵\s*(报价|设计|打样|生产|已完成)/u)?.[1] ||

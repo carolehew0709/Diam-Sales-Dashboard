@@ -6,6 +6,7 @@ import {
   validPipelineDate,
 } from "../lib/pipeline-workbook";
 import {
+  isPipelineExternalCustomer,
   pipelineFilters,
   pipelineForWeek,
   pipelineIncomeKEUR,
@@ -83,15 +84,54 @@ const rows = [
   ],
 ];
 
-function workbook(records: (string | number | null)[][] = rows) {
+function workbook(
+  records: (string | number | null)[][] = rows,
+  columns = headings,
+) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     book,
-    XLSX.utils.aoa_to_sheet([headings, ...records]),
+    XLSX.utils.aoa_to_sheet([columns, ...records]),
     "列表数据",
   );
   return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
+
+test("CRM team, brand group and brand use separately supplied fields", () => {
+  const first = headings.map((_, index) =>
+    index === 9 ? "Lynn Team" : (rows[0][index] ?? null),
+  );
+  const second = headings.map((_, index) =>
+    index === 9 ? "Panny Team-S" : (rows[2][index] ?? null),
+  );
+  const parsed = parsePipelineWorkbook(
+    workbook(
+      [
+        [...first, "Lily Team", "Brand Parent"],
+        [...second, "", "Brand Parent"],
+      ],
+      [...headings, "Sales Team", "品牌.分组（所属集团）.名称"],
+    ),
+    "2026-11-16",
+  );
+  assert.deepEqual(
+    parsed.rows.map(({ team, brand, customerGroup }) => [
+      team,
+      brand,
+      customerGroup,
+    ]),
+    [
+      ["Lily Team", "Brand", "Brand Parent"],
+      ["Panny Team-S", "Brand", "Brand Parent"],
+    ],
+  );
+  assert.ok(
+    ["", " D3 LLC ", "DIAM Japan K.K.", "DIAM POLAND SP. Z O.O"].every(
+      (name) => !isPipelineExternalCustomer(name),
+    ),
+  );
+  assert.equal(isPipelineExternalCustomer("Diamond Beauty"), true);
+});
 
 test("ERP administrative statuses stay outside funnel and HKD uses the approved fixed conversion", () => {
   const hkd = [...rows[0]];
@@ -229,6 +269,7 @@ test("Pipeline uses creation and loss dates and only serves authorized weekly sn
   const scoped = pipelineRows(data.current, {
     ...pipelineFilters,
     group: "Brand",
+    brand: "Brand",
     customer: "__missing__",
   });
   const movement = pipelineMovement(scoped, "2026-11-16");

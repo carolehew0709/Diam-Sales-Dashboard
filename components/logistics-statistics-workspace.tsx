@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { Download, Package, PackageOpen, PlaneTakeoff, Truck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useI18n } from "@/components/i18n-provider";
 import { entities } from "@/lib/entities";
@@ -15,11 +16,11 @@ const DomesticFreight = dynamic(() => import("./domestic-freight-workspace"));
 const ShipmentRegister = dynamic(() => import("./shipment-register-workspace"));
 const ddc = entities.find((entity) => entity.id === "ddc")!;
 const sections = [
-  { id: "international", label: "domesticFreight.international" },
-  { id: "domestic", label: "domesticFreight.title" },
-  { id: "international-courier", label: "logistics.internationalCourier" },
-  { id: "domestic-courier", label: "logistics.domesticCourier" },
-  { id: "international-import", label: "logistics.internationalImport" },
+  { id: "international", label: "domesticFreight.international", icon: PlaneTakeoff },
+  { id: "domestic", label: "domesticFreight.title", icon: Truck },
+  { id: "international-courier", label: "logistics.internationalCourier", icon: PackageOpen },
+  { id: "domestic-courier", label: "logistics.domesticCourier", icon: Package },
+  { id: "international-import", label: "logistics.internationalImport", icon: Download },
 ] as const;
 
 export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
@@ -30,14 +31,15 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
   const base = pagePath(locale, "logistics-statistics");
   const tabs = (
     <nav className={styles.tabs} aria-label={tr("shipment.title")}>
-      {allowed.map(({ id, label }) => (
+      {allowed.map(({ id, label, icon: Icon }) => (
         <Link
           key={id}
-          className={layout.secondary}
+          className={styles.tab}
           href={id === "international" ? base : `${base}?scope=${id}`}
           aria-current={section.id === id ? "page" : undefined}
           scroll={false}
         >
+          <Icon size={17} aria-hidden />
           {tr(label)}
         </Link>
       ))}
@@ -47,10 +49,10 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
   if (section.id !== "international-import") return <ShipmentRegister key={section.id} register={section.id} tabs={tabs} />;
   return (
     <main className={layout.page}>
+      {tabs}
       <header className={layout.heading}>
         <h1>{tr(section.label)}</h1>
       </header>
-      {tabs}
       <section className={layout.panel}>
         <p className={layout.muted}>{tr("logistics.fieldsPending")}</p>
       </section>

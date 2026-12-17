@@ -1,6 +1,6 @@
 .page {
   display: grid;
-  gap: 20px;
+  gap: clamp(12px, 1.25vw, 17px);
   width: min(1440px, 100%);
   margin: 0 auto;
   padding: clamp(16px, 3vw, 40px);
@@ -20,12 +20,14 @@
 }
 
 .heading {
-  padding-block: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: clamp(16px, 1.65vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(116deg, var(--panel) 54%, var(--gold-soft));
 }
 .heading h1 {
   margin: 4px 0;
-  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-size: clamp(1.8rem, 3.4vw, 2.75rem);
   letter-spacing: -0.035em;
   line-height: 1.08;
 }
@@ -40,15 +42,43 @@
   font-size: 0.8rem;
 }
 .actions,
-.pagination {
+.pageControls,
+.pageJump {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .pagination {
-  justify-content: flex-end;
-  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  gap: 8px 14px;
+}
+.range,
+.pageJump > span {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pageControls .secondary {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 7px;
+}
+.pageJump input {
+  width: 57px;
+  height: 36px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 .primary,
@@ -95,7 +125,9 @@
 
 .panel,
 .metric,
-
+.feeMetric,
+.filterPanel,
+.reviewPanel,
 .entry {
   min-width: 0;
   border: 1px solid var(--line);
@@ -111,7 +143,6 @@
   font-size: 1.1rem;
 }
 .filters,
-.metrics,
 .summaryGrid,
 .formGrid {
   display: grid;
@@ -121,39 +152,116 @@
 .filters {
   grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(112px, 1fr));
 }
-.metrics,
 .summaryGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
 }
-.metric {
+.summaryGrid .panel {
+  padding: clamp(12px, 1.35vw, 17px);
+  box-shadow: none;
+}
+.summaryGrid h2 {
+  font-size: 0.98rem;
+}
+.summaryGrid .muted {
+  margin-bottom: 0;
+}
+.ledgerPanel {
+  scroll-margin-top: calc(var(--dashboard-header-height) + 12px);
+}
+.exportMetrics {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 9px;
+}
+.exportMetrics :is(.metric, .feeMetric) {
+  padding: clamp(10px, 1.4vw, 18px);
+}
+.exportMetrics strong {
+  font-size: clamp(1.15rem, 2.25vw, 1.8rem);
+}
+.metric,
+.feeMetric {
+  display: grid;
+  align-content: start;
   gap: 5px;
 }
-.metric span {
+.feeMetric {
+  background: var(--gold-soft);
+  border-color: color-mix(in srgb, var(--gold) 28%, var(--line));
+  box-shadow: none;
+}
+.filterPanel {
+  padding-block: 12px;
+}
+.filterMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.filterMeta:not(:empty) {
+  margin-top: 8px;
+}
+.filterMeta .queryNotice {
+  margin: 0;
+}
+.filterMeta :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.reviewPanel > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 750;
+}
+.reviewPanel > summary::-webkit-details-marker {
+  display: none;
+}
+.reviewPanel[open] > summary svg {
+  transform: rotate(180deg);
+}
+.metric span,
+.feeMetric span {
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 650;
 }
-.metric strong {
+.metric strong,
+.feeMetric strong {
   color: var(--ink);
   font-size: clamp(1.4rem, 3vw, 2.15rem);
   overflow-wrap: anywhere;
 }
 .metric strong,
-.breakdown dd {
+.feeMetric strong,
+.breakdown dd,
+.tabular {
   font-variant-numeric: tabular-nums;
 }
 
 .breakdown {
-  margin: 10px 0 0;
-  max-height: 240px;
+  margin: 8px 0 0;
+}
+.destinationList {
+  max-height: 146px;
   overflow-y: auto;
+}
+.destinationList:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 .breakdown div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
-  padding: 7px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--line-soft);
 }
 .breakdown dt {
@@ -227,11 +335,52 @@
 }
 
 .registerScroll {
-  max-height: 70vh;
+  max-height: 65vh;
   isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overscroll-behavior-x: contain;
+}
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.jumps button {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 31px;
+  color: var(--muted);
+  background: var(--panel);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+.jumps button:hover {
+  color: var(--ink);
+  background: var(--gold-soft);
 }
 .denseRegister {
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.8rem;
+}
+.denseRegister tbody tr {
+  --ledger-row: var(--panel);
+  background: var(--ledger-row);
+}
+.denseRegister tbody tr:nth-child(even) {
+  --ledger-row: var(--panel-soft);
+}
+.denseRegister tbody tr:is(:hover, :focus-within) {
+  --ledger-row: var(--gold-soft);
+}
+.tabular {
+  text-align: right;
 }
 .denseRegister :is(th, td) {
   padding: 4px 8px;
@@ -250,9 +399,9 @@
 }
 .denseRegister :is(th, td):first-child {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   z-index: 1;
-  background: var(--panel);
+  background: var(--ledger-row, var(--panel));
   border-right: 1px solid var(--line);
 }
 .denseRegister thead th:first-child {
@@ -262,6 +411,23 @@
 .denseRegister .recordLink {
   padding: 0;
 }
+.status {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+.status[data-status="confirmed"] {
+  color: #215a45;
+  background: var(--green-soft);
+}
+.status[data-status="returned"] {
+  color: var(--gold-strong);
+  background: var(--gold-soft);
+}
 .rowActions {
   display: flex;
   gap: 10px;
@@ -270,6 +436,28 @@
 .entry {
   display: grid;
   gap: 14px;
+}
+.calculatedPanel {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-soft);
+}
+.calculatedPanel h3 {
+  margin: 0;
+  padding: 12px 12px 0;
+  font-size: 0.9rem;
+}
+.calculatedPanel output {
+  color: var(--ink);
+  font-size: 1.12rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.calculatedPanel [data-total] {
+  border-radius: 7px;
+  padding: 8px;
+  background: var(--gold-soft);
 }
 .entry > .field {
   max-width: 16rem;
@@ -406,10 +594,18 @@
   .wayField {
     grid-column: auto;
   }
-  .metric {
-    padding: 9px;
+  .exportMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .metric span {
+  .metric, .feeMetric {
+    padding: 10px;
+  }
+  .denseRegister :is(th, td):first-child {
+    max-width: 116px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .metric span, .feeMetric span {
     font-size: 0.72rem;
   }
 }

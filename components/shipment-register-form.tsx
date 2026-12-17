@@ -328,10 +328,11 @@ export function ShipmentRegisterForm({
         ))}
       </fieldset>
       {exportRegister && (
-        <section className={styles.group} aria-label={tr("shipment.calculated.title")}>
+        <section className={styles.calculatedPanel} aria-label={tr("shipment.calculated.title")}>
+          <h3>{tr("shipment.calculated.title")}</h3>
           <div className={styles.formGrid}>
             {shipmentExportFeeKeys.map((key) => (
-              <label className={styles.field} key={key}>
+              <label className={styles.field} data-total={key.startsWith("total") || undefined} key={key}>
                 {tr(`shipment.calculated.${key}`)}
                 <output>{sumShipmentValues([{ values: computedValues }], shipmentExportFeeColumns[key]) ?? "—"}</output>
               </label>

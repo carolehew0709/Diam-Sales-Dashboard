@@ -1,7 +1,7 @@
 "use client";
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
-import { Download, FilePlus2, RefreshCw } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, Download, FilePlus2, RefreshCw, RotateCcw } from "lucide-react";
 import {
   emptyShipmentFilters,
   type shipmentStatistics,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/shipment-register";
 import { isMessageKey } from "@/lib/i18n";
 import { registrationPermissions } from "@/lib/logistics-registration";
+import { LogisticsPagination } from "./logistics-pagination";
 import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { ExportAccess } from "./export-access";
 import { freightError, freightRequest } from "./freight-http";
@@ -56,7 +57,10 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
   const { tr, locale, display } = useI18n();
   const canExport = useContext(ExportAccess);
   const exportRegister = register === "international";
-  const fields = shipmentRegisterFields(register);
+  const money = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const moneyLabel = (value: string | null) => value === null ? "—" : money.format(Number(value));
+  const fields = shipmentRegisterFields(register).filter(([column]) => column !== "E");
+  const ledger = useRef<HTMLDivElement>(null);
   const title = exportRegister ? "domesticFreight.international"
     : register === "domestic-courier" ? "logistics.domesticCourier" : "logistics.internationalCourier";
   const registerLabel = exportRegister ? "shipment.register" : "shipment.courier.register";
@@ -107,6 +111,18 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
       controller.abort();
     };
   }, [query, register]);
+
+  useEffect(() => {
+    if (ledger.current) ledger.current.scrollTop = 0;
+  }, [loaded]);
+
+  function jumpTo(column: string) {
+    const scroller = ledger.current;
+    const target = scroller?.querySelector<HTMLElement>(`th[data-column="${column}"]`);
+    const anchor = scroller?.querySelector("thead th");
+    if (!scroller || !target || !anchor) return;
+    scroller.scrollLeft += target.getBoundingClientRect().left - anchor.getBoundingClientRect().right;
+  }
 
   function refresh() {
     setQuery({ ...query, delay: 0 });
@@ -164,9 +180,10 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
 
   return (
     <main className={styles.page}>
+      {tabs}
       <header className={styles.heading}>
         <div>
-          <p className={styles.eyebrow}>{tr("departments.logistics")}</p>
+          <p className={styles.eyebrow}>{tr("shipment.title")}</p>
           <h1>{tr(title)}</h1>
           <p>{tr(exportRegister ? "shipment.description" : "shipment.courier.description")}</p>
         </div>
@@ -198,7 +215,6 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
         </div>
       </header>
 
-      {tabs}
       {busy && <p role="status" className={styles.muted}>{tr("logistics.processing")}</p>}
       {error && (
         <p role="alert" className={styles.error}>
@@ -232,7 +248,31 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
       )}
       {data && !current && (
         <>
-          <section className={styles.panel} aria-label={tr("shipment.filters")}>
+          <section
+            aria-label={tr("shipment.summary")}
+            aria-busy={loading}
+            className={styles.exportMetrics}
+          >
+            {(["count", "pieces", "volume"] as const).map((key) => (
+              <div className={styles.metric} key={key}>
+                <span>{tr(`shipment.${key}`)}</span>
+                <strong>{numberLabel(data.statistics[key]?.toString() ?? null)}</strong>
+              </div>
+            ))}
+            {data.statistics.exportTotals ? (["totalRmb", "totalUsd"] as const).map((key) => (
+              <div className={styles.feeMetric} key={key}>
+                <span>{tr(`shipment.calculated.${key}`)}</span>
+                <strong>{moneyLabel(data.statistics.exportTotals?.[key] ?? null)}</strong>
+              </div>
+            )) : (
+              <div className={styles.feeMetric}>
+                <span>{tr("shipment.courierTotal")}</span>
+                <strong>{moneyLabel(data.statistics.courierTotal)}</strong>
+              </div>
+            )}
+          </section>
+
+          <section className={styles.filterPanel} aria-label={tr("shipment.filters")}>
             <div className={styles.filters}>
               <label className={styles.field}>
                 {tr(exportRegister ? "shipment.search" : "shipment.courier.search")}
@@ -289,23 +329,25 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                 />
               </label>
             </div>
-            {queryStatus}
-          </section>
-
-          <section
-            aria-label={tr("shipment.summary")}
-            aria-busy={loading}
-            className={styles.metrics}
-          >
-            {(["count", "pieces", "volume"] as const).map((key) => (
-              <div className={styles.metric} key={key}>
-                <span>{tr(`shipment.${key}`)}</span>
-                <strong>{numberLabel(data.statistics[key]?.toString() ?? null)}</strong>
+            <div className={styles.filterMeta}>
+              {queryStatus}
+              <div className={styles.actions}>
+                {Object.values(filters).some(Boolean) && (
+                  <button type="button" className={styles.recordLink}
+                    onClick={() => setQuery({ filters: emptyShipmentFilters, page: 1 })}>
+                    <RotateCcw size={14} aria-hidden /> {tr("logistics.clearFilters")}
+                  </button>
+                )}
+                {data.records.length > 0 && (
+                  <a className={styles.recordLink} href="#logistics-register-details">
+                    <ArrowDown size={14} aria-hidden /> {tr("logistics.viewDetails")}
+                  </a>
+                )}
               </div>
-            ))}
+            </div>
           </section>
 
-          <div className={styles.summaryGrid}>
+          <section className={styles.summaryGrid} aria-label={tr("logistics.breakdown")} aria-busy={loading}>
             <section className={styles.panel}>
               <h2>{tr("shipment.field.K")}</h2>
               <dl className={styles.breakdown}>
@@ -321,7 +363,8 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
             <section className={styles.panel}>
               <h2>{tr(shipmentRegisterFieldLabel(register, "M"))}</h2>
               {data.statistics.destinations.length ? (
-                <dl className={styles.breakdown}>
+                <dl className={`${styles.breakdown} ${styles.destinationList}`}
+                  tabIndex={data.statistics.destinations.length > 5 ? 0 : undefined}>
                   {data.statistics.destinations.map(([country, count]) => (
                     <div key={country}>
                       <dt>{country}</dt>
@@ -342,17 +385,10 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                     <dd>{numberLabel(data.statistics[key])}</dd>
                   </div>
                 ))}
-                {data.statistics.exportTotals && (["totalRmb", "totalUsd"] as const).map((key) => (
-                  <div key={key}>
-                    <dt>{tr(`shipment.calculated.${key}`)}</dt>
-                    <dd>{numberLabel(data.statistics.exportTotals?.[key] ?? null)}</dd>
-                  </div>
-                ))}
               </dl>
             </section>
-          </div>
-
-          <section className={styles.panel} aria-busy={loading}>
+          </section>
+          <section className={`${styles.panel} ${styles.ledgerPanel}`} id="logistics-register-details" aria-busy={loading}>
             <div className={styles.bar}>
               <h2>{tr(registerLabel)}</h2>
               {!stale && (
@@ -369,8 +405,17 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                 </div>
               )}
             </div>
+            {data.records.length > 0 && (
+              <div className={styles.jumps} role="group" aria-label={tr("logistics.jumpColumns")}>
+                <button type="button" onClick={() => jumpTo("A")}>{tr("shipment.section.identity")}</button>
+                <button type="button" onClick={() => jumpTo("J")}>{tr("shipment.section.route")}</button>
+                <button type="button" onClick={() => jumpTo("AH")}>{tr("shipment.costs")}</button>
+                {exportRegister && <button type="button" onClick={() => jumpTo("totals")}>{tr("shipment.calculated.title")}</button>}
+              </div>
+            )}
             {data.records.length ? (
               <div
+                ref={ledger}
                 className={`${styles.tableWrap} ${styles.registerScroll}`}
                 tabIndex={0}
                 aria-label={tr(registerLabel)}
@@ -378,14 +423,15 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                 <table className={`${styles.table} ${styles.denseRegister}`}>
                   <thead>
                     <tr>
+                      <th scope="col">{tr("shipment.field.E")}</th>
                       <th scope="col">{tr("common.actions")}</th>
                       <th scope="col">{tr("logistics.registrationStatus")}</th>
                       <th scope="col">{tr("common.entity")}</th>
                       {fields.map(([column]) => (
-                        <th key={column} scope="col">{tr(shipmentRegisterFieldLabel(register, column))}</th>
+                        <th key={column} data-column={column} scope="col">{tr(shipmentRegisterFieldLabel(register, column))}</th>
                       ))}
                       {exportRegister && <>
-                        {shipmentExportFeeKeys.map((key) => <th key={key} scope="col">{tr(`shipment.calculated.${key}`)}</th>)}
+                        {shipmentExportFeeKeys.map((key, index) => <th key={key} data-column={index === 0 ? "totals" : undefined} scope="col">{tr(`shipment.calculated.${key}`)}</th>)}
                         <th scope="col">{tr("shipment.originCountry")}</th>
                         <th scope="col">{tr("shipment.importSource")}</th>
                         <th scope="col">{tr("shipment.importSourceValues")}</th>
@@ -396,20 +442,25 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                     {data.records.map((record) => {
                       const entity = data.entities.find(({ id }) => id === record.entityId);
                       const source = record.source;
+                      const status = record.registration?.status ?? (source ? "imported" : "unattributed");
                       return (
                         <tr key={record.id}>
+                          <td>{(record.values.E || exportRegister) ? (
+                            <button type="button" className={styles.recordLink} disabled={busy || stale} onClick={() => showRecord(record)}>
+                              {record.values.E || tr("shipment.noInvoice")}
+                            </button>
+                          ) : "—"}</td>
                           <td><LogisticsRegistrationActions
                             record={record}
                             actor={{ id: data.actorId, edit: !!entity?.edit && data.writable, review: !!entity?.review && data.writable }}
                             disabled={busy || stale}
                             onChange={(input) => void save({ ...input, entityId: record.entityId })}
                           /></td>
-                          <td>{tr(`logistics.status.${record.registration?.status ?? (source ? "imported" : "unattributed")}`)}</td>
+                          <td><span className={styles.status} data-status={status}>{tr(`logistics.status.${status}`)}</span></td>
                           <td>{entity?.code ?? record.entityId}</td>
-                          {fields.map(([column]) => (
-                            <td key={column}>
-                              {(column === "E" && (exportRegister || record.values.E) ||
-                                !exportRegister && column === "Q" && record.values.Q) ? (
+                          {fields.map(([column, , kind]) => (
+                            <td key={column} className={kind === "number" ? styles.tabular : undefined}>
+                              {(!exportRegister && column === "Q" && record.values.Q) ? (
                                 <button
                                   type="button"
                                   className={styles.recordLink}
@@ -423,7 +474,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                           ))}
                           {exportRegister && <>
                             {shipmentExportFeeKeys.map((key) => (
-                              <td key={key}>{numberLabel(sumShipmentValues([record], shipmentExportFeeColumns[key]))}</td>
+                              <td key={key} className={styles.tabular}>{numberLabel(sumShipmentValues([record], shipmentExportFeeColumns[key]))}</td>
                             ))}
                             <td>{record.originCountry || "—"}</td>
                             <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>
@@ -438,29 +489,10 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
             ) : (
               <p className={styles.muted}>{tr(exportRegister ? "shipment.empty" : "shipment.courier.empty")}</p>
             )}
-            {data.pageCount > 1 && (
-              <div className={styles.pagination}>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={stale || data.page === 1}
-                  onClick={() => setQuery({ filters, page: data.page - 1 })}
-                >
-                  {tr("shipment.previous")}
-                </button>
-                <span>
-                  {data.page} / {data.pageCount}
-                </span>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={stale || data.page === data.pageCount}
-                  onClick={() => setQuery({ filters, page: data.page + 1 })}
-                >
-                  {tr("shipment.next")}
-                </button>
-              </div>
-            )}
+            <LogisticsPagination page={data.page} pageCount={data.pageCount} pageSize={data.pageSize}
+              count={data.statistics.count} disabled={stale}
+              onPageChange={(page) => setQuery({ filters, page })}
+            />
           </section>
         </>
       )}

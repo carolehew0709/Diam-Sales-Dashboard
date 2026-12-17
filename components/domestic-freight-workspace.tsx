@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ChevronLeft, ChevronRight, Download, FilePlus2, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ChevronDown, Download, FilePlus2, RotateCcw, Search } from "lucide-react";
 import { isMessageKey } from "@/lib/i18n";
+import { LogisticsPagination } from "./logistics-pagination";
 import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { DomesticFreightForm } from "./domestic-freight-form";
 import { freightError, freightRequest } from "./freight-http";
@@ -42,6 +43,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   const [category, setCategory] = useState<DomesticFreightCategory | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const ledger = useRef<HTMLDivElement>(null);
   const years = useMemo(() => [...new Set([
     ...(data?.sources.map((source) => source.year) ?? []),
     ...(data?.entries.map((entry) => entry.year) ?? []),
@@ -77,6 +79,10 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
       });
     return () => controller.abort();
   }, [attempt]);
+
+  useEffect(() => {
+    if (ledger.current) ledger.current.scrollTop = 0;
+  }, [page, category, search, selectedYear]);
 
   function openForm(entry: DomesticFreightEntry | "new") {
     setNotice(undefined);
@@ -135,9 +141,10 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
 
   return (
     <main className={layout.page} aria-busy={!data && !error}>
+      {tabs}
       <header className={layout.heading}>
         <div>
-          <span className={layout.eyebrow}>{tr("departments.logistics")} / DDC</span>
+          <span className={layout.eyebrow}>{tr("shipment.title")} / DDC</span>
           <h1>{tr("domesticFreight.title")}</h1>
           <p>{tr("domesticFreight.description")}</p>
         </div>
@@ -162,7 +169,6 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
         )}
         </div>
       </header>
-      {tabs}
       {saving && <p role="status" className={layout.muted}>{tr("logistics.processing")}</p>}
       {saveError && <p className={layout.error} role="alert">{isMessageKey(saveError) ? tr(saveError) : display(saveError)}</p>}
       {notice && <p className={layout.success} role="status">{tr(notice)}</p>}
@@ -193,6 +199,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
               <span>{tr("domesticFreight.annual")} · RMB</span>
               <strong>{amount(total)}</strong>
               <span>{tr("domesticFreight.count", { count: number.format(rowCount) })}</span>
+              <a className={layout.recordLink} href="#domestic-freight-details">{tr("logistics.viewDetails")}</a>
             </div>
             <div className={styles.categories}>
               {categories.map(({ category, source, count, cents }) => (
@@ -209,8 +216,8 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
               ))}
             </div>
           </section>
-          {annual.length > 0 && <section className={layout.panel}>
-            <h2>{tr("domesticFreight.monthly")} · RMB</h2>
+          {annual.length > 0 && <details className={layout.reviewPanel} open>
+            <summary>{tr("domesticFreight.monthly")} · RMB <ChevronDown size={16} aria-hidden /></summary>
             <p className={layout.muted}>{tr("domesticFreight.monthNote")} {manual.length > 0 && tr("domesticFreight.manualMonthNote")}</p>
             {hasDifference && <p className={styles.review}>{tr("domesticFreight.monthReview")}</p>}
             <div className={layout.tableWrap} tabIndex={0}>
@@ -230,8 +237,8 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                 </tbody>
               </table>
             </div>
-          </section>}
-          <section className={layout.panel} id="domestic-freight-details">
+          </details>}
+          <section className={`${layout.panel} ${layout.ledgerPanel}`} id="domestic-freight-details">
             <div className={layout.bar}>
               <div>
                 <h2>{tr("domesticFreight.details")}</h2>
@@ -253,9 +260,14 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                   {tr("domesticFreight.search")}
                   <span className={styles.search}>
                     <Search size={15} aria-hidden />
-                    <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tr("domesticFreight.searchHint")} />
+                    <input type="search" maxLength={250} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tr("domesticFreight.searchHint")} />
                   </span>
                 </label>
+                {(category !== "all" || search) && (
+                  <button type="button" className={layout.secondary} onClick={() => { setCategory("all"); setSearch(""); setPage(0); }}>
+                    <RotateCcw size={15} aria-hidden /> {tr("logistics.clearFilters")}
+                  </button>
+                )}
                 <a className={layout.secondary} href={`${endpoint}/export?${exportQuery}`}>
                   <Download size={16} aria-hidden />
                   {tr("logistics.exportMine")}
@@ -263,18 +275,20 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
               </div>
             </div>
             {selectedRows.length ? (
-              <div className={`${layout.tableWrap} ${layout.registerScroll}`} tabIndex={0} aria-label={tr("domesticFreight.details")}>
+              <div ref={ledger} className={`${layout.tableWrap} ${layout.registerScroll}`} tabIndex={0} aria-label={tr("domesticFreight.details")}>
                 <table className={`${layout.table} ${layout.denseRegister}`}>
                   <thead><tr>
+                    <th scope="col">{tr("domesticFreight.job")}</th>
                     <th scope="col">{tr("common.actions")}</th>
                     <th scope="col">{tr("logistics.registrationStatus")}</th>
-                    {(["year", "category", "date", "job", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
+                    {(["year", "category", "date", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
                       <th scope="col" key={key}>{tr(`domesticFreight.${key}`)}</th>,
                     )}
                   </tr></thead>
                   <tbody>
                     {selectedRows.slice(activePage * pageSize, (activePage + 1) * pageSize).map(({ row, source }) => (
                       <tr key={source ? `${source.category}:${row.sourceRow}` : row.id}>
+                        <td>{row.job || "—"}</td>
                         <td>{source ? "—" : <LogisticsRegistrationActions
                           record={row}
                           actor={{ id: data.actorId, edit: data.writable, review: data.review }}
@@ -282,14 +296,13 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                           onEdit={() => openForm(row)}
                           onChange={(input) => void save(input)}
                         />}</td>
-                        <td>{tr(`logistics.status.${source ? "imported" : row.registration?.status ?? "unattributed"}`)}</td>
+                        <td><span className={layout.status} data-status={source ? "imported" : row.registration?.status}>{tr(`logistics.status.${source ? "imported" : row.registration?.status ?? "unattributed"}`)}</span></td>
                         <td>{source ? source.year : row.year}</td>
                         <td>{categoryLabel(source ? source.category : row.category)}</td>
                         <td>{row.date || "—"}</td>
-                        <td>{row.job || "—"}</td>
                         <td>{row.origin || "—"}</td>
                         <td>{row.destination || "—"}</td>
-                        <td>{amount(row.cents)}</td>
+                        <td className={layout.tabular}>{amount(row.cents)}</td>
                         <td>{source ? `${source.sheet}!AL${row.sourceRow}` : tr("domesticFreight.manual")}</td>
                       </tr>
                     ))}
@@ -297,15 +310,8 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                 </table>
               </div>
             ) : <p className={layout.muted}>{tr("domesticFreight.noResults")}</p>}
-            {pageCount > 1 && <div className={layout.pagination}>
-              <button type="button" className={layout.secondary} aria-label={tr("domesticFreight.previous")} disabled={activePage === 0} onClick={() => setPage(activePage - 1)}>
-                <ChevronLeft size={16} aria-hidden />
-              </button>
-              <span aria-live="polite">{activePage + 1} / {pageCount}</span>
-              <button type="button" className={layout.secondary} aria-label={tr("domesticFreight.next")} disabled={activePage + 1 === pageCount} onClick={() => setPage(activePage + 1)}>
-                <ChevronRight size={16} aria-hidden />
-              </button>
-            </div>}
+            <LogisticsPagination page={activePage + 1} pageCount={pageCount} pageSize={pageSize}
+              count={selectedRows.length} onPageChange={(value) => setPage(value - 1)} />
           </section>
           {annual.length > 0 && <details className={`${layout.panel} ${styles.sources}`} open={hasDifference || undefined}>
             <summary>{tr("domesticFreight.sources")} <ArrowDown size={15} aria-hidden /></summary>

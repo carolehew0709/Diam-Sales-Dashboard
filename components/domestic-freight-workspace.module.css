@@ -1,5 +1,11 @@
+.headerControls {
+  align-items: flex-end;
+}
 .headerControls > button {
   align-self: flex-end;
+}
+.total a {
+  justify-self: start;
 }
 .headerControls :is(select, button) {
   min-height: 42px;
@@ -9,21 +15,50 @@
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
 }
-.tabs a[aria-current="page"] {
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding-inline: clamp(9px, 1.5vw, 20px);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.87rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.tab svg {
+  flex-shrink: 0;
+}
+.tab:hover {
+  background: var(--panel-soft);
   color: var(--ink);
+}
+.tab[aria-current="page"] {
+  border-color: var(--gold-soft);
   background: var(--gold-soft);
-  border-color: var(--gold);
+  color: var(--ink);
+}
+.tab[aria-current="page"] svg {
+  color: var(--gold-strong);
 }
 .summary {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 3fr);
+  align-items: stretch;
+  gap: 10px;
 }
 .total {
   display: grid;
   gap: 6px;
-  padding: clamp(18px, 3vw, 30px);
+  padding: clamp(14px, 2vw, 22px);
   border: 1px solid var(--gold);
   border-radius: 12px;
   background: var(--gold-soft);
@@ -33,14 +68,15 @@
   font-size: 0.88rem;
 }
 .total strong {
-  font-size: clamp(1.75rem, 5vw, 3rem);
+  font-size: clamp(1.35rem, 2.5vw, 2.1rem);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .categories {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 9px;
 }
 .categories article {
   box-shadow: none;
@@ -66,22 +102,14 @@
   padding-inline-start: 32px !important;
   width: 100%;
 }
-.monthTable :is(td, th),
-.detailTable td:nth-child(6) {
+.monthTable :is(td, th) {
   font-variant-numeric: tabular-nums;
 }
-.monthTable :is(td, th):not(:first-child),
-.detailTable :is(td, th):nth-child(6) {
+.monthTable :is(td, th):not(:first-child) {
   text-align: right;
 }
 .monthTable tbody th {
   font-weight: 600;
-}
-.detailTable td:is(:nth-child(4), :nth-child(5)) {
-  white-space: normal;
-  min-width: 110px;
-  max-width: 280px;
-  overflow-wrap: anywhere;
 }
 .review {
   color: var(--ink);
@@ -121,9 +149,17 @@
 .sources li p {
   margin: 4px 0 0;
 }
+@media (max-width: 920px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 660px) {
   .categories {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .categories article:last-child {
+    grid-column: 1 / -1;
   }
   .filters {
     width: 100%;

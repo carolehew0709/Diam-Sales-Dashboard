@@ -105,9 +105,9 @@ export async function buildQuotationPartsWorkbook(
   widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
   styleHeader(sheet.addRow(options.headers));
   for (const [index, { line, parts }] of lines.entries()) {
-    for (const { column, name, quantity, cost, classification } of parts) {
+    for (const { sheet: sourceSheet, column, name, quantity, cost, classification } of parts) {
       const row = sheet.addRow([
-        index + 1, line.item || null, line.sheet, column, name || null,
+        index + 1, line.item || null, sourceSheet, column, name || null,
         classification?.category ?? null,
         classification ? options.categoryLabel(classification.category) : options.unclassified,
         classification?.detail ?? null,

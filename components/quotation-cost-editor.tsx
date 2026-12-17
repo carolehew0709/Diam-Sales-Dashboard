@@ -143,6 +143,7 @@ export function QuotationCostEditor({
   currency,
   exchange,
   markup,
+  combined,
 }: {
   sheet: CostSheet;
   line: QuoteLine;
@@ -155,6 +156,7 @@ export function QuotationCostEditor({
   currency: string;
   exchange: string;
   markup: string;
+  combined?: { cost?: number; unit?: number | null };
 }) {
   const { tr, locale } = useI18n();
   const [view, setView] = useState<"form" | "sheet">("form");
@@ -227,7 +229,7 @@ export function QuotationCostEditor({
   let calculationError = "";
   try {
     basis = quoteCostBasis(sheet, line, exchange, standards, edits);
-    price = quoteAmounts(sheet, line, markup, exchange, standards, edits).unit;
+    if (!combined) price = quoteAmounts(sheet, line, markup, exchange, standards, edits).unit;
   } catch (error) {
     const key = (error as Error).message;
     const errors: Record<string, MessageKey> = {
@@ -243,6 +245,8 @@ export function QuotationCostEditor({
         ? tr("quote.missingStandard", { address: key.split(" ")[0] })
         : key;
   }
+  const shownCost = combined ? combined.cost : basis?.cost;
+  const shownPrice = combined ? combined.unit : price;
   function readValue(address: string) {
     try {
       return calc.value(address);
@@ -392,12 +396,12 @@ export function QuotationCostEditor({
         </div>
         <ArrowRight size={18} aria-hidden="true" />
         <div>
-          <span>{tr("quote.convertedCost", { currency })}</span>
+          <span>{tr(combined ? "quote.combinedCost" : "quote.convertedCost", { currency })}</span>
           <strong data-cost-converted>
-            {basis ? money.format(basis.cost) : "—"}
+            {shownCost === undefined ? "—" : money.format(shownCost)}
           </strong>
           <small>
-            {basis
+            {combined ? tr("quote.combinedCostHint") : basis
               ? tr("quote.conversionStep", {
                   units: basis.costUnits,
                   rate: formatter.format(basis.exchange),
@@ -409,7 +413,7 @@ export function QuotationCostEditor({
         <div className={styles.quotedPrice}>
           <span>{tr("quote.unit")}</span>
           <strong data-cost-quoted>
-            {price === null ? "—" : money.format(price)}
+            {shownPrice == null ? "—" : money.format(shownPrice)}
           </strong>
           <small>
             {line.priceFactor?.trim()

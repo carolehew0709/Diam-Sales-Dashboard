@@ -29,6 +29,7 @@ export type PartClassification = { category: QuotationPartCategory; detail?: Quo
 export type PartClassifications = Partial<Record<string, PartClassification>>;
 
 export type QuotationPart = {
+  sheet: string;
   column: string;
   name: string;
   quantity: number | null;
@@ -62,6 +63,6 @@ export function quotationParts(
     const quantity = number(column + "10");
     const cost = number(column + "60");
     const classification = classifications[column];
-    return name || quantity || cost || classification ? [{ column, name, quantity, cost, classification }] : [];
+    return name || quantity || cost || classification ? [{ sheet: sheet.name, column, name, quantity, cost, classification }] : [];
   });
 }

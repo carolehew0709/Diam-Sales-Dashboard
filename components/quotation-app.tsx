@@ -6,7 +6,10 @@ import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
 import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
-import { quoteAmounts, quotePriceFactor, readCostSheets, type CostInputs, type CostSheet, type CostSheetEdits, type QuoteLine } from "@/lib/quotation-workbook";
+import {
+  quoteAmountsFromCost, quoteCostSources, quotePriceFactor, quoteSourceCosts, readCostSheets,
+  type CostInputs, type CostSheet, type CostSheetEdits, type QuoteCostSource, type QuoteLine,
+} from "@/lib/quotation-workbook";
 import { createEmptyCostSheet } from "@/lib/quotation-template";
 import { QuotationCostEditor } from "./quotation-cost-editor";
 import styles from "./quotation.module.css";
@@ -16,7 +19,10 @@ const columns = ["item", "description", "picture", "size", "quantity", "cost", "
 const quoteColumns = [...columns.slice(0, 6), "priceFactor", "unit", "amount"] as const;
 const currencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
 type Currency = (typeof currencies)[number];
-type QuoteResult = { line: QuoteLine; cost?: number; unit?: number | null; cents?: number | null; error?: string };
+type QuoteResult = {
+  line: QuoteLine; sources: ReturnType<typeof quoteSourceCosts>;
+  cost?: number; unit?: number | null; cents?: number | null; error?: string;
+};
 const emptyStandards: CostInputs = {};
 const emptyClassifications: PartClassifications = {};
 const blank = (id: number, sheet: string): QuoteLine => ({
@@ -52,6 +58,7 @@ export default function QuotationApp() {
   const [notice, setNotice] = useState<MessageKey>();
   const [lines, setLines] = useState<QuoteLine[]>(() => [blank(1, "Cost")]);
   const [activeId, setActiveId] = useState<number>(1);
+  const [activeSourceIndex, setActiveSourceIndex] = useState(0);
   const [edits, setEdits] = useState<CostSheetEdits>(() => new Map());
   const [classifications, setClassifications] = useState<ReadonlyMap<string | number, PartClassifications>>(() => new Map());
   const [markup, setMarkup] = useState("");
@@ -61,20 +68,24 @@ export default function QuotationApp() {
 
   const sheetByName = useMemo(() => new Map(sheets.map((sheet) => [sheet.name, sheet])), [sheets]);
   const active = lines.find((line) => line.id === activeId);
-  const activeSheet = active ? sheetByName.get(active.sheet) : undefined;
-  const activeEdit = active ? edits.get(active.sheet) : undefined;
-  const activeClassificationKey = activeSheet?.template ? activeId : active?.sheet;
+  const activeSource = active ? quoteCostSources(active)[activeSourceIndex] : undefined;
+  const activeSheet = activeSource ? sheetByName.get(activeSource.sheet) : undefined;
+  const activeEdit = activeSource ? edits.get(activeSource.sheet) : undefined;
+  const activeClassificationKey = activeSheet?.template ? activeId : activeSource?.sheet;
   const fx = currency === "EUR" ? "1" : exchange;
   const results = useMemo<QuoteResult[]>(() => lines.map((line) => {
-    const sheet = sheetByName.get(line.sheet);
-    if (!sheet) return { line, error: "costSheet" };
-    const edit = edits.get(line.sheet);
+    const sources = quoteSourceCosts(line, sheetByName, fx, edits);
+    const failed = sources.find(({ error }) => error !== undefined);
+    if (failed) return { line, sources, error: failed.source.sheet ? failed.error : "chooseCostSheet" };
+    const cost = sources.reduce((sum, entry) => sum + entry.cost!, 0);
+    if (!Number.isFinite(cost)) return { line, sources, error: "costSource" };
     try {
-      return { line, ...quoteAmounts(sheet, { ...line, inputs: edit?.inputs ?? line.inputs }, markup, fx, edit?.standards, edits) };
+      return { line, sources, ...quoteAmountsFromCost(cost, line, markup) };
     } catch (error) {
-      return { line, error: (error as Error).message };
+      return { line, sources, cost, error: (error as Error).message };
     }
   }), [lines, sheetByName, markup, fx, edits]);
+  const activeResult = results.find(({ line }) => line.id === activeId);
   const complete = results.flatMap((row) =>
     row.line.item.trim() && row.cost !== undefined && row.unit != null && row.cents != null
       ? [{ line: row.line, cost: row.cost, unit: row.unit, cents: row.cents }]
@@ -88,6 +99,30 @@ export default function QuotationApp() {
 
   function updateLine(id: number, patch: Partial<QuoteLine>) {
     setLines((current) => current.map((line) => line.id === id ? { ...line, ...patch } : line));
+  }
+
+  function updateSource(line: QuoteLine, index: number, patch: Partial<QuoteCostSource>) {
+    if (index === 0) {
+      updateLine(line.id, patch);
+      return;
+    }
+    updateLine(line.id, {
+      additionalSources: line.additionalSources?.map((source, i) => i === index - 1 ? { ...source, ...patch } : source),
+    });
+  }
+
+  function addSource(line: QuoteLine) {
+    const additionalSources = [...(line.additionalSources ?? []), { sheet: "", source: "D69", costUnits: "1" }];
+    updateLine(line.id, { additionalSources });
+    setActiveSourceIndex(additionalSources.length);
+  }
+
+  function removeSource(line: QuoteLine, index: number) {
+    const remaining = quoteCostSources(line).filter((_, i) => i !== index);
+    const [first, ...additionalSources] = remaining;
+    if (!first) return;
+    updateLine(line.id, { ...first, additionalSources });
+    setActiveSourceIndex((current) => current >= index ? Math.max(0, current - 1) : current);
   }
 
   function updateSheet(name: string, patch: { inputs?: CostInputs; standards?: CostInputs }) {
@@ -121,6 +156,7 @@ export default function QuotationApp() {
       const first = blank(nextId.current++, found[0].name);
       setLines([first]);
       setActiveId(first.id);
+      setActiveSourceIndex(0);
     } catch {
       setNotice("quote.badWorkbook");
     } finally {
@@ -132,6 +168,7 @@ export default function QuotationApp() {
     const line = blank(nextId.current++, active?.sheet ?? sheets[0].name);
     setLines((current) => [...current, line]);
     setActiveId(line.id);
+    setActiveSourceIndex(0);
   }
 
   async function attachPicture(id: number, file: File) {
@@ -153,10 +190,14 @@ export default function QuotationApp() {
       let bytes;
       if (kind === "parts") {
         const rows = lines.map((line) => {
-          const sheet = sheetByName.get(line.sheet);
-          const edit = edits.get(line.sheet);
-          const labels = classifications.get(sheet?.template ? line.id : line.sheet) ?? emptyClassifications;
-          const parts = sheet ? quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels) : [];
+          const names = new Set(quoteCostSources(line).map((source) => source.sheet));
+          const parts = [...names].flatMap((name) => {
+            const sheet = sheetByName.get(name);
+            if (!sheet) return [];
+            const edit = edits.get(name);
+            const labels = classifications.get(sheet.template ? line.id : name) ?? emptyClassifications;
+            return quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels);
+          });
           return { line, parts };
         });
         if (!rows.some(({ parts }) => parts.length)) {
@@ -202,6 +243,7 @@ export default function QuotationApp() {
   }
 
   const errors: Record<string, MessageKey> = {
+    chooseCostSheet: "quote.chooseCostSheet",
     costSheet: "quote.badCostSheet",
     costSource: "quote.badCostSource",
     costUnits: "quote.badCostUnits",
@@ -209,6 +251,12 @@ export default function QuotationApp() {
     additionalCharge: "quote.badAdditionalCharge",
     costParts: "quote.missingParts",
   };
+  function costError(error: string) {
+    if (errors[error]) return tr(errors[error]);
+    return error.endsWith(" standardRequired")
+      ? tr("quote.missingStandard", { address: error.split(" ")[0] })
+      : error;
+  }
 
   return (
     <div className={styles.workspace}>
@@ -274,7 +322,7 @@ export default function QuotationApp() {
                         <td><input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></td>
                         <td className={styles.money}>
                           {price(row.cost)}
-                          {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{errors[row.error] ? tr(errors[row.error]) : row.error.endsWith(" standardRequired") ? tr("quote.missingStandard", { address: row.error.split(" ")[0] }) : row.error}</span>}
+                          {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{costError(row.error)}</span>}
                         </td>
                         <td>
                           <input
@@ -292,17 +340,23 @@ export default function QuotationApp() {
                         <td className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
                         <td><select value={line.sheet} aria-label={label("quote.sheet")} onChange={(event) => updateLine(line.id, { sheet: event.target.value, inputs: {}, source: "D69", costUnits: "1" })}>
                           {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
-                        </select></td>
+                        </select>
+                          {row.sources.length > 1 && <small className={styles.sourceCount}>{tr("quote.sourceCount", { count: row.sources.length })}</small>}
+                        </td>
                         <td>
                           <div className={styles.rowActions}>
                             <button type="button" className={styles.textButton} aria-pressed={activeId === line.id} onClick={() => {
                               setActiveId(line.id);
+                              if (activeId !== line.id) setActiveSourceIndex(0);
                               editor.current?.scrollIntoView({ block: "start" });
                             }}>{tr("quote.editCost")}</button>
                             <button type="button" className={styles.textButton} aria-label={label("quote.removeLine")} onClick={() => {
                               const remaining = lines.filter((other) => other.id !== line.id);
                               setLines(remaining);
-                              if (activeId === line.id) setActiveId(remaining[0]?.id ?? 0);
+                              if (activeId === line.id) {
+                                setActiveId(remaining[0]?.id ?? 0);
+                                setActiveSourceIndex(0);
+                              }
                             }}><Trash2 size={15} aria-hidden="true" /></button>
                           </div>
                         </td>
@@ -333,22 +387,60 @@ export default function QuotationApp() {
             </div>
           </section>
           <div ref={editor} className={styles.editor}>
-            {active && activeSheet && <QuotationCostEditor
-              key={active.id + ":" + active.sheet}
+            {active && activeResult && (
+              <section className={`${styles.panel} ${styles.sourcePanel}`} aria-labelledby="quotation-cost-sources">
+                <div className={styles.sectionHeading}>
+                  <h2 id="quotation-cost-sources">{tr("quote.costSources")}{active.item && ` · ${active.item}`}</h2>
+                  <button type="button" className="apac-button" onClick={() => addSource(active)}>
+                    <Plus size={15} aria-hidden="true" />{tr("quote.addCostSource")}
+                  </button>
+                </div>
+                {activeResult.sources.map(({ source, cost, error }, index) => (
+                  <div className={styles.sourceRow} key={index} data-active={activeSourceIndex === index}>
+                    <label>
+                      <span>{tr("quote.costSourceNumber", { count: index + 1 })}</span>
+                      <select aria-label={tr("quote.costSourceNumber", { count: index + 1 })} value={source.sheet} onChange={(event) => {
+                        updateSource(active, index, { sheet: event.target.value, source: "D69", costUnits: "1" });
+                        setActiveSourceIndex(index);
+                      }}>
+                        {!source.sheet && <option value="" disabled>{tr("quote.chooseCostSheet")}</option>}
+                        {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
+                      </select>
+                    </label>
+                    <div className={styles.sourceValue}>
+                      <strong>{price(cost)}</strong>
+                      <code>{source.source}</code>
+                      {source.sheet && error && error !== "costParts" && <span className={styles.cellError}>{costError(error)}</span>}
+                    </div>
+                    <div className={styles.rowActions}>
+                      <button type="button" className={styles.textButton} aria-pressed={activeSourceIndex === index}
+                        onClick={() => setActiveSourceIndex(index)}>{tr("quote.editSource")}</button>
+                      {activeResult.sources.length > 1 && <button type="button" className={styles.textButton} aria-label={tr("quote.removeCostSource", { count: index + 1 })}
+                        onClick={() => removeSource(active, index)}><Trash2 size={15} aria-hidden="true" /></button>}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+            {active && activeSource && activeSheet && <QuotationCostEditor
+              key={`${active.id}:${activeSourceIndex}:${activeSheet.name}`}
               sheet={activeSheet}
-              line={activeEdit?.inputs ? { ...active, inputs: activeEdit.inputs } : active}
-              update={({ inputs, ...patch }) => {
-                if (inputs && !activeSheet.template) updateSheet(active.sheet, { inputs });
-                else updateLine(active.id, inputs ? { ...patch, inputs } : patch);
+              line={{ ...active, ...activeSource, inputs: activeEdit?.inputs ?? active.inputs }}
+              update={({ inputs, source, costUnits, ...patch }) => {
+                if (inputs && !activeSheet.template) updateSheet(activeSheet.name, { inputs });
+                else if (source !== undefined || costUnits !== undefined) {
+                  updateSource(active, activeSourceIndex, { source: source ?? activeSource.source, costUnits: costUnits ?? activeSource.costUnits });
+                } else updateLine(active.id, inputs ? { ...patch, inputs } : patch);
               }}
               standards={activeEdit?.standards ?? emptyStandards}
-              updateStandards={(values) => updateSheet(active.sheet, { standards: values })}
+              updateStandards={(values) => updateSheet(activeSheet.name, { standards: values })}
               edits={edits}
               classifications={activeClassificationKey === undefined ? emptyClassifications : classifications.get(activeClassificationKey) ?? emptyClassifications}
               updateClassification={updateClassification}
               currency={currency}
               exchange={fx}
               markup={markup}
+              combined={activeResult && activeResult.sources.length > 1 ? activeResult : undefined}
             />}
           </div>
         </>

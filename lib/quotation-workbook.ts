@@ -16,7 +16,8 @@ export type CostSheet = {
 };
 export type CostInputs = Record<string, string>;
 export type CostSheetEdits = ReadonlyMap<string, { inputs?: CostInputs; standards?: CostInputs }>;
-export type QuoteLine = {
+export type QuoteCostSource = { sheet: string; source: string; costUnits: string };
+export type QuoteLine = QuoteCostSource & {
   id: number;
   item: string;
   description: string;
@@ -27,9 +28,7 @@ export type QuoteLine = {
   additionalCharge?: string;
   priceFactor?: string;
   remark?: string;
-  sheet: string;
-  source: string;
-  costUnits: string;
+  additionalSources?: QuoteCostSource[];
   inputs: CostInputs;
 };
 
@@ -329,7 +328,7 @@ function calculateSheet(
   return value;
 }
 
-export function quoteCostBasis(sheet: CostSheet, line: QuoteLine, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
+export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { inputs: CostInputs }, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
   const source = line.source.trim().replace(/\$/g, "").toUpperCase();
   if (!/^[A-Z]{1,3}(?:[1-9]|[1-6]\d|70)(?::[A-Z]{1,3}(?:[1-9]|[1-6]\d|70))?$/.test(source))
     throw new Error("costSource");
@@ -376,6 +375,33 @@ export function quotePriceFactor(line: Pick<QuoteLine, "priceFactor">, markup: s
 
 export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
   const { cost } = quoteCostBasis(sheet, line, exchange, standards, edits);
+  return quoteAmountsFromCost(cost, line, markup);
+}
+
+export function quoteCostSources(line: QuoteLine): QuoteCostSource[] {
+  return [{ sheet: line.sheet, source: line.source, costUnits: line.costUnits }, ...(line.additionalSources ?? [])];
+}
+
+export function quoteSourceCosts(
+  line: QuoteLine,
+  sheets: ReadonlyMap<string, CostSheet>,
+  exchange: string,
+  edits: CostSheetEdits,
+) {
+  return quoteCostSources(line).map((source): { source: QuoteCostSource; cost?: number; error?: string } => {
+    const sheet = sheets.get(source.sheet);
+    if (!sheet) return { source, error: "costSheet" };
+    const edit = edits.get(source.sheet);
+    try {
+      const { cost } = quoteCostBasis(sheet, { ...source, inputs: edit?.inputs ?? line.inputs }, exchange, edit?.standards, edits);
+      return { source, cost };
+    } catch (error) {
+      return { source, error: (error as Error).message };
+    }
+  });
+}
+
+export function quoteAmountsFromCost(cost: number, line: QuoteLine, markup: string) {
   const factor = quotePriceFactor(line, markup);
   const additionalCharge = Number(line.additionalCharge ?? 0);
   if (!Number.isFinite(additionalCharge) || additionalCharge < 0) throw new Error("additionalCharge");

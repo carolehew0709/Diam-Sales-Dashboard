@@ -7,6 +7,8 @@ import {
   calculateCosts,
   costSheetLayout,
   processStandardAddresses,
+  quoteAmountsFromCost,
+  quoteSourceCosts,
   quoteAmounts,
   quoteCostBasis,
   readCostSheets,
@@ -171,6 +173,26 @@ test("each quote line uses its own multiplier or the default markup", () => {
   assert.equal(quoteAmounts(sheet, { ...override, priceFactor: "" }, "5", "1").unit, 22.79);
   assert.equal(quoteAmounts(sheet, { ...line, priceFactor: "1.01" }, "5", "1").unit, 21.61);
   assert.deepEqual(quoteAmounts(sheet, { ...line, priceFactor: "0" }, "5", "1"), { cost: 21.4, unit: null, cents: null });
+});
+
+test("combines cost sheets using each source range and unit count", () => {
+  const second = { ...sheet, name: " Frame -400 ", cells: { ...sheet.cells, X60: { value: 30, formula: "20+10" } } };
+  const third = { ...sheet, name: "Packing", cells: { ...sheet.cells, D69: { value: 3, formula: "1+2" } } };
+  const sheets = new Map([sheet, second, third].map((source) => [source.name, source]));
+  const combined = {
+    ...line, priceFactor: "1.2", quantity: "3",
+    additionalSources: [
+      { sheet: second.name, source: "X60", costUnits: "2" },
+      { sheet: third.name, source: "D69", costUnits: "1" },
+    ],
+  };
+  const sources = quoteSourceCosts(combined, sheets, "2", new Map());
+  assert.deepEqual(sources.map(({ cost }) => cost), [42.8, 30, 6]);
+  assert.deepEqual(quoteAmountsFromCost(sources.reduce((sum, { cost }) => sum + cost!, 0), combined, "5"), {
+    cost: 78.8, unit: 94.56, cents: 28368,
+  });
+  const missing = { ...combined, additionalSources: [{ ...combined.additionalSources[0], source: "X61" }] };
+  assert.equal(quoteSourceCosts(missing, sheets, "2", new Map())[1].error, "costSource");
 });
 
 test("Excel uses the per-line factor when set and retains the editable default otherwise", async () => {

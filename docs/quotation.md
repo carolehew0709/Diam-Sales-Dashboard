@@ -52,7 +52,15 @@ broken cell surfaces a calculation error. External workbooks are not fetched.
 Choose the source cost cell or range for each line. D69 is the default and the
 cost basis defaults to one unit. If the chosen amount covers more than one
 chargeable unit, enter the corresponding unit count. The quotation quantity
-only affects the line amount. Enter a default cost markup for the quote.
+only affects the line amount. For a product made up of multiple cost
+details, use **Edit cost** and **Add cost sheet** on its quotation line.
+Choose each sheet and edit its cost cell or range and unit count as needed.
+The converted unit costs are added before applying the line's multiplier
+and any per-unit charge. A missing cost source leaves the combined quote
+pending. The analysis export lists parts from each selected cost sheet once
+per quotation line.
+
+Enter a default cost markup for the quote.
 Each line can override it with a quote multiplier, such as 1.05 for
 `unit cost × 1.05`. Leave the line multiplier blank to use
 `unit cost × (1 + default markup / 100)`. The workbook template uses EUR for its

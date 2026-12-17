@@ -17,6 +17,7 @@ export async function GET(request: Request) {
         new URL(request.url).searchParams,
       ),
       writable: storageStatus().writable,
+      actorId: user.id,
     };
   });
 }

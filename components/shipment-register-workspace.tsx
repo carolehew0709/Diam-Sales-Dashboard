@@ -5,11 +5,14 @@ import { Download, FilePlus2, RefreshCw } from "lucide-react";
 import {
   emptyShipmentFilters,
   type shipmentStatistics,
+  shipmentFields,
   shipmentWays,
   type ShipmentFilters,
   type ShipmentRecord,
 } from "@/lib/shipment-register";
 import { isMessageKey } from "@/lib/i18n";
+import { registrationOwner } from "@/lib/logistics-registration";
+import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { ExportAccess } from "./export-access";
 import { freightError, freightRequest } from "./freight-http";
 import { useI18n } from "./i18n-provider";
@@ -21,7 +24,8 @@ import {
 import styles from "./shipment-register.module.css";
 
 type WorkspaceData = {
-  entities: ShipmentEntity[];
+  entities: (ShipmentEntity & { review: boolean })[];
+  actorId: string;
   records: ShipmentRecord[];
   writable: boolean;
   statistics: ReturnType<typeof shipmentStatistics>;
@@ -39,7 +43,6 @@ const costKeys = [
   "localTax",
   "destinationTax",
 ] as const;
-const tableColumns = ["A", "E", "H", "J", "M", "N", "AA"] as const;
 
 function numberLabel(value: string | null) {
   if (value === null) return "—";
@@ -102,15 +105,15 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
     setQuery({ ...query, delay: 0 });
   }
 
-  async function save(input: ShipmentEntry) {
+  async function save(input: ShipmentEntry | { id: string; entityId: string; version: number; action: "confirm" | "return" }) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await freightRequest<{ record: ShipmentRecord }>(endpoint, input);
       setCurrent(undefined);
-      setQuery((previous) => ({ filters: previous.filters, page: 1 }));
-      setNotice("shipment.saved");
+      setQuery((previous) => ({ filters: previous.filters, page: "action" in input ? previous.page : 1 }));
+      setNotice("action" in input ? `logistics.change.${input.action}` : "shipment.saved");
     } catch (reason) {
       setError(freightError(reason));
     } finally {
@@ -189,6 +192,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
       </header>
 
       {tabs}
+      {busy && <p role="status" className={styles.muted}>{tr("logistics.processing")}</p>}
       {error && (
         <p role="alert" className={styles.error}>
           {formError}
@@ -333,57 +337,66 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
           <section className={styles.panel} aria-busy={loading}>
             <div className={styles.bar}>
               <h2>{tr("shipment.register")}</h2>
-              {canExport && !stale && data.records.length > 0 && (
-                <a className={styles.secondary} href={exportUrl}>
-                  <Download size={16} />
-                  {tr("freight.downloadExcel")}
-                </a>
+              {!stale && (
+                <div className={styles.actions}>
+                  <a className={styles.secondary} href={exportUrl}>
+                    <Download size={16} aria-hidden />
+                    {tr("logistics.exportMine")}
+                  </a>
+                  {canExport && data.entities.some(({ review }) => review) && (
+                    <a className={styles.secondary} href={exportUrl + "&scope=team"}>
+                      {tr("logistics.exportTeam")}
+                    </a>
+                  )}
+                </div>
               )}
             </div>
             {data.records.length ? (
               <div
-                className={styles.tableWrap}
+                className={`${styles.tableWrap} ${styles.registerScroll}`}
                 tabIndex={0}
                 aria-label={tr("shipment.register")}
               >
-                <table className={styles.table}>
+                <table className={`${styles.table} ${styles.denseRegister}`}>
                   <thead>
                     <tr>
+                      <th scope="col">{tr("common.actions")}</th>
+                      <th scope="col">{tr("logistics.registrationStatus")}</th>
+                      <th scope="col">{tr("logistics.inputSource")}</th>
                       <th scope="col">{tr("common.entity")}</th>
-                      {tableColumns.map((column) => (
-                        <th key={column} scope="col">
-                          {tr(`shipment.field.${column}`)}
-                        </th>
+                      {shipmentFields.map(([column]) => (
+                        <th key={column} scope="col">{tr(`shipment.field.${column}`)}</th>
                       ))}
-                      <th scope="col">{tr("shipment.field.K")}</th>
+                      <th scope="col">{tr("shipment.originCountry")}</th>
+                      <th scope="col">{tr("shipment.importSource")}</th>
+                      <th scope="col">{tr("shipment.importSourceValues")}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {data.records.map((record) => (
+                    {data.records.map((record) => {
+                      const entity = data.entities.find(({ id }) => id === record.entityId);
+                      const source = record.source;
+                      return (
                         <tr key={record.id}>
-                          <td>
-                            {data.entities.find(
-                              ({ id }) => id === record.entityId,
-                            )?.code ?? record.entityId}
-                          </td>
-                          {tableColumns.map((column) => (
-                            <td key={column}>
-                              {column === "E" ? (
-                                <button
-                                  className={styles.recordLink}
-                                  disabled={stale}
-                                  onClick={() => showRecord(record)}
-                                >
-                                  {record.values.E || tr("shipment.noInvoice")}
-                                </button>
-                              ) : (
-                                record.values[column] || "—"
-                              )}
-                            </td>
+                          <td><LogisticsRegistrationActions
+                            record={record}
+                            actor={{ id: data.actorId, edit: !!entity?.edit && data.writable, review: !!entity?.review && data.writable }}
+                            disabled={busy || stale}
+                            onEdit={() => showRecord(record)}
+                            onChange={(input) => void save({ ...input, entityId: record.entityId })}
+                          /></td>
+                          <td>{tr(`logistics.status.${record.registration?.status ?? (source ? "imported" : "unattributed")}`)}</td>
+                          <td>{record.registration ? registrationOwner(record.registration) : source?.file ?? "—"}</td>
+                          <td>{entity?.code ?? record.entityId}</td>
+                          {shipmentFields.map(([column]) => (
+                            <td key={column}>{(column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}</td>
                           ))}
-                          <td>{record.ways.join(" / ") || "—"}</td>
+                          <td>{record.originCountry || "—"}</td>
+                          <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>
+                          <td>{source ? Object.entries(source.evidence).map(([column, value]) => `${column} = ${value}`).join(" / ") || "—" : "—"}</td>
                         </tr>
-                      ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

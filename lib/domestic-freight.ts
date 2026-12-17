@@ -1,3 +1,5 @@
+import type { LogisticsRegistration } from './logistics-registration';
+
 export const domesticFreightCategories = ["installation", "lalamove", "kye"] as const;
 export type DomesticFreightCategory = (typeof domesticFreightCategories)[number];
 
@@ -11,13 +13,14 @@ export type DomesticFreightRow = {
 };
 
 export type DomesticFreightEntry = Omit<DomesticFreightRow, "sourceRow"> & {
+  registration?: LogisticsRegistration;
   id: string;
   version: number;
   year: number;
   category: DomesticFreightCategory;
 };
 
-export type DomesticFreightInput = Omit<DomesticFreightEntry, "cents"> & { amount: string };
+export type DomesticFreightInput = Omit<DomesticFreightEntry, "cents" | "registration"> & { amount: string };
 
 export type DomesticFreightSource = {
   year: number;

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
 import { domesticFreightCategories, domesticFreightTotal, type DomesticFreightCategory, type DomesticFreightEntry, type DomesticFreightSource } from "./domestic-freight";
+import { newRegistration, registrationPermissions, restoreRegistrationOwners } from "./logistics-registration";
+import { updateRegistration } from "./logistics-registration-service";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import type { Store, User } from "./types";
@@ -16,6 +18,10 @@ export function canEditDomesticFreight(user: User) {
   return canAccessModule(user, "logistics-statistics") && canEdit(user, ddc);
 }
 
+export function canReviewDomesticFreight(user: User) {
+  return canAccessModule(user, "logistics-statistics") && canPublish(user, ddc);
+}
+
 function entryText(input: unknown, max = 250) {
   if (typeof input !== "string" || input.length > max || /[\u0000-\u001f\u007f]/.test(input))
     throw new ApiError(400, "domesticFreight.invalid");
@@ -29,6 +35,19 @@ export function saveDomesticFreight(state: Store, actor: User, input: unknown) {
   const body = input as Record<string, unknown>;
   const id = body.id;
   const version = body.version;
+  const entries = (state.domesticFreightEntries ??= []);
+  const index = entries.findIndex((entry) => entry.id === id);
+  const existing = entries[index];
+  const [previous] = existing ? restoreRegistrationOwners([existing], state.audit, state.users, "domestic-freight.create") : [];
+  const permissions = { id: actor.id, edit: true, review: canReviewDomesticFreight(actor) };
+  if (body.action !== undefined) {
+    if (!previous) throw new ApiError(404, "shipment.notFound");
+    const next = updateRegistration(previous, body, permissions, state.audit, "domestic-freight");
+    entries[index] = next;
+    return next;
+  }
+  if (previous && !registrationPermissions(previous.registration, permissions).edit)
+    throw new ApiError(403, "logistics.registrationRestricted");
   const year = body.year;
   const category = body.category as DomesticFreightCategory;
   if (typeof id !== "string" || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) ||
@@ -52,16 +71,16 @@ export function saveDomesticFreight(state: Store, actor: User, input: unknown) {
     year, category, date, cents: sign && magnitude ? -magnitude : magnitude,
     job: entryText(body.job), origin: entryText(body.origin), destination: entryText(body.destination),
   };
-  const entries = (state.domesticFreightEntries ??= []);
-  const index = entries.findIndex((entry) => entry.id === id);
-  const previous = entries[index];
   if (previous?.version === version + 1 &&
       Object.entries(fields).every(([key, value]) => previous[key as keyof typeof fields] === value))
     return previous;
   if ((previous?.version ?? 0) !== version)
     throw new ApiError(409, "domesticFreight.conflict");
 
-  const entry: DomesticFreightEntry = { ...fields, id, version: version + 1 };
+  const entry: DomesticFreightEntry = {
+    ...fields, id, version: version + 1,
+    registration: previous ? previous.registration : newRegistration(actor),
+  };
   if (previous) entries[index] = entry;
   else entries.push(entry);
   state.audit.push({

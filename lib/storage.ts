@@ -1,3 +1,4 @@
+import { restoreRegistrationOwners, type RegistrationRecord } from "./logistics-registration";
 import type { DomesticFreightData } from "./domestic-freight";
 import { ensureGovernance } from "./governance";
 import fs from "node:fs/promises";
@@ -82,12 +83,16 @@ async function fileRead() {
 export const fileAdapter: StorageAdapter = {
   readShipmentRegister: async () => {
     await queue;
-    return (await fileRead()).shipmentRegister ?? [];
+    const state = await fileRead();
+    return restoreRegistrationOwners(state.shipmentRegister ?? [], state.audit, state.users, "shipment.create");
   },
   readDomesticFreight: async () => {
     await queue;
     const state = await fileRead();
-    return { sources: state.domesticFreight ?? [], entries: state.domesticFreightEntries ?? [] };
+    return {
+      sources: state.domesticFreight ?? [],
+      entries: restoreRegistrationOwners(state.domesticFreightEntries ?? [], state.audit, state.users, "domestic-freight.create"),
+    };
   },
   readUsers: async () => {
     await queue;
@@ -137,13 +142,28 @@ async function database() {
   await ready;
   return pool;
 }
+async function recoverPostgresRegistrationOwners<T extends RegistrationRecord>(records: T[], action: string) {
+  if (records.every(({ registration, source }) => registration || source)) return records;
+  const db = await database();
+  const [audit, users] = await Promise.all([
+    db.query<Pick<Store["audit"][number], "subject" | "actor" | "action">>(
+      `SELECT item->>'subject' AS subject, item->>'actor' AS actor, item->>'action' AS action
+       FROM diam_dashboard_state, jsonb_array_elements(payload->'audit') AS item
+       WHERE id=1 AND item->>'action'=$1`,
+      [action],
+    ),
+    postgresAdapter.readUsers(),
+  ]);
+  return restoreRegistrationOwners(records, audit.rows, users, action);
+}
+
 export const postgresAdapter: StorageAdapter = {
   readShipmentRegister: async () => {
     const db = await database();
     const result = await db.query<{ records: Store["shipmentRegister"] }>(
       "SELECT payload -> 'shipmentRegister' AS records FROM diam_dashboard_state WHERE id=1",
     );
-    return result.rows[0]?.records ?? [];
+    return recoverPostgresRegistrationOwners(result.rows[0]?.records ?? [], "shipment.create");
   },
   readDomesticFreight: async () => {
     const db = await database();
@@ -153,7 +173,10 @@ export const postgresAdapter: StorageAdapter = {
        FROM diam_dashboard_state WHERE id=1`,
     );
     const data = result.rows[0];
-    return { sources: data?.sources ?? [], entries: data?.entries ?? [] };
+    return {
+      sources: data?.sources ?? [],
+      entries: await recoverPostgresRegistrationOwners(data?.entries ?? [], "domestic-freight.create"),
+    };
   },
   readUsers: async () => {
     const db = await database();

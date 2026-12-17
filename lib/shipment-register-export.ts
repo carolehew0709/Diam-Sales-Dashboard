@@ -1,3 +1,4 @@
+import { registrationOwner } from "./logistics-registration";
 import { entities } from "./entities";
 import { translate, type Locale } from "./i18n";
 import {
@@ -30,6 +31,8 @@ export async function shipmentRegisterWorkbook(
     ),
     translate(locale, "shipment.originCountry"),
     ...(hasSources ? [translate(locale, "shipment.importSource"), translate(locale, "shipment.importSourceValues")] : []),
+    translate(locale, "logistics.inputSource"),
+    translate(locale, "logistics.registrationStatus"),
   ]);
   header.height = 32;
   header.eachCell((cell) => {
@@ -65,6 +68,8 @@ export async function shipmentRegisterWorkbook(
         record.source ? `${record.source.file} / ${record.source.sheet} / ${record.source.row}` : null,
         record.source ? Object.entries(record.source.evidence).map(([column, value]) => `${column} = ${value}`).join("\n") : null,
       ] : []),
+      record.registration ? registrationOwner(record.registration) : record.source?.file ?? null,
+      translate(locale, `logistics.status.${record.registration?.status ?? (record.source ? "imported" : "unattributed")}`),
     ]);
   }
   shipmentFields.forEach(([, , kind], index) => {

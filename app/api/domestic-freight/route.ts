@@ -1,5 +1,5 @@
 import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
-import { canEditDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "@/lib/domestic-freight-service";
+import { canEditDomesticFreight, canReviewDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "@/lib/domestic-freight-service";
 import { storage, storageStatus } from "@/lib/storage";
 
 export async function GET() {
@@ -9,6 +9,8 @@ export async function GET() {
     return {
       ...await storage.readDomesticFreight(),
       writable: storageStatus().writable && canEditDomesticFreight(user),
+      review: storageStatus().writable && canReviewDomesticFreight(user),
+      actorId: user.id,
     };
   });
 }

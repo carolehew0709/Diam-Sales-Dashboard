@@ -4,7 +4,7 @@ Logistics → Logistics Statistics → Domestic Freight Costs is the internal DD
 
 ## Manual registration
 
-Use **New domestic freight entry** to register the expense category, reporting year, shipment date, job number, origin, destination and RMB amount. The year, category and amount are required. The amount uses cents and accepts zero or a negative adjustment. An account needs DDC Edit to create or edit a manual entry.
+Use **New domestic freight entry** to register the expense category, reporting year, shipment date, job number, origin, destination and RMB amount. The year, category and amount are required. The amount uses cents and accepts zero or a negative adjustment. An account needs DDC Edit to create a manual entry. Owners can edit their draft and returned entries, confirm and lock their own entry, and export their own entries under the current filters. Supervisors with DDC Edit can return confirmed entries and edit entries in their entity scope. The original account remains attached to each manual entry. The detail table shows all fields and lists up to 50 entries per page.
 
 Annual and filtered detail totals include manual entries alongside published workbook amounts. The monthly statement table uses the original reconciled monthly figures. Manual entries have their own audit trail and use record versions when editing. Publishing a later workbook leaves manual entries available.
 

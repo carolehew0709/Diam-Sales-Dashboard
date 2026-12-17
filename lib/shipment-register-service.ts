@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
+import { newRegistration, registrationPermissions, restoreRegistrationOwners } from "./logistics-registration";
+import { updateRegistration } from "./logistics-registration-service";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import {
@@ -52,7 +54,7 @@ export function requireShipmentAccess(user: User) {
 }
 
 type ShipmentRegisterState = Pick<Store, "shipmentRegister">;
-const historyPageSize = 20;
+const historyPageSize = 50;
 
 export function shipmentWorkspace(
   state: ShipmentRegisterState,
@@ -76,6 +78,7 @@ export function shipmentWorkspace(
       id: entity.id,
       code: entity.code,
       edit: canEdit(user, entity),
+      review: canPublish(user, entity),
     })),
   };
 }
@@ -99,7 +102,17 @@ export function saveShipment(
         );
   if (body.id !== undefined && index < 0)
     throw new ApiError(404, "shipment.notFound");
-  const previous = records[index];
+  const existing = records[index];
+  const [previous] = existing ? restoreRegistrationOwners([existing], state.audit, state.users, "shipment.create") : [];
+  const actor = { id: user.id, edit: true, review: canPublish(user, entity) };
+  if (body.action !== undefined) {
+    if (!previous) throw new ApiError(404, "shipment.notFound");
+    const changed = updateRegistration(previous, body, actor, state.audit, "shipment");
+    records[index] = changed;
+    return changed;
+  }
+  if (previous && !registrationPermissions(previous.registration, actor).edit)
+    throw new ApiError(403, "logistics.registrationRestricted");
   if (previous && previous.version !== body.version)
     throw new ApiError(409, "shipment.conflict");
   const rawValues = object(body.values);
@@ -152,6 +165,7 @@ export function saveShipment(
     ...(originCountry ? { originCountry } : {}),
     values,
     ways,
+    registration: previous ? previous.registration : newRegistration(user),
     ...(previous?.source ? { source: previous.source } : {}),
     version: (previous?.version ?? 0) + 1,
     updatedAt: now,

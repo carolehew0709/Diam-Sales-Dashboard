@@ -162,28 +162,49 @@ test("saves scoped registrations, rejects stale updates and counts each shipment
   );
 });
 
+test("confirmed shipments can be edited or returned by a supervisor, then edited by the original account", () => {
+  const store = state();
+  const manager: User = { ...editor, id: "manager", role: "region_admin" };
+  const colleague: User = { ...editor, id: "colleague" };
+  const draft = saveShipment(store, editor, entry);
+  assert.equal(draft.registration?.ownerId, editor.id);
+  const update = { ...entry, id: draft.id, version: draft.version };
+  assert.throws(() => saveShipment(store, colleague, update), { status: 403 });
+  assert.throws(() => saveShipment(store, colleague, { ...update, action: "confirm" }), { status: 403 });
+  const confirmed = saveShipment(store, editor, { ...update, action: "confirm" });
+  assert.equal(confirmed.registration?.status, "confirmed");
+  assert.throws(() => saveShipment(store, editor, { ...update, version: confirmed.version }), { status: 403 });
+  assert.throws(() => saveShipment(store, editor, { ...update, version: confirmed.version, action: "return" }), { status: 403 });
+  const edited = saveShipment(store, manager, { ...update, version: confirmed.version });
+  assert.equal(edited.registration?.status, "confirmed");
+  assert.equal(edited.registration?.ownerId, editor.id);
+  const returned = saveShipment(store, manager, { ...update, version: edited.version, action: "return" });
+  assert.equal(returned.registration?.status, "returned");
+  assert.equal(saveShipment(store, editor, { ...update, version: returned.version }).registration?.status, "returned");
+});
+
 test("history pages keep full filtered totals and cannot widen entity access", () => {
   const store = state();
-  store.shipmentRegister = Array.from({ length: 47 }, (_, index) => ({
+  store.shipmentRegister = Array.from({ length: 77 }, (_, index) => ({
     id: String(index).padStart(3, "0"),
-    entityId: index === 46 ? "ddi" : "ddc",
+    entityId: index === 76 ? "ddi" : "ddc",
     ways: ["BY AIR"],
     updatedAt: "2026-12-01T00:00:00Z",
     version: 1,
-    values: { A: "2026-11-24", E: String(index), H: index < 25 || index === 46 ? "Target" : "Other", AA: "0.1" },
+    values: { A: "2026-11-24", E: String(index), H: index < 55 || index === 76 ? "Target" : "Other", AA: "0.1" },
   }));
   const query = new URLSearchParams({ from: "2026-11-01", way: "BY AIR", search: "target" });
   const first = shipmentHistoryPage(store, editor, query);
-  assert.equal(first.records.length, 20);
+  assert.equal(first.records.length, 50);
   assert.equal(first.pageCount, 2);
-  assert.equal(first.statistics.count, 25);
-  assert.equal(first.statistics.volume, "2.5");
+  assert.equal(first.statistics.count, 55);
+  assert.equal(first.statistics.volume, "5.5");
   query.set("page", "99");
   const second = shipmentHistoryPage(store, editor, query);
   assert.equal(second.page, 2);
-  assert.deepEqual(second.records.map(({ id }) => id), ["020", "021", "022", "023", "024"]);
+  assert.deepEqual(second.records.map(({ id }) => id), ["050", "051", "052", "053", "054"]);
   assert.deepEqual(second.statistics, first.statistics);
-  assert.equal(shipmentExportScope(store, editor, query).length, 25);
+  assert.equal(shipmentExportScope(store, editor, query).length, 55);
   query.set("entity", "ddi");
   assert.deepEqual(shipmentHistoryPage(store, editor, query).records, []);
 });

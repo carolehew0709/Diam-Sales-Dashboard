@@ -96,6 +96,27 @@ test("manual domestic entries validate cents, use DDC edit permissions and keep 
   assert.equal(domesticFreightTotal(state.domesticFreight![0]), 12037);
 });
 
+test("domestic confirmations enforce owner and supervisor permissions", () => {
+  const state = { audit: [], users: [user] } as unknown as Store;
+  const input = {
+    id: "a247d052-08cc-4881-93fb-8a05110659fd", version: 0, category: "kye", year: 2026,
+    date: "", job: "007", origin: "", destination: "", amount: "27.10",
+  };
+  const entry = saveDomesticFreight(state, user, input);
+  assert.equal(entry.registration?.ownerId, user.id);
+  const confirm = { id: entry.id, version: entry.version, action: "confirm" };
+  assert.throws(() => saveDomesticFreight(state, { ...user, id: "other" }, confirm), { status: 403 });
+  const confirmed = saveDomesticFreight(state, user, confirm);
+  assert.throws(() => saveDomesticFreight(state, user, { ...input, version: confirmed.version }), { status: 403 });
+  const upper: User = { ...user, id: "upper", role: "region_admin" };
+  const edited = saveDomesticFreight(state, upper, { ...input, version: confirmed.version, amount: "36.00" });
+  assert.equal(edited.registration?.ownerId, user.id);
+  const returned = saveDomesticFreight(state, upper, { id: edited.id, version: edited.version, action: "return" });
+  const corrected = saveDomesticFreight(state, user, { ...input, version: returned.version, amount: "32.00" });
+  assert.equal(corrected.registration?.status, "returned");
+  assert.equal(corrected.cents, 3200);
+});
+
 test("publishing requires publish access and replaces only the same category and year", () => {
   const source = analyzeDomesticFreight(file, fixture(), 2026, "lalamove");
   const state = { audit: [] } as unknown as Store;

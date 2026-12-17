@@ -14,22 +14,46 @@ import styles from "./domestic-freight-workspace.module.css";
 const DomesticFreight = dynamic(() => import("./domestic-freight-workspace"));
 const InternationalRegister = dynamic(() => import("./shipment-register-workspace"));
 const ddc = entities.find((entity) => entity.id === "ddc")!;
+const sections = [
+  { id: "international", label: "domesticFreight.international" },
+  { id: "domestic", label: "domesticFreight.title" },
+  { id: "international-courier", label: "logistics.internationalCourier" },
+  { id: "domestic-courier", label: "logistics.domesticCourier" },
+  { id: "international-import", label: "logistics.internationalImport" },
+] as const;
 
 export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
   const { locale, tr } = useI18n();
   const scope = useSearchParams().get("scope");
-  const showDomestic = canView(user, ddc);
-  const domestic = showDomestic && scope === "domestic";
+  const allowed = sections.filter(({ id }) => id !== "domestic" || canView(user, ddc));
+  const section = allowed.find(({ id }) => id === scope) ?? allowed[0];
   const base = pagePath(locale, "logistics-statistics");
-  const tabs = showDomestic ? (
+  const tabs = (
     <nav className={styles.tabs} aria-label={tr("shipment.title")}>
-      <Link className={layout.secondary} href={base} aria-current={domestic ? undefined : "page"} scroll={false}>
-        {tr("domesticFreight.international")}
-      </Link>
-      <Link className={layout.secondary} href={`${base}?scope=domestic`} aria-current={domestic ? "page" : undefined} scroll={false}>
-        {tr("domesticFreight.title")}
-      </Link>
+      {allowed.map(({ id, label }) => (
+        <Link
+          key={id}
+          className={layout.secondary}
+          href={id === "international" ? base : `${base}?scope=${id}`}
+          aria-current={section.id === id ? "page" : undefined}
+          scroll={false}
+        >
+          {tr(label)}
+        </Link>
+      ))}
     </nav>
-  ) : null;
-  return domestic ? <DomesticFreight tabs={tabs} /> : <InternationalRegister tabs={tabs} />;
+  );
+  if (section.id === "domestic") return <DomesticFreight tabs={tabs} />;
+  if (section.id === "international") return <InternationalRegister tabs={tabs} />;
+  return (
+    <main className={layout.page}>
+      <header className={layout.heading}>
+        <h1>{tr(section.label)}</h1>
+      </header>
+      {tabs}
+      <section className={layout.panel}>
+        <p className={layout.muted}>{tr("logistics.fieldsPending")}</p>
+      </section>
+    </main>
+  );
 }

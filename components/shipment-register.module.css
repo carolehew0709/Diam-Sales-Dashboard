@@ -95,6 +95,7 @@
 
 .panel,
 .metric,
+
 .entry {
   min-width: 0;
   border: 1px solid var(--line);
@@ -223,6 +224,47 @@
   text-decoration: underline;
   cursor: pointer;
   padding: 4px 0;
+}
+
+.registerScroll {
+  max-height: 70vh;
+  isolation: isolate;
+}
+.denseRegister {
+  font-size: 0.8rem;
+}
+.denseRegister :is(th, td) {
+  padding: 4px 8px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.denseRegister td:nth-child(4) {
+  white-space: nowrap;
+  min-width: 0;
+}
+.denseRegister thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-soft);
+}
+.denseRegister :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+.denseRegister thead th:first-child {
+  z-index: 2;
+  background: var(--panel-soft);
+}
+.denseRegister .recordLink {
+  padding: 0;
+}
+.rowActions {
+  display: flex;
+  gap: 10px;
 }
 
 .entry {

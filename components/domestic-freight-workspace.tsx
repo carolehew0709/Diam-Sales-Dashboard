@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ChevronLeft, ChevronRight, FilePlus2, Search } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, Download, FilePlus2, Search } from "lucide-react";
 import { isMessageKey } from "@/lib/i18n";
+import { registrationOwner } from "@/lib/logistics-registration";
+import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { DomesticFreightForm } from "./domestic-freight-form";
 import { freightError, freightRequest } from "./freight-http";
 import { useI18n } from "@/components/i18n-provider";
@@ -20,11 +22,11 @@ import {
 import layout from "./shipment-register.module.css";
 import styles from "./domestic-freight-workspace.module.css";
 
-type WorkspaceData = DomesticFreightData & { writable: boolean };
+type WorkspaceData = DomesticFreightData & { writable: boolean; review: boolean; actorId: string };
 type ExpenseDetail =
   | { row: DomesticFreightEntry; source?: undefined }
   | { row: DomesticFreightRow; source: PublishedDomesticFreight };
-const pageSize = 25;
+const pageSize = 50;
 const endpoint = "/api/domestic-freight";
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
@@ -34,7 +36,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   const [current, setCurrent] = useState<DomesticFreightEntry | "new">();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState<"domesticFreight.saved" | "logistics.change.confirm" | "logistics.change.return">();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [year, setYear] = useState<number>();
@@ -46,6 +48,9 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
     ...(data?.entries.map((entry) => entry.year) ?? []),
   ])].sort((a, b) => b - a), [data]);
   const selectedYear = year ?? years[0];
+  const exportQuery = new URLSearchParams({
+    locale, year: selectedYear?.toString() ?? "", category: category === "all" ? "" : category, search,
+  });
   const annual = useMemo(() => data?.sources.filter((source) => source.year === selectedYear) ?? [], [data, selectedYear]);
   const manual = useMemo(() => data?.entries.filter((entry) => entry.year === selectedYear).reverse() ?? [], [data, selectedYear]);
   const selectedRows = useMemo(() => {
@@ -56,8 +61,9 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
     ];
     return rows.filter(({ row, source }) =>
       (category === "all" || (source ? source.category : row.category) === category) &&
-      (!query || [row.job, row.date, row.origin, row.destination]
-        .some((value) => value.toLocaleLowerCase().includes(query))),
+      (!query || [row.job, row.date, row.origin, row.destination,
+        source ? undefined : row.registration?.ownerName, source ? undefined : row.registration?.ownerEmail]
+        .some((value) => value?.toLocaleLowerCase().includes(query))),
     );
   }, [annual, manual, category, search]);
 
@@ -74,26 +80,31 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   }, [attempt]);
 
   function openForm(entry: DomesticFreightEntry | "new") {
-    setSaved(false);
+    setNotice(undefined);
     setSaveError("");
     setCurrent(entry);
   }
 
-  async function save(input: DomesticFreightInput) {
+  async function save(input: DomesticFreightInput | { id: string; version: number; action: "confirm" | "return" }) {
     setSaving(true);
     setSaveError("");
+    setNotice(undefined);
     try {
       const { entry } = await freightRequest<{ entry: DomesticFreightEntry }>(endpoint, input);
       setData((previous) => previous && {
         ...previous,
-        entries: [...previous.entries.filter(({ id }) => id !== entry.id), entry],
+        entries: previous.entries.some(({ id }) => id === entry.id)
+          ? previous.entries.map((item) => item.id === entry.id ? entry : item)
+          : [...previous.entries, entry],
       });
-      setYear(entry.year);
-      setCategory("all");
-      setSearch("");
-      setPage(0);
+      if (!("action" in input)) {
+        setYear(entry.year);
+        setCategory("all");
+        setSearch("");
+        setPage(0);
+      }
       setCurrent(undefined);
-      setSaved(true);
+      setNotice("action" in input ? `logistics.change.${input.action}` : "domesticFreight.saved");
     } catch (reason) {
       setSaveError(freightError(reason));
     } finally {
@@ -145,7 +156,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
           </label>
         )}
         {!current && data?.writable && (
-          <button type="button" className={layout.primary} onClick={() => openForm("new")}>
+          <button type="button" className={layout.primary} disabled={saving} onClick={() => openForm("new")}>
             <FilePlus2 size={16} aria-hidden />
             {tr("domesticFreight.new")}
           </button>
@@ -153,8 +164,9 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
         </div>
       </header>
       {tabs}
+      {saving && <p role="status" className={layout.muted}>{tr("logistics.processing")}</p>}
       {saveError && <p className={layout.error} role="alert">{isMessageKey(saveError) ? tr(saveError) : display(saveError)}</p>}
-      {saved && <p className={layout.success} role="status">{tr("domesticFreight.saved")}</p>}
+      {notice && <p className={layout.success} role="status">{tr(notice)}</p>}
       {error ? (
         <section className={layout.panel} role="alert">
           <p>{tr("domesticFreight.loadError")}</p>
@@ -245,26 +257,39 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                     <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder={tr("domesticFreight.searchHint")} />
                   </span>
                 </label>
+                <a className={layout.secondary} href={`${endpoint}/export?${exportQuery}`}>
+                  <Download size={16} aria-hidden />
+                  {tr("logistics.exportMine")}
+                </a>
               </div>
             </div>
             {selectedRows.length ? (
-              <div className={layout.tableWrap} tabIndex={0}>
-                <table className={`${layout.table} ${styles.detailTable}`}>
+              <div className={`${layout.tableWrap} ${layout.registerScroll}`} tabIndex={0} aria-label={tr("domesticFreight.details")}>
+                <table className={`${layout.table} ${layout.denseRegister}`}>
                   <thead><tr>
-                    {(["category", "date", "job", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
+                    <th scope="col">{tr("common.actions")}</th>
+                    <th scope="col">{tr("logistics.registrationStatus")}</th>
+                    <th scope="col">{tr("logistics.inputSource")}</th>
+                    {(["year", "category", "date", "job", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
                       <th scope="col" key={key}>{tr(`domesticFreight.${key}`)}</th>,
                     )}
                   </tr></thead>
                   <tbody>
                     {selectedRows.slice(activePage * pageSize, (activePage + 1) * pageSize).map(({ row, source }) => (
                       <tr key={source ? `${source.category}:${row.sourceRow}` : row.id}>
+                        <td>{source ? "—" : <LogisticsRegistrationActions
+                          record={row}
+                          actor={{ id: data.actorId, edit: data.writable, review: data.review }}
+                          disabled={saving}
+                          onEdit={() => openForm(row)}
+                          onChange={(input) => void save(input)}
+                        />}</td>
+                        <td>{tr(`logistics.status.${source ? "imported" : row.registration?.status ?? "unattributed"}`)}</td>
+                        <td>{source ? source.file : row.registration ? registrationOwner(row.registration) : "—"}</td>
+                        <td>{source ? source.year : row.year}</td>
                         <td>{categoryLabel(source ? source.category : row.category)}</td>
                         <td>{row.date || "—"}</td>
-                        <td>{!source && data.writable ? (
-                          <button type="button" className={layout.recordLink} onClick={() => openForm(row)}>
-                            {row.job || tr("domesticFreight.edit")}
-                          </button>
-                        ) : row.job || "—"}</td>
+                        <td>{row.job || "—"}</td>
                         <td>{row.origin || "—"}</td>
                         <td>{row.destination || "—"}</td>
                         <td>{amount(row.cents)}</td>

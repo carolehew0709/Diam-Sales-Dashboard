@@ -1,3 +1,4 @@
+import type { LogisticsRegistration } from './logistics-registration';
 import portIndex from "@/data/shipment-ports.json";
 import { freightIncoterms } from "./freight-quote";
 
@@ -172,6 +173,7 @@ export const shipmentFields = sections.flatMap<
 export type ShipmentValues = Partial<Record<ShipmentColumn, string>>;
 
 export type ShipmentRecord = {
+  registration?: LogisticsRegistration;
   id: string;
   entityId: string;
   originCountry?: string;
@@ -210,7 +212,7 @@ export function filterShipments(
 ) {
   const search = filters.search.trim().toLocaleLowerCase();
   return records.filter(
-    ({ entityId, originCountry, values, ways }) =>
+    ({ entityId, originCountry, values, ways, registration }) =>
       (!filters.entity || entityId === filters.entity) &&
       (!filters.from || (values.A || "") >= filters.from) &&
       (!filters.to || (values.A || "") <= filters.to) &&
@@ -225,6 +227,8 @@ export function filterShipments(
           values.M,
           values.N,
           values.V,
+          registration?.ownerName,
+          registration?.ownerEmail,
         ].some((value) => value?.toLocaleLowerCase().includes(search))),
   );
 }

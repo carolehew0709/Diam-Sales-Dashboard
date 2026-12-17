@@ -4,6 +4,7 @@ import { repository } from "@/lib/repository";
 import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
+import { engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   return api(async () => {
@@ -16,7 +17,17 @@ export async function GET(request: Request) {
     if (new URL(request.url).searchParams.get("kind") === "engineering") {
       if (!hasEngineeringImportAccess(user)) throw new ApiError(403, "common.noAccess");
       const status = storageStatus();
-      return { ok: true, storage: { ...status, writable: status.writable && !process.env.VERCEL }, salesPeriods: [] };
+      const engineeringUnavailable = Boolean(process.env.VERCEL);
+      return {
+        ok: true,
+        storage: {
+          ...status,
+          writable: status.writable && !engineeringUnavailable,
+          ...(engineeringUnavailable && { message: "engineering.importUnavailable" }),
+        },
+        salesPeriods: [],
+        engineeringWorkbookMaxBytes,
+      };
     }
     const state = await repository.read();
     const salesPeriods = entities

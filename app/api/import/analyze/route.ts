@@ -12,9 +12,9 @@ import { parseDashboardWorkbook } from "@/lib/workbook-parser";
 import { parseReceivablesWorkbook } from "@/lib/receivables-parser";
 import { parseCustomerAnalysisWorkbook } from "@/lib/customer-analysis-parser";
 import type { ImportBatch, User } from "@/lib/types";
-import { canEditEngineeringTeam, hasEngineeringImportAccess, isEngineeringTeamId } from "@/lib/engineering-access";
-import { engineeringWorkbookMaxBytes } from "@/lib/engineering-archive";
-import { engineeringReportDate, parseEngineeringWorkbook } from "@/lib/engineering-workbook";
+import { hasEngineeringImportAccess } from "@/lib/engineering-access";
+import { readEngineeringUpload } from "@/lib/engineering-upload-request";
+import { parseEngineeringWorkbook } from "@/lib/engineering-workbook";
 import { saveEngineeringPhotos } from "@/lib/engineering-photo-storage";
 import { storageStatus } from "@/lib/storage";
 import { parseDdcAging } from "@/lib/ddc-aging-parser";
@@ -26,35 +26,10 @@ import { monthlyTargetEntities } from "@/lib/monthly-target";
 
 async function engineeringUpload(request: Request, user: User) {
   if (!hasEngineeringImportAccess(user)) throw new ApiError(403, "common.noAccess");
-  if (!storageStatus().writable || process.env.VERCEL) throw new ApiError(503, "import.storage");
-  const maxRequestBytes = engineeringWorkbookMaxBytes + 8192;
-  if (!request.body || Number(request.headers.get("content-length")) > maxRequestBytes)
-    throw new ApiError(413, "engineering.importFile");
-  let received = 0;
-  const limited = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      received += chunk.byteLength;
-      if (received > maxRequestBytes) throw new ApiError(413, "engineering.importFile");
-      controller.enqueue(chunk);
-    },
-  }));
-  const form = await new Response(limited, {
-    headers: { "Content-Type": request.headers.get("content-type") ?? "" },
-  }).formData().catch((error: unknown) => {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(400, "engineering.importFile");
-  });
-  const file = form.get("file");
-  const team = form.get("team");
-  const reportDate = form.get("reportDate");
-  if (!(file instanceof File) || !/\.xlsx$/i.test(file.name) || file.name.startsWith("~$") ||
-      file.size === 0 || file.size > engineeringWorkbookMaxBytes)
-    throw new ApiError(400, "engineering.importFile");
-  if (!isEngineeringTeamId(team) || typeof reportDate !== "string" || !engineeringReportDate(reportDate))
-    throw new ApiError(400, "engineering.importPeriod");
-  if (!canEditEngineeringTeam(user, team)) throw new ApiError(403, "common.noAccess");
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const source = await parseEngineeringWorkbook(bytes, file.name, team, reportDate).catch(() => {
+  if (process.env.VERCEL) throw new ApiError(503, "engineering.importUnavailable");
+  if (!storageStatus().writable) throw new ApiError(503, "import.storage");
+  const { bytes, fileName, team, reportDate } = await readEngineeringUpload(request, user);
+  const source = await parseEngineeringWorkbook(bytes, fileName, team, reportDate).catch(() => {
     throw new ApiError(400, "engineering.importTemplate");
   });
   const blocking = source.findings.find((finding) => finding.severity === "error");
@@ -63,7 +38,7 @@ async function engineeringUpload(request: Request, user: User) {
     id: randomUUID(),
     fingerprint: source.snapshot.fingerprint,
     templateVersion: "engineering-v1",
-    fileName: file.name,
+    fileName,
     sourceType: "Excel",
     status: "review",
     entityIds: [],
@@ -77,6 +52,9 @@ async function engineeringUpload(request: Request, user: User) {
   }, user, async () => {
     await archiveWorkbook(bytes);
     await saveEngineeringPhotos(source.photos);
+  }).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status < 500) throw error;
+    throw new ApiError(503, "import.storage");
   });
   return { ok: true, batch };
 }

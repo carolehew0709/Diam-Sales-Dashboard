@@ -8,9 +8,23 @@ import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
 import { canEditEngineeringTeam, engineeringTeamIds } from "@/lib/engineering-access";
 import { engineeringTeams } from "@/lib/engineering";
+import { engineeringExcelContentType, engineeringUploadHeaders, engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
+import { readImportResponse } from "@/lib/import-response";
 import { isMessageKey } from "@/lib/i18n";
+import { pagePath } from "@/lib/routes";
 import type { ImportBatch, User } from "@/lib/types";
 import commercial from "./commercial.module.css";
+
+type BatchSummary = Pick<ImportBatch, "id" | "fileName" | "status" | "revision" | "entityIds" | "submittedAt"> & {
+  engineeringSnapshot?: Pick<NonNullable<ImportBatch["engineeringSnapshot"]>, "teamId" | "reportDate">;
+};
+type SalesPeriod = { entityId: string; year: number; week: number };
+type ImportStatus = {
+  storage: { writable: boolean; message?: string };
+  salesPeriods: SalesPeriod[];
+  engineeringWorkbookMaxBytes?: number;
+};
+
 export function ImportPortal({
   currentUser,
   onClose,
@@ -27,37 +41,37 @@ export function ImportPortal({
   const [mode, setMode] = useState<"upload" | "manual" | "history" | "review">(
     "upload",
   );
-  const [batches, setBatches] = useState<Array<Pick<ImportBatch, "id" | "fileName" | "status" | "revision" | "entityIds" | "submittedAt"> & {
-    engineeringSnapshot?: Pick<NonNullable<ImportBatch["engineeringSnapshot"]>, "teamId" | "reportDate">;
-  }>>([]),
+  const [batches, setBatches] = useState<BatchSummary[]>([]),
     [review, setReview] = useState<ImportBatch | null>(null);
   const [pending, setPending] = useState(false),
     [historyLoading, setHistoryLoading] = useState(true),
     [error, setError] = useState("");
   const [canWrite, setCanWrite] = useState<boolean | null>(null);
+  const [storageMessage, setStorageMessage] = useState("import.storage");
+  const [storageError, setStorageError] = useState("");
+  const [storageCheck, setStorageCheck] = useState(0);
+  const [maxEngineeringBytes, setMaxEngineeringBytes] = useState(engineeringWorkbookMaxBytes);
   const [publicationRevision, setPublicationRevision] = useState(0);
   const [sourceKind, setSourceKind] = useState("");
-  const [team, setTeam] = useState("");
+  const editableTeams = engineeringTeamIds.filter((id) => canEditEngineeringTeam(currentUser, id));
+  const [team, setTeam] = useState<string>(editableTeams.length === 1 ? editableTeams[0] : "");
   const [reportDate, setReportDate] = useState("");
-  const [salesPeriods, setSalesPeriods] = useState<
-    { entityId: string; year: number; week: number }[]
-  >([]);
+  const [salesPeriods, setSalesPeriods] = useState<SalesPeriod[]>([]);
   const running = useRef(false),
     panel = useRef<HTMLElement>(null);
-  const editableTeams = engineeringTeamIds.filter((id) => canEditEngineeringTeam(currentUser, id));
   const editable = engineering ? editableTeams.length > 0 : entities.some((e) => canEdit(currentUser, e));
   const kind = engineering ? "?kind=engineering" : "";
   const batchUrl = (query: string) => `/api/import/batches?${query}${engineering ? "&kind=engineering" : ""}`;
+  const sizeParams = { maxMiB: maxEngineeringBytes / (1024 * 1024) };
+  const errorText = (message: string) => isMessageKey(message) ? tr(message, sizeParams) : display(message);
   async function load() {
     setHistoryLoading(true);
     try {
-      const r = await fetch(batchUrl("summary=1")),
-        j = await r.json();
-      if (!r.ok) throw Error(j.error);
-      setBatches(j.batches);
+      const result = await readImportResponse<{ batches: BatchSummary[] }>(await fetch(batchUrl("summary=1")), { fallback: "import.loadError" });
+      setBatches(result.batches);
     } catch (e) {
       setError(
-        e instanceof TypeError ? tr("import.loadError") : (e as Error).message,
+        e instanceof TypeError ? "import.loadError" : (e as Error).message,
       );
     } finally {
       setHistoryLoading(false);
@@ -65,24 +79,27 @@ export function ImportPortal({
   }
   useEffect(() => {
     void load();
+  }, [publicationRevision, engineering]);
+  useEffect(() => {
     const controller = new AbortController();
     void fetch(`/api/import/status${kind}`, { signal: controller.signal })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw Error(j.error);
+      .then((response) => readImportResponse<ImportStatus>(response))
+      .then((result) => {
         if (!controller.signal.aborted) {
-          setCanWrite(j.storage.writable);
-          setSalesPeriods(j.salesPeriods);
+          setStorageError("");
+          setCanWrite(result.storage.writable);
+          setStorageMessage(result.storage.message ?? "import.storage");
+          setSalesPeriods(result.salesPeriods);
+          if (result.engineeringWorkbookMaxBytes !== undefined)
+            setMaxEngineeringBytes(result.engineeringWorkbookMaxBytes);
         }
       })
       .catch((e) => {
         if (!controller.signal.aborted)
-          setError(
-            e instanceof TypeError ? tr("import.requestError") : e.message,
-          );
+          setStorageError(e instanceof TypeError ? "import.requestError" : e.message);
       });
     return () => controller.abort();
-  }, [publicationRevision, engineering]);
+  }, [publicationRevision, kind, storageCheck]);
   useEffect(() => {
     if (mode === "review") panel.current?.focus({ preventScroll: true });
   }, [review?.id, mode]);
@@ -95,14 +112,14 @@ export function ImportPortal({
     setPending(true);
     setError("");
     try {
-      const r = await fetch(batchUrl("id=" + encodeURIComponent(id))),
-        j = await r.json();
-      if (!r.ok) throw Error(j.error);
-      show(j.batch);
+      const result = await readImportResponse<{ batch: ImportBatch }>(
+        await fetch(batchUrl("id=" + encodeURIComponent(id))),
+      );
+      show(result.batch);
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? tr("import.requestError")
+          ? "import.requestError"
           : (e as Error).message,
       );
     } finally {
@@ -111,28 +128,47 @@ export function ImportPortal({
   }
   async function upload(file: File) {
     if (running.current) return;
+    if (!engineering && editableTeams.length > 0 && /项目组?周报管理看板/.test(file.name)) {
+      setError("engineering.useImport");
+      return;
+    }
+    if (engineering && file.size > maxEngineeringBytes) {
+      setError("engineering.importTooLarge");
+      return;
+    }
+    if (engineering && (file.size === 0 || file.name.startsWith("~$") || !/\.xlsx$/i.test(file.name))) {
+      setError("engineering.importFile");
+      return;
+    }
     running.current = true;
     setPending(true);
     setError("");
     try {
-      const form = new FormData();
-      form.set("file", file);
+      const request: RequestInit = { method: "POST" };
       if (engineering) {
-        form.set("team", team);
-        form.set("reportDate", reportDate);
-      } else if (sourceKind) form.set("sourceKind", sourceKind);
-      const r = await fetch(`/api/import/analyze${kind}`, {
-          method: "POST",
-          body: form,
-        }),
-        j = await r.json();
-      if (!r.ok) throw Error(j.error);
-      show(j.batch);
+        request.body = file;
+        request.headers = {
+          "Content-Type": engineeringExcelContentType,
+          [engineeringUploadHeaders.fileName]: encodeURIComponent(file.name),
+          [engineeringUploadHeaders.team]: team,
+          [engineeringUploadHeaders.reportDate]: reportDate,
+        };
+      } else {
+        const form = new FormData();
+        form.set("file", file);
+        if (sourceKind) form.set("sourceKind", sourceKind);
+        request.body = form;
+      }
+      const result = await readImportResponse<{ batch: ImportBatch }>(
+        await fetch(`/api/import/analyze${kind}`, request),
+        { engineeringUpload: engineering },
+      );
+      show(result.batch);
       await load();
     } catch (e) {
       setError(
         e instanceof TypeError
-          ? tr("import.requestError")
+          ? "import.requestError"
           : (e as Error).message,
       );
     } finally {
@@ -178,13 +214,25 @@ export function ImportPortal({
           </button>
         ))}
       </div>
-      {canWrite === null && <p role="status">{tr("intake.checkStorage")}</p>}
+      {canWrite === null && !storageError && <p role="status">{tr("intake.checkStorage")}</p>}
+      {storageError && (
+        <div className="apac-notice">
+          <p role="alert">{errorText(storageError)}</p>
+          <button type="button" className="apac-button" onClick={() => {
+            setStorageError("");
+            setCanWrite(null);
+            setStorageCheck((attempt) => attempt + 1);
+          }}>
+            {tr("import.retryStorage")}
+          </button>
+        </div>
+      )}
       {canWrite === false && (
-        <p className="apac-notice">{tr("import.storage")}</p>
+        <p className="apac-notice">{errorText(storageMessage)}</p>
       )}
       {error && (
         <p className="ui-feedback error" role="alert">
-          {isMessageKey(error) ? tr(error) : display(error)}
+          {errorText(error)}
         </p>
       )}
       {pending && (
@@ -198,7 +246,7 @@ export function ImportPortal({
           <h2>{tr("import.upload")}</h2>
           {engineering ? (
             <>
-              <p>{tr("engineering.importHelp")}</p>
+              <p>{tr("engineering.importHelp", sizeParams)}</p>
               <label className="filter-field">
                 {tr("engineering.team")}
                 <select value={team} disabled={pending} onChange={(event) => setTeam(event.target.value)}>
@@ -214,6 +262,13 @@ export function ImportPortal({
           ) : (
             <>
               <p>{tr("intake.supported")}</p>
+              {editableTeams.length > 0 && (
+                <p>
+                  <a href={`${pagePath(locale, "imports")}?from=engineering-dashboard`}>
+                    {tr("engineering.openImport")}
+                  </a>
+                </p>
+              )}
               <p className="muted">{tr("intake.independent")}</p>
               <label className="filter-field">
                 {tr("target.importKind")}

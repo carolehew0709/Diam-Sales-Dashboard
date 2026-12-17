@@ -201,6 +201,26 @@ test("Engineering detail retains duplicate row assignments, follows T and reject
   assert.ok(!JSON.stringify(snapshot).includes("@example.invalid"));
 });
 
+test("Engineering review uses the rightmost valid filename date alongside the selected report date", async () => {
+  const { snapshot, findings } = await parseEngineeringWorkbook(
+    workbook(),
+    "SH Loreal template 20261208 report 20261214 (invalid 2026-02-30).xlsx",
+    "sh-loreal",
+    "2026-12-14",
+  );
+  assert.equal(snapshot.reportDate, "2026-12-14");
+  assert.equal(snapshot.calculatedDate, "2026-12-01");
+  const periodReview = findings.find(
+    (finding) => finding.code === "engineeringPeriodMismatch",
+  );
+  assert.equal(periodReview?.severity, "review");
+  assert.deepEqual(periodReview?.params, {
+    reportDate: "2026-12-14",
+    fileDate: "2026-12-14",
+    calculatedDate: "2026-12-01",
+  });
+});
+
 test("Engineering analysis rejects a mismatched Team and invalid report date before returning row data", async () => {
   const bytes = workbook();
   const wrongTeam = await parseEngineeringWorkbook(

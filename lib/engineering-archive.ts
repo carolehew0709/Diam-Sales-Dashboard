@@ -1,6 +1,6 @@
 import { inflateRawSync } from "node:zlib";
+import { engineeringWorkbookMaxBytes } from "./engineering-upload";
 
-export const engineeringWorkbookMaxBytes = 32 * 1024 * 1024;
 const maxInflatedBytes = 64 * 1024 * 1024;
 const maxEntries = 8192;
 

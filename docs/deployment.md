@@ -32,6 +32,12 @@ Use an HTTPS reverse proxy in front of the Next.js server, bind Node to loopback
 
 For the 2026-10-15 deployment preparation, upgrade Next.js to at least 15.5.27, sharp to at least 0.35.5 and source-map-js to at least 1.2.2, retain the lockfile, and run audit/tests/build before transferring the release archive. Existing server credentials and downloaded certificates must be preserved when extracting a new archive.
 
+### Engineering workbook uploads
+
+Allow a 33 MiB request body on `/api/import/analyze` for the Engineering upload screen, which sends the workbook bytes directly. Set 34 MiB if multipart clients need to upload a full 33 MiB workbook on that route. Configure a 300-second proxy timeout for both `/api/import/analyze` and `/api/import/publish` so parsing, photo preparation and PostgreSQL persistence can complete.
+
+The proxy is configured separately from the application release. Verify the effective limits on the deployed route and the active application revision independently. Engineering uploads require durable storage and an authorized Team selection. Analysis creates a review batch and publication requires an explicit publish action.
+
 ## Release verification
 
 ### Automatic AWS releases

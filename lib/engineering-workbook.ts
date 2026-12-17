@@ -190,12 +190,13 @@ function cachedDate(text: string, reportDate: string): string | null {
 }
 
 function fileDate(fileName: string) {
-  const parts = /(?:^|\D)(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?!\d)/.exec(
-    fileName,
-  );
-  return parts
-    ? dateOnly(Number(parts[1]), Number(parts[2]), Number(parts[3]))
-    : null;
+  let date: string | null = null;
+  for (const [, year, month, day] of fileName.matchAll(
+    /(?:^|\D)(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?!\d)/g,
+  )) {
+    date = dateOnly(Number(year), Number(month), Number(day)) ?? date;
+  }
+  return date;
 }
 
 type ParsedEngineeringWorkbook = {

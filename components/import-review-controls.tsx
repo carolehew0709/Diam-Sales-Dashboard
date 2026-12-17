@@ -7,6 +7,7 @@ import { entities } from "@/lib/entities";
 import { summarizeReceipts } from "@/lib/receivables";
 import { ReceiptBalances } from "./receipt-balances";
 import { isMessageKey } from "@/lib/i18n";
+import { readImportResponse } from "@/lib/import-response";
 import { months } from "@/lib/dashboard";
 import { canPublishEngineeringTeam } from "@/lib/engineering-access";
 import { engineeringTeams } from "@/lib/engineering";
@@ -52,15 +53,13 @@ export function ImportReviewControls({
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(batch.status === "review");
   const [error, setError] = useState("");
-  async function call(route: string, body: object) {
+  async function call<T>(route: string, body: object) {
     const response = await fetch(`/api/import/${route}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: batch.id, ...body }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    return result;
+    return readImportResponse<T>(response);
   }
   useEffect(() => {
     if (batch.status !== "review") return;
@@ -72,10 +71,9 @@ export function ImportReviewControls({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: batch.id }),
     })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error);
-        if (!controller.signal.aborted) setPreview(j.preview);
+      .then((response) => readImportResponse<{ preview: Preview }>(response))
+      .then((result) => {
+        if (!controller.signal.aborted) setPreview(result.preview);
       })
       .catch((e) => {
         if (!controller.signal.aborted)
@@ -96,7 +94,7 @@ export function ImportReviewControls({
     setError("");
     try {
       setPreview(
-        (await call("preview", { selectedScopes, updateTeamReporting }))
+        (await call<{ preview: Preview }>("preview", { selectedScopes, updateTeamReporting }))
           .preview,
       );
     } catch (e) {
@@ -115,6 +113,8 @@ export function ImportReviewControls({
     : batch.adjustment
     ? user.role === "superadmin"
     : ["superadmin", "region_admin"].includes(user.role);
+  const reviewBlocked = preview?.findings.some((finding) => finding.severity === "error");
+  const needsReason = preview?.findings.some((finding) => finding.severity === "review");
   return (
     <section aria-busy={pending} className="import-difference">
       <h3>{tr("review.steps")}</h3>
@@ -450,6 +450,10 @@ export function ImportReviewControls({
                   );
                 })}
               </ul>
+              {engineering && !canPublish && <p>{tr("engineering.publishPermission")}</p>}
+              {engineering && canPublish && !reviewBlocked && !preview.selectedScopes.length && (
+                <p>{tr("engineering.noChangesToPublish")}</p>
+              )}
               <label>
                 {tr("review.reason")}
                 <textarea
@@ -457,6 +461,8 @@ export function ImportReviewControls({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </label>
+              {engineering && canPublish && !reviewBlocked && preview.selectedScopes.length > 0 &&
+                needsReason && reason.trim().length < 5 && <p>{tr("engineering.confirmReviewReason")}</p>}
               <button
                 className="apac-button primary"
                 disabled={
@@ -464,15 +470,15 @@ export function ImportReviewControls({
                   !writable ||
                   !canPublish ||
                   !preview.selectedScopes.length ||
-                  preview.findings.some((f) => f.severity === "error") ||
-                  (preview.findings.some((f) => f.severity === "review") &&
+                  reviewBlocked ||
+                  (needsReason &&
                     reason.trim().length < 5)
                 }
                 onClick={async () => {
                   setPending(true);
                   setError("");
                   try {
-                    const j = await call("publish", {
+                    const j = await call<{ batch: ImportBatch }>("publish", {
                       selectedScopes: preview.selectedScopes,
                       reviewVersion: preview.reviewVersion,
                       reason,
@@ -506,7 +512,7 @@ export function ImportReviewControls({
                 setPending(true);
                 setError("");
                 try {
-                  setRestore((await call("restore", {})).result);
+                setRestore((await call<{ result: Restore }>("restore", {})).result);
                 } catch (e) {
                   setError(
                     e instanceof TypeError
@@ -572,7 +578,7 @@ export function ImportReviewControls({
                     try {
                       onComplete(
                         (
-                          await call("restore", {
+                          await call<{ result: ImportBatch }>("restore", {
                             reviewVersion: restore.reviewVersion,
                             reason,
                           })

@@ -1103,6 +1103,7 @@ export default function Home() {
             <p role="alert">{tr("common.noAccess")}</p>
           ) : view === "imports" ? (
             <ImportPortal
+              key={engineeringImport ? "engineering" : "standard"}
               currentUser={user}
               writable={writable}
               engineering={engineeringImport}

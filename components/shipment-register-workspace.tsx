@@ -11,7 +11,7 @@ import {
   type ShipmentRecord,
 } from "@/lib/shipment-register";
 import { isMessageKey } from "@/lib/i18n";
-import { registrationOwner } from "@/lib/logistics-registration";
+import { registrationPermissions } from "@/lib/logistics-registration";
 import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { ExportAccess } from "./export-access";
 import { freightError, freightRequest } from "./freight-http";
@@ -66,6 +66,9 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
   const [notice, setNotice] = useState("");
   const { filters } = query;
   const data = loaded?.data;
+  const currentEntity = typeof current === "object"
+    ? data?.entities.find(({ id }) => id === current.entityId)
+    : undefined;
   const queryError = failure?.query === query ? failure.message : "";
   const stale = loaded?.query !== query;
   const loading = stale && !queryError;
@@ -209,7 +212,11 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
           key={current === "new" ? current : current.id}
           initial={current === "new" ? undefined : current}
           entities={data.entities}
-          writable={data.writable}
+          writable={data.writable && (current === "new" || registrationPermissions(current.registration, {
+            id: data.actorId,
+            edit: !!currentEntity?.edit,
+            review: !!currentEntity?.review,
+          }).edit)}
           busy={busy}
           onClose={() => {
             setCurrent(undefined);
@@ -362,7 +369,6 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                     <tr>
                       <th scope="col">{tr("common.actions")}</th>
                       <th scope="col">{tr("logistics.registrationStatus")}</th>
-                      <th scope="col">{tr("logistics.inputSource")}</th>
                       <th scope="col">{tr("common.entity")}</th>
                       {shipmentFields.map(([column]) => (
                         <th key={column} scope="col">{tr(`shipment.field.${column}`)}</th>
@@ -382,14 +388,23 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                             record={record}
                             actor={{ id: data.actorId, edit: !!entity?.edit && data.writable, review: !!entity?.review && data.writable }}
                             disabled={busy || stale}
-                            onEdit={() => showRecord(record)}
                             onChange={(input) => void save({ ...input, entityId: record.entityId })}
                           /></td>
                           <td>{tr(`logistics.status.${record.registration?.status ?? (source ? "imported" : "unattributed")}`)}</td>
-                          <td>{record.registration ? registrationOwner(record.registration) : source?.file ?? "—"}</td>
                           <td>{entity?.code ?? record.entityId}</td>
                           {shipmentFields.map(([column]) => (
-                            <td key={column}>{(column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}</td>
+                            <td key={column}>
+                              {column === "E" ? (
+                                <button
+                                  type="button"
+                                  className={styles.recordLink}
+                                  disabled={busy || stale}
+                                  onClick={() => showRecord(record)}
+                                >
+                                  {record.values.E || tr("shipment.noInvoice")}
+                                </button>
+                              ) : (column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}
+                            </td>
                           ))}
                           <td>{record.originCountry || "—"}</td>
                           <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>

@@ -10,15 +10,16 @@ export function LogisticsRegistrationActions({
   record: { id: string; version: number; registration?: LogisticsRegistration };
   actor: LogisticsActor;
   disabled?: boolean;
-  onEdit: () => void;
+  onEdit?: () => void;
   onChange: (input: { id: string; version: number; action: "confirm" | "return" }) => void;
 }) {
   const { tr } = useI18n();
   const permissions = registrationPermissions(record.registration, actor);
-  if (!permissions.edit && !permissions.confirm && !permissions.return) return <>—</>;
+  const showEdit = permissions.edit && onEdit;
+  if (!showEdit && !permissions.confirm && !permissions.return) return <>—</>;
   return (
     <div className={styles.rowActions}>
-      {permissions.edit && (
+      {showEdit && (
         <button type="button" className={styles.recordLink} disabled={disabled} onClick={onEdit}>
           {tr("common.edit")}
         </button>

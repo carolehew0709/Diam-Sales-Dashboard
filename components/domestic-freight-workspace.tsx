@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ChevronLeft, ChevronRight, Download, FilePlus2, Search } from "lucide-react";
 import { isMessageKey } from "@/lib/i18n";
-import { registrationOwner } from "@/lib/logistics-registration";
 import { LogisticsRegistrationActions } from "./logistics-registration-actions";
 import { DomesticFreightForm } from "./domestic-freight-form";
 import { freightError, freightRequest } from "./freight-http";
@@ -269,7 +268,6 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                   <thead><tr>
                     <th scope="col">{tr("common.actions")}</th>
                     <th scope="col">{tr("logistics.registrationStatus")}</th>
-                    <th scope="col">{tr("logistics.inputSource")}</th>
                     {(["year", "category", "date", "job", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
                       <th scope="col" key={key}>{tr(`domesticFreight.${key}`)}</th>,
                     )}
@@ -285,7 +283,6 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                           onChange={(input) => void save(input)}
                         />}</td>
                         <td>{tr(`logistics.status.${source ? "imported" : row.registration?.status ?? "unattributed"}`)}</td>
-                        <td>{source ? source.file : row.registration ? registrationOwner(row.registration) : "—"}</td>
                         <td>{source ? source.year : row.year}</td>
                         <td>{categoryLabel(source ? source.category : row.category)}</td>
                         <td>{row.date || "—"}</td>

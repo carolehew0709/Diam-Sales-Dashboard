@@ -141,7 +141,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
           <h1>{tr("domesticFreight.title")}</h1>
           <p>{tr("domesticFreight.description")}</p>
         </div>
-        <div className={layout.actions}>
+        <div className={`${layout.actions} ${styles.headerControls}`}>
         {!current && years.length > 0 && (
           <label className={layout.field}>
             {tr("domesticFreight.year")}

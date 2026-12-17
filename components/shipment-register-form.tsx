@@ -5,8 +5,12 @@ import { Save, X } from "lucide-react";
 import {
   portsForCountry,
   shipmentCountries,
+  destinationTaxDetailColumns,
   shipmentRegisterFieldLabel,
   shipmentRegisterSections,
+  shipmentExportFeeColumns,
+  shipmentExportFeeKeys,
+  sumShipmentValues,
   shipmentTerms,
   shipmentWays,
   type ShipmentColumn,
@@ -131,7 +135,14 @@ export function ShipmentRegisterForm({
   const labels = exportRegister
     ? { create: "shipment.new", edit: "shipment.edit", detail: "shipment.details" } as const
     : { create: "shipment.courier.new", edit: "shipment.courier.edit", detail: "shipment.courier.details" } as const;
-  const [values, setValues] = useState<ShipmentValues>(initial?.values ?? {});
+  const [values, setValues] = useState<ShipmentValues>(() => {
+    const saved = initial?.values ?? {};
+    return exportRegister && destinationTaxDetailColumns.some((column) => saved[column] !== undefined)
+      ? { ...saved, BJ: undefined }
+      : saved;
+  });
+  const computedTax = exportRegister ? sumShipmentValues([{ values }], destinationTaxDetailColumns) : null;
+  const computedValues = computedTax === null ? values : { ...values, BJ: computedTax };
   const [ways, setWays] = useState<ShipmentWay[]>(initial?.ways ?? []);
   const [originCountry, setOriginCountry] = useState(
     initial?.originCountry ?? "",
@@ -305,7 +316,8 @@ export function ShipmentRegisterForm({
                       inputMode={kind === "number" ? "decimal" : undefined}
                       maxLength={kind === "number" ? 26 : 250}
                       required={(column === "A" || (exportRegister && column === "E")) && (!initial?.source || !!initial.values[column])}
-                      value={values[column] ?? ""}
+                      value={computedValues[column] ?? ""}
+                      readOnly={exportRegister && column === "BJ" && computedTax !== null}
                       onChange={(event) => set(column, event.target.value)}
                     />
                   </label>
@@ -315,6 +327,18 @@ export function ShipmentRegisterForm({
           </details>
         ))}
       </fieldset>
+      {exportRegister && (
+        <section className={styles.group} aria-label={tr("shipment.calculated.title")}>
+          <div className={styles.formGrid}>
+            {shipmentExportFeeKeys.map((key) => (
+              <label className={styles.field} key={key}>
+                {tr(`shipment.calculated.${key}`)}
+                <output>{sumShipmentValues([{ values: computedValues }], shipmentExportFeeColumns[key]) ?? "—"}</output>
+              </label>
+            ))}
+          </div>
+        </section>
+      )}
       {!readOnly && (
         <div className={styles.entryFooter}>
           <small>{tr(exportRegister ? "shipment.required" : "shipment.courier.required")}</small>

@@ -2,7 +2,11 @@ import { registrationOwner } from "./logistics-registration";
 import { entities } from "./entities";
 import { translate, type Locale } from "./i18n";
 import {
+  destinationTaxDetailColumns,
   shipmentCostKeys,
+  shipmentExportFeeColumns,
+  shipmentExportFeeKeys,
+  sumShipmentValues,
   shipmentRegisterFieldLabel,
   shipmentRegisterFields,
   type ShipmentRegisterKind,
@@ -39,6 +43,7 @@ export async function shipmentRegisterWorkbook(
     ...(hasSources ? [translate(locale, "shipment.importSource"), translate(locale, "shipment.importSourceValues")] : []),
     translate(locale, "logistics.inputSource"),
     translate(locale, "logistics.registrationStatus"),
+    ...(exportRegister ? shipmentExportFeeKeys.map((key) => translate(locale, `shipment.calculated.${key}`)) : []),
   ]);
   header.height = 32;
   header.eachCell((cell) => {
@@ -57,8 +62,9 @@ export async function shipmentRegisterWorkbook(
     from: "A1",
     to: header.getCell(header.cellCount).address,
   };
+  const fieldIndices = new Map(shipmentFields.map(([column], index) => [column, index + 2]));
   for (const record of records) {
-    details.addRow([
+    const row = details.addRow([
       entities.find((entity) => entity.id === record.entityId)?.code ??
         record.entityId,
       ...shipmentFields.map(([column, , kind]) => {
@@ -77,6 +83,27 @@ export async function shipmentRegisterWorkbook(
       record.registration ? registrationOwner(record.registration) : record.source?.file ?? null,
       translate(locale, `logistics.status.${record.registration?.status ?? (record.source ? "imported" : "unattributed")}`),
     ]);
+    if (!exportRegister) continue;
+    const firstTotal = header.cellCount - shipmentExportFeeKeys.length + 1;
+    const reference = (column: (typeof shipmentFields)[number][0]) => row.getCell(fieldIndices.get(column)!).address;
+    const taxTotal = row.getCell(firstTotal + shipmentExportFeeKeys.indexOf("taxUsd")).address;
+    const dutyAndVat = destinationTaxDetailColumns.map(reference).join(",");
+    for (const [offset, key] of shipmentExportFeeKeys.entries()) {
+      const fields = shipmentExportFeeColumns[key];
+      const result = sumShipmentValues([record], fields);
+      const cell = row.getCell(firstTotal + offset);
+      const references = fields.map((column) => key === "totalUsd" && column === "BJ" ? taxTotal : reference(column)).join(",");
+      const saved = result === null ? "" : excelNumber(result);
+      const inputs = key === "taxUsd" || key === "totalUsd" ? [...fields, ...destinationTaxDetailColumns] : fields;
+      const textInputs = inputs.some((column) => {
+        const value = record.values[column];
+        return value !== undefined && typeof excelNumber(value) === "string";
+      });
+      const subtotal = `IF(COUNT(${references})=0,"",SUM(${references}))`;
+      const formula = key === "taxUsd" ? `IF(COUNT(${dutyAndVat})>0,SUM(${dutyAndVat}),${subtotal})` : subtotal;
+      cell.value = textInputs ? saved : { formula, result: saved };
+      cell.numFmt = "#,##0.00########";
+    }
   }
   shipmentFields.forEach(([, , kind], index) => {
     if (kind === "date") details.getColumn(index + 2).numFmt = "yyyy-mm-dd";
@@ -95,6 +122,12 @@ export async function shipmentRegisterWorkbook(
       translate(locale, `shipment.${key}`),
       typeof value === "string" ? excelNumber(value) : value,
     ]);
+  }
+  if (stats.exportTotals) {
+    for (const key of ["totalRmb", "totalUsd"] as const) {
+      const total = stats.exportTotals[key];
+      summary.addRow([translate(locale, `shipment.calculated.${key}`), total === null ? null : excelNumber(total)]);
+    }
   }
   summary.addRow([]);
   summary.addRow([translate(locale, "shipment.field.K")]).font = { bold: true };

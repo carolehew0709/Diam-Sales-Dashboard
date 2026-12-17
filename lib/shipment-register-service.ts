@@ -5,6 +5,7 @@ import { updateRegistration } from "./logistics-registration-service";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import {
+  destinationTaxDetailColumns,
   emptyShipmentFilters,
   filterShipments,
   normalizeShipmentCountry,
@@ -17,6 +18,7 @@ import {
   shipmentStatistics,
   shipmentTerms,
   shipmentWays,
+  sumShipmentValues,
   type ShipmentFilters,
   type ShipmentRecord,
   type ShipmentRegisterKind,
@@ -147,6 +149,8 @@ export function saveShipment(
     values[column] = value;
   }
   if (register === "international") {
+    const tax = sumShipmentValues([{ values }], destinationTaxDetailColumns);
+    if (tax !== null) values.BJ = tax;
     if ((!values.A && (!previous?.source || previous.values.A)) ||
         (!values.E && (!previous?.source || previous.values.E)))
       throw new ApiError(400, "shipment.required");
@@ -225,6 +229,64 @@ export function publishShipmentRegister(
     action: "shipment.workbook.publish", subject: analyzed.sha256,
   });
   return { added, alreadyPresent: analyzed.rows.length - added, duplicates: analyzed.duplicates };
+}
+
+export function refreshShipmentRegister(
+  state: Store,
+  actor: User,
+  analyzed: ReturnType<typeof analyzeShipmentRegister>,
+  previousSha: string,
+) {
+  requireShipmentAccess(actor);
+  const entity = entities.find(({ id }) => id === "ddc");
+  if (!entity || !canPublish(actor, entity)) throw new ApiError(403, "common.noAccess");
+  if (!analyzed.refreshed || previousSha === analyzed.sha256)
+    throw new ApiError(400, "A refreshed export workbook and the previous batch checksum are required.");
+
+  const register = state.shipmentRegister ?? [];
+  const sameBatch = (record: ShipmentRecord, sha: string) =>
+    record.entityId === entity.id && !record.register && record.source?.sha256 === sha;
+  const previous = register.filter((record) => sameBatch(record, previousSha));
+  const current = register.filter((record) => sameBatch(record, analyzed.sha256));
+  const alreadyArchived = state.shipmentRegisterArchives?.find(({ previousSha: from, replacementSha }) =>
+    from === previousSha && replacementSha === analyzed.sha256,
+  );
+  if (alreadyArchived && current.length) {
+    return { added: 0, alreadyPresent: current.length, archived: 0, preservedEdits: 0, duplicates: analyzed.duplicates };
+  }
+  if (!previous.length || current.length || alreadyArchived)
+    throw new ApiError(409, "The active export batch changed before refresh. Review its source checksum.");
+
+  // Locally edited source rows keep their active values and their registration ID.
+  // Match only a unique invoice/job/waybill tuple to avoid assigning an override to a different shipment.
+  const key = ({ values }: Pick<ShipmentRecord, "values">) =>
+    JSON.stringify([values.E, values.I, values.Q].map((value) => value?.trim().toUpperCase() ?? ""));
+  const oldEdits = previous.filter(({ version }) => version > 1);
+  const overrides = new Map<string, ShipmentRecord>();
+  for (const edited of oldEdits) {
+    const match = key(edited);
+    if (previous.filter((record) => key(record) === match).length !== 1 ||
+        analyzed.rows.filter((record) => key(record) === match).length !== 1)
+      throw new ApiError(409, "A locally edited export row has no unique match in the refreshed workbook.");
+    overrides.set(match, edited);
+  }
+
+  const now = new Date().toISOString();
+  const refreshed = analyzed.rows.map((row) => {
+    const override = overrides.get(key(row));
+    return override
+      ? { ...override, source: row.source, version: override.version + 1 }
+      : { ...row, entityId: entity.id, id: randomUUID(), version: 1, updatedAt: now };
+  });
+  state.shipmentRegister = register.filter((record) => !sameBatch(record, previousSha)).concat(refreshed);
+  (state.shipmentRegisterArchives ??= []).push({
+    previousSha, replacementSha: analyzed.sha256, archivedAt: now, records: previous,
+  });
+  state.audit.push({
+    id: randomUUID(), at: now, actor: actor.id, action: "shipment.workbook.refresh",
+    subject: `${previousSha}:${analyzed.sha256}`,
+  });
+  return { added: refreshed.length - oldEdits.length, alreadyPresent: 0, archived: previous.length, preservedEdits: oldEdits.length, duplicates: analyzed.duplicates };
 }
 
 function shipmentQueryFilters(query: URLSearchParams): ShipmentFilters {

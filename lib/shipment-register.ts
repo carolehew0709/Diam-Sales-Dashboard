@@ -166,7 +166,7 @@ export const shipmentFieldGroups = {
 } as const satisfies Record<ShipmentSection, readonly Field[]>;
 
 export type ShipmentColumn =
-  (typeof shipmentFieldGroups)[ShipmentSection][number][0];
+  (typeof shipmentFieldGroups)[ShipmentSection][number][0] | "BM" | "BN";
 export const shipmentSections = sections;
 export const shipmentFields = sections.flatMap<
   (typeof shipmentFieldGroups)[ShipmentSection][number]
@@ -190,6 +190,13 @@ const courierCharges = {
   ],
 } as const;
 
+const destinationTaxDetails = [
+  ["BM", "目的港关税", "number"],
+  ["BN", "目的港VAT", "number"],
+] as const;
+
+export const destinationTaxDetailColumns = ["BM", "BN"] as const;
+
 type RegisterField = readonly [ShipmentColumn, string, Field[2]?];
 
 export function shipmentRegisterSections(register: ShipmentRegisterKind): {
@@ -199,7 +206,7 @@ export function shipmentRegisterSections(register: ShipmentRegisterKind): {
   if (register === "international") {
     return shipmentSections.map((section) => ({
       label: `shipment.section.${section}`,
-      fields: shipmentFieldGroups[section],
+      fields: section === "arrival" ? [...shipmentFieldGroups[section], ...destinationTaxDetails] : shipmentFieldGroups[section],
     }));
   }
   return [
@@ -215,7 +222,7 @@ export function shipmentRegisterSections(register: ShipmentRegisterKind): {
 }
 
 export function shipmentRegisterFields(register: ShipmentRegisterKind) {
-  return register === "international" ? shipmentFields : shipmentRegisterSections(register).flatMap(({ fields }) => fields);
+  return shipmentRegisterSections(register).flatMap(({ fields }) => fields);
 }
 
 export function shipmentRegisterFieldLabel(register: ShipmentRegisterKind, column: ShipmentColumn): MessageKey {
@@ -313,6 +320,17 @@ const freightCostColumns = {
   destinationTax: ["BJ"],
 } as const satisfies Record<string, readonly ShipmentColumn[]>;
 
+export const shipmentExportFeeColumns = {
+  domesticRmb: [...freightCostColumns.localFreight, ...freightCostColumns.localTax],
+  mainUsd: freightCostColumns.internationalFreight,
+  destinationUsd: freightCostColumns.destinationFreight,
+  taxUsd: freightCostColumns.destinationTax,
+  totalRmb: [...freightCostColumns.localFreight, ...freightCostColumns.localTax],
+  totalUsd: [...freightCostColumns.internationalFreight, ...freightCostColumns.destinationFreight, ...freightCostColumns.destinationTax],
+} as const;
+
+export const shipmentExportFeeKeys = Object.keys(shipmentExportFeeColumns) as (keyof typeof shipmentExportFeeColumns)[];
+
 const courierCostKeys = ["courierAmount", "courierTax", "courierTotal"] as const;
 const exportCostKeys = Object.keys(freightCostColumns) as (keyof typeof freightCostColumns)[];
 
@@ -369,6 +387,10 @@ export function shipmentStatistics(
   }
   return {
     count: records.length,
+    exportTotals: exportRegister ? {
+      totalRmb: sumShipmentValues(records, shipmentExportFeeColumns.totalRmb),
+      totalUsd: sumShipmentValues(records, shipmentExportFeeColumns.totalUsd),
+    } : null,
     volume: sumShipmentValues(records, ["AA"]),
     pieces: sumShipmentValues(records, ["X"]),
     destinations: [...destinationCounts].sort(

@@ -232,6 +232,12 @@ export type Store = {
   domesticFreight?: import("./domestic-freight").PublishedDomesticFreight[];
   freightQuotes?: import("./freight-quote").FreightStore;
   shipmentRegister?: import("./shipment-register").ShipmentRecord[];
+  shipmentRegisterArchives?: {
+    previousSha: string;
+    replacementSha: string;
+    archivedAt: string;
+    records: import("./shipment-register").ShipmentRecord[];
+  }[];
   engineeringSnapshots?: EngineeringSnapshot[];
   monthlyTargets?: MonthlyTarget[];
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;

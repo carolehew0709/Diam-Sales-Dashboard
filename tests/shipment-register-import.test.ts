@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import XLSX from "xlsx";
 import { analyzeShipmentRegister } from "../lib/shipment-register-import";
-import { publishShipmentRegister } from "../lib/shipment-register-service";
+import { publishShipmentRegister, refreshShipmentRegister } from "../lib/shipment-register-service";
 import { shipmentStatistics } from "../lib/shipment-register";
 import type { Store, User } from "../lib/types";
 
@@ -25,6 +25,67 @@ function exportFixture() {
   XLSX.utils.book_append_sheet(workbook, sheet, "DDC2026发票登记-汇总");
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
+
+function refreshedFixture() {
+  const sheet = XLSX.utils.aoa_to_sheet([]);
+  const write = (address: string, value: string | number) =>
+    XLSX.utils.sheet_add_aoa(sheet, [[value]], { origin: address });
+  for (const [address, value] of Object.entries({
+    A3: "Date", E3: "Invoice NO.", I3: "JOB NO.", AT3: "Duty (RMB)", AW3: "Debit Note (USD)",
+    BD2: "海运费TOTAL", BF3: "DAP/DDP Freight \nTOTAL (USD)", BM3: "Destination HS code",
+    BN3: "Duty", BO3: "TVA", BP2: "税金汇总", BQ2: "运费汇总",
+  })) write(address, value);
+  for (const [column, value] of Object.entries({
+    E: "00041", I: "JOB-A", K: "BY AIR", M: "USA",
+    AI: 99, AQ: 20, AT: 6, AX: 70, BD: 70, BE: 12, BF: 82, BL: 94,
+    BM: "8410100000", BN: 10, BO: 3, BP: 0, BQ: "=SUM(AV4+BD4*汇率）", AV: 0,
+  })) write(column + "4", value);
+  sheet.BD4.f = "SUM(AX4:BC4)";
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, "DDC2026发票登记-汇总");
+  return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+test("refreshed export fees keep source controls and exclude the repeated destination subtotal", () => {
+  const batch = analyzeShipmentRegister("latest.xlsx", refreshedFixture());
+  assert.equal(batch.refreshed, true);
+  assert.equal(batch.rows.length, 1);
+  const [row] = batch.rows;
+  assert.equal(row.source.row, 4);
+  assert.equal(row.source.evidence.BF, "82");
+  assert.equal(row.source.evidence.BL, "94");
+  assert.match(row.source.evidence.BQ, /汇率/);
+  assert.equal(row.values.BM, "10");
+  assert.equal(row.values.BN, "3");
+  assert.equal(row.values.BJ, "13");
+  assert.equal(row.values.BD, undefined);
+  const stats = shipmentStatistics([{ ...row, entityId: "ddc", id: "test", version: 1, updatedAt: "" }]);
+  assert.equal(stats.destinationFreight, "12");
+  assert.deepEqual(stats.exportTotals, { totalRmb: "125", totalUsd: "95" });
+});
+
+test("refresh archives only the preceding export batch and is idempotent", () => {
+  const actor: User = {
+    id: "ddc-admin", name: "Test", email: "test@example.test", role: "region_admin",
+    region: "APAC", crossRegionView: false, permissions: { ddc: ["edit", "view"] },
+    access: { modules: ["logistics-statistics"], export: true },
+  };
+  const old = analyzeShipmentRegister("previous.xlsx", exportFixture());
+  const latest = analyzeShipmentRegister("latest.xlsx", refreshedFixture());
+  const state = { audit: [], shipmentRegister: [] } as unknown as Store;
+  publishShipmentRegister(state, actor, old);
+  const original = state.shipmentRegister![0];
+  original.version = 2;
+  original.values.G = "Local override";
+  state.shipmentRegister!.push({ ...original, id: "separate", register: "domestic-courier", source: undefined });
+  const result = refreshShipmentRegister(state, actor, latest, old.sha256);
+  assert.equal(result.archived, 2);
+  assert.equal(result.preservedEdits, 1);
+  assert.equal(state.shipmentRegisterArchives?.[0].records.length, 2);
+  assert.equal(state.shipmentRegister?.find(({ id }) => id === original.id)?.values.G, "Local override");
+  assert.equal(state.shipmentRegister?.find(({ id }) => id === "separate")?.register, "domestic-courier");
+  assert.equal(refreshShipmentRegister(state, actor, latest, old.sha256).alreadyPresent, 1);
+});
 
 test("international intake maps costs by header, preserves source evidence, and keeps different shipments sharing one invoice", () => {
   const batch = analyzeShipmentRegister("fixture.xlsx", exportFixture());

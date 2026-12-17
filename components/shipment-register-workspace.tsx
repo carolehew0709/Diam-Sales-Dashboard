@@ -6,6 +6,9 @@ import {
   emptyShipmentFilters,
   type shipmentStatistics,
   shipmentCostKeys,
+  shipmentExportFeeColumns,
+  shipmentExportFeeKeys,
+  sumShipmentValues,
   shipmentRegisterFieldLabel,
   shipmentRegisterFields,
   type ShipmentRegisterKind,
@@ -339,6 +342,12 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                     <dd>{numberLabel(data.statistics[key])}</dd>
                   </div>
                 ))}
+                {data.statistics.exportTotals && (["totalRmb", "totalUsd"] as const).map((key) => (
+                  <div key={key}>
+                    <dt>{tr(`shipment.calculated.${key}`)}</dt>
+                    <dd>{numberLabel(data.statistics.exportTotals?.[key] ?? null)}</dd>
+                  </div>
+                ))}
               </dl>
             </section>
           </div>
@@ -376,6 +385,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                         <th key={column} scope="col">{tr(shipmentRegisterFieldLabel(register, column))}</th>
                       ))}
                       {exportRegister && <>
+                        {shipmentExportFeeKeys.map((key) => <th key={key} scope="col">{tr(`shipment.calculated.${key}`)}</th>)}
                         <th scope="col">{tr("shipment.originCountry")}</th>
                         <th scope="col">{tr("shipment.importSource")}</th>
                         <th scope="col">{tr("shipment.importSourceValues")}</th>
@@ -412,6 +422,9 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                             </td>
                           ))}
                           {exportRegister && <>
+                            {shipmentExportFeeKeys.map((key) => (
+                              <td key={key}>{numberLabel(sumShipmentValues([record], shipmentExportFeeColumns[key]))}</td>
+                            ))}
                             <td>{record.originCountry || "—"}</td>
                             <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>
                             <td>{source ? Object.entries(source.evidence).map(([column, value]) => `${column} = ${value}`).join(" / ") || "—" : "—"}</td>

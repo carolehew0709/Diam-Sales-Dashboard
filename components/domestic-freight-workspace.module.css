@@ -1,3 +1,11 @@
+.headerControls > button {
+  align-self: flex-end;
+}
+.headerControls :is(select, button) {
+  min-height: 42px;
+  height: 42px;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;

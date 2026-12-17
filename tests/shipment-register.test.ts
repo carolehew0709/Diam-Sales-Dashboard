@@ -308,6 +308,10 @@ test("Excel preserves identifiers, both selected ways, date cells, exact values 
   assert.equal(sheet.AG2.v, "=SOURCE");
   assert.equal(sheet.AG2.f, undefined);
   assert.equal(sheet.M2.v, "Shanghai");
-  assert.equal(sheet.BN1.v, "起运国家／地区");
-  assert.equal(sheet.BN2.v, "China");
+  assert.equal(sheet.BP1.v, "起运国家／地区");
+  assert.equal(sheet.BP2.v, "China");
+  const headers = (await import("xlsx")).utils.sheet_to_json<string[]>(sheet, { header: 1 })[0];
+  const totalUsd = (await import("xlsx")).utils.encode_cell({ r: 1, c: headers.indexOf("总计（USD）") });
+  assert.match(sheet[totalUsd].f, /SUM\(/);
+  assert.equal(sheet[totalUsd].v, 75.52);
 });

@@ -12,7 +12,7 @@ import layout from "./shipment-register.module.css";
 import styles from "./domestic-freight-workspace.module.css";
 
 const DomesticFreight = dynamic(() => import("./domestic-freight-workspace"));
-const InternationalRegister = dynamic(() => import("./shipment-register-workspace"));
+const ShipmentRegister = dynamic(() => import("./shipment-register-workspace"));
 const ddc = entities.find((entity) => entity.id === "ddc")!;
 const sections = [
   { id: "international", label: "domesticFreight.international" },
@@ -44,7 +44,7 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
     </nav>
   );
   if (section.id === "domestic") return <DomesticFreight tabs={tabs} />;
-  if (section.id === "international") return <InternationalRegister tabs={tabs} />;
+  if (section.id !== "international-import") return <ShipmentRegister key={section.id} register={section.id} tabs={tabs} />;
   return (
     <main className={layout.page}>
       <header className={layout.heading}>

@@ -7,6 +7,7 @@ import {
   normalizeShipmentWays,
   portsForCountry,
   shipmentFields,
+  shipmentRegisterFields,
   shipmentPorts,
   shipmentStatistics,
   shipmentTerms,
@@ -243,6 +244,49 @@ test("loading port uses an optional origin country while legacy text remains edi
     () => saveShipment(store, editor, { ...entry, originCountry: "unlisted" }),
     { status: 400 },
   );
+});
+
+test("courier registers keep their own fields, currency statistics, and record scopes", async () => {
+  const store = state();
+  const route = { A: "2026-12-04", L: "Suzhou", M: "Shanghai", Q: "000987" };
+  const local = saveShipment(store, editor, {
+    ...entry, values: { ...route, AH: "000123", AI: "100.10", AJ: "6", AK: "6.01", AL: "106.11", BM: "999" },
+  }, "domestic-courier");
+  const intl = saveShipment(store, editor, {
+    ...entry, values: { ...route, M: "Osaka", AH: "000789", AI: "80", AJ: "9.1", AK: "89.1", AL: "999" },
+  }, "international-courier");
+  assert.equal(local.values.E, undefined);
+  assert.equal(local.values.Q, "000987");
+  assert.equal(intl.values.M, "Osaka");
+  assert.equal(intl.values.AL, undefined);
+  assert.throws(() => saveShipment(store, editor, {
+    ...entry, id: local.id, version: local.version, action: "confirm",
+  }, "international-courier"), { status: 404 });
+  assert.throws(() => saveShipment(store, editor, {
+    ...entry, values: { ...route, AJ: "105" },
+  }, "domestic-courier"), { status: 400 });
+  assert.equal(shipmentWorkspace(store, editor).records.length, 0);
+  for (const [register, record, tax, total, lastColumn] of [
+    ["domestic-courier", local, "6.01", "106.11", "AL"],
+    ["international-courier", intl, "9.1", "89.1", "AK"],
+  ] as const) {
+    const query = new URLSearchParams({ register, search: "000987" });
+    const page = shipmentHistoryPage(store, editor, query);
+    assert.deepEqual(page.records.map(({ id }) => id), [record.id]);
+    assert.equal(page.statistics.courierTax, tax);
+    assert.equal(page.statistics.courierTotal, total);
+    assert.equal(page.statistics.localFreight, null);
+    assert.equal(shipmentRegisterFields(register).at(-1)?.[0], lastColumn);
+    assert.equal(shipmentRegisterFields(register).some(([column]) => String(column) === "R"), false);
+    const bytes = await shipmentRegisterWorkbook(shipmentExportScope(store, editor, query), "zh-CN", register);
+    const workbook = read(bytes);
+    const details = workbook.Sheets[workbook.SheetNames[0]];
+    const table = (await import("xlsx")).utils.sheet_to_json<(string | number)[]>(details, { header: 1 });
+    assert(table[0].includes("总金额（RMB）"));
+    assert(table[0].includes("录入来源"));
+    assert(table[1].includes("000987"));
+    assert.equal(table[0].includes("增值税税率（%）"), register === "domestic-courier");
+  }
 });
 
 test("Excel preserves identifiers, both selected ways, date cells, exact values and blank fields", async () => {

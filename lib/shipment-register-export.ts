@@ -2,7 +2,10 @@ import { registrationOwner } from "./logistics-registration";
 import { entities } from "./entities";
 import { translate, type Locale } from "./i18n";
 import {
-  shipmentFields,
+  shipmentCostKeys,
+  shipmentRegisterFieldLabel,
+  shipmentRegisterFields,
+  type ShipmentRegisterKind,
   shipmentStatistics,
   type ShipmentRecord,
 } from "./shipment-register";
@@ -16,20 +19,23 @@ function excelNumber(value: string) {
 export async function shipmentRegisterWorkbook(
   records: readonly ShipmentRecord[],
   locale: Locale,
+  register: ShipmentRegisterKind = "international",
 ) {
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "DIAM";
-  const details = book.addWorksheet(translate(locale, "shipment.register"), {
+  const shipmentFields = shipmentRegisterFields(register);
+  const exportRegister = register === "international";
+  const details = book.addWorksheet(translate(locale, exportRegister ? "shipment.register" : "shipment.courier.register"), {
     views: [{ state: "frozen", xSplit: 2, ySplit: 1 }],
   });
   const hasSources = records.some(({ source }) => source);
   const header = details.addRow([
     translate(locale, "common.entity"),
     ...shipmentFields.map(([column]) =>
-      translate(locale, `shipment.field.${column}`),
+      translate(locale, shipmentRegisterFieldLabel(register, column)),
     ),
-    translate(locale, "shipment.originCountry"),
+    ...(exportRegister ? [translate(locale, "shipment.originCountry")] : []),
     ...(hasSources ? [translate(locale, "shipment.importSource"), translate(locale, "shipment.importSourceValues")] : []),
     translate(locale, "logistics.inputSource"),
     translate(locale, "logistics.registrationStatus"),
@@ -63,7 +69,7 @@ export async function shipmentRegisterWorkbook(
         if (kind === "date") return new Date(value + "T00:00:00Z");
         return value;
       }),
-      record.originCountry ?? null,
+      ...(exportRegister ? [record.originCountry ?? null] : []),
       ...(hasSources ? [
         record.source ? `${record.source.file} / ${record.source.sheet} / ${record.source.row}` : null,
         record.source ? Object.entries(record.source.evidence).map(([column, value]) => `${column} = ${value}`).join("\n") : null,
@@ -81,17 +87,8 @@ export async function shipmentRegisterWorkbook(
     views: [{ showGridLines: false }],
   });
   summary.columns = [{ width: 40 }, { width: 20 }];
-  const stats = shipmentStatistics(records);
-  const metricKeys = [
-    "count",
-    "pieces",
-    "volume",
-    "localFreight",
-    "internationalFreight",
-    "destinationFreight",
-    "localTax",
-    "destinationTax",
-  ] as const;
+  const stats = shipmentStatistics(records, register);
+  const metricKeys = ["count", "pieces", "volume", ...shipmentCostKeys(register)] as const;
   for (const key of metricKeys) {
     const value = stats[key];
     summary.addRow([
@@ -103,7 +100,7 @@ export async function shipmentRegisterWorkbook(
   summary.addRow([translate(locale, "shipment.field.K")]).font = { bold: true };
   summary.addRows(stats.ways);
   summary.addRow([]);
-  summary.addRow([translate(locale, "shipment.field.M")]).font = { bold: true };
+  summary.addRow([translate(locale, shipmentRegisterFieldLabel(register, "M"))]).font = { bold: true };
   summary.addRows(stats.destinations);
   return book.xlsx.writeBuffer();
 }

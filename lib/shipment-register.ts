@@ -1,4 +1,5 @@
-import type { LogisticsRegistration } from './logistics-registration';
+import type { LogisticsRegistration } from "./logistics-registration";
+import type { MessageKey } from "./i18n";
 import portIndex from "@/data/shipment-ports.json";
 import { freightIncoterms } from "./freight-quote";
 
@@ -170,10 +171,74 @@ export const shipmentSections = sections;
 export const shipmentFields = sections.flatMap<
   (typeof shipmentFieldGroups)[ShipmentSection][number]
 >((section) => shipmentFieldGroups[section]);
+export const shipmentRegisterKinds = ["international", "domestic-courier", "international-courier"] as const;
+export type ShipmentRegisterKind = (typeof shipmentRegisterKinds)[number];
+
+const courierCharges = {
+  "domestic-courier": [
+    ["AH", "发票号码"],
+    ["AI", "金额", "number"],
+    ["AJ", "增值税税率", "number"],
+    ["AK", "税金", "number"],
+    ["AL", "总金额", "number"],
+  ],
+  "international-courier": [
+    ["AH", "发票号码"],
+    ["AI", "金额", "number"],
+    ["AJ", "税金（关税/VAT）", "number"],
+    ["AK", "总金额", "number"],
+  ],
+} as const;
+
+type RegisterField = readonly [ShipmentColumn, string, Field[2]?];
+
+export function shipmentRegisterSections(register: ShipmentRegisterKind): {
+  label: MessageKey;
+  fields: readonly RegisterField[];
+}[] {
+  if (register === "international") {
+    return shipmentSections.map((section) => ({
+      label: `shipment.section.${section}`,
+      fields: shipmentFieldGroups[section],
+    }));
+  }
+  return [
+    { label: "shipment.section.identity", fields: shipmentFieldGroups.identity },
+    { label: "shipment.section.route", fields: shipmentFieldGroups.route.filter(([column]) => column !== "R") },
+    { label: "shipment.section.forwarder", fields: shipmentFieldGroups.forwarder },
+    { label: "shipment.section.cargo", fields: shipmentFieldGroups.cargo },
+    {
+      label: register === "domestic-courier" ? "shipment.courier.domesticFees" : "shipment.courier.internationalFees",
+      fields: courierCharges[register],
+    },
+  ];
+}
+
+export function shipmentRegisterFields(register: ShipmentRegisterKind) {
+  return register === "international" ? shipmentFields : shipmentRegisterSections(register).flatMap(({ fields }) => fields);
+}
+
+export function shipmentRegisterFieldLabel(register: ShipmentRegisterKind, column: ShipmentColumn): MessageKey {
+  if (register !== "international") {
+    switch (column) {
+      case "F": return "shipment.courier.invoiceAmount";
+      case "L": return "shipment.courier.originCity";
+      case "M": return "shipment.courier.destinationCity";
+      case "AH": return "shipment.courier.feeInvoice";
+      case "AI": return "shipment.courierAmount";
+      case "AJ": return register === "domestic-courier" ? "shipment.courier.vatRate" : "shipment.courier.customsVat";
+      case "AK": return register === "domestic-courier" ? "shipment.courierTax" : "shipment.courierTotal";
+      case "AL": return "shipment.courierTotal";
+    }
+  }
+  return `shipment.field.${column}`;
+}
+
 export type ShipmentValues = Partial<Record<ShipmentColumn, string>>;
 
 export type ShipmentRecord = {
   registration?: LogisticsRegistration;
+  register?: Exclude<ShipmentRegisterKind, "international">;
   id: string;
   entityId: string;
   originCountry?: string;
@@ -222,6 +287,7 @@ export function filterShipments(
           values.E,
           values.H,
           values.I,
+          values.Q,
           originCountry,
           values.L,
           values.M,
@@ -246,6 +312,13 @@ const freightCostColumns = {
   localTax: ["AU"],
   destinationTax: ["BJ"],
 } as const satisfies Record<string, readonly ShipmentColumn[]>;
+
+const courierCostKeys = ["courierAmount", "courierTax", "courierTotal"] as const;
+const exportCostKeys = Object.keys(freightCostColumns) as (keyof typeof freightCostColumns)[];
+
+export function shipmentCostKeys(register: ShipmentRegisterKind) {
+  return register === "international" ? exportCostKeys : courierCostKeys;
+}
 
 export const shipmentDecimal = /^-?\d{1,15}(?:\.\d{1,9})?$/;
 export function sumShipmentValues(
@@ -276,7 +349,12 @@ export function sumShipmentValues(
   );
 }
 
-export function shipmentStatistics(records: readonly ShipmentRecord[]) {
+export function shipmentStatistics(
+  records: readonly ShipmentRecord[],
+  register: ShipmentRegisterKind = "international",
+) {
+  const exportRegister = register === "international";
+  const domesticCourier = register === "domestic-courier";
   const destinationCounts = new Map<string, number>();
   const wayCounts = new Map<ShipmentWay, number>(
     shipmentWays.map((way) => [way, 0]),
@@ -297,19 +375,22 @@ export function shipmentStatistics(records: readonly ShipmentRecord[]) {
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"),
     ),
     ways: [...wayCounts],
-    localFreight: sumShipmentValues(records, freightCostColumns.localFreight),
-    internationalFreight: sumShipmentValues(
+    localFreight: exportRegister ? sumShipmentValues(records, freightCostColumns.localFreight) : null,
+    internationalFreight: exportRegister ? sumShipmentValues(
       records,
       freightCostColumns.internationalFreight,
-    ),
-    destinationFreight: sumShipmentValues(
+    ) : null,
+    destinationFreight: exportRegister ? sumShipmentValues(
       records,
       freightCostColumns.destinationFreight,
-    ),
-    localTax: sumShipmentValues(records, freightCostColumns.localTax),
-    destinationTax: sumShipmentValues(
+    ) : null,
+    localTax: exportRegister ? sumShipmentValues(records, freightCostColumns.localTax) : null,
+    destinationTax: exportRegister ? sumShipmentValues(
       records,
       freightCostColumns.destinationTax,
-    ),
+    ) : null,
+    courierAmount: exportRegister ? null : sumShipmentValues(records, ["AI"]),
+    courierTax: exportRegister ? null : sumShipmentValues(records, [domesticCourier ? "AK" : "AJ"]),
+    courierTotal: exportRegister ? null : sumShipmentValues(records, [domesticCourier ? "AL" : "AK"]),
   };
 }

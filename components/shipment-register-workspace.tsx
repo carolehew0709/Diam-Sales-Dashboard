@@ -5,7 +5,10 @@ import { Download, FilePlus2, RefreshCw } from "lucide-react";
 import {
   emptyShipmentFilters,
   type shipmentStatistics,
-  shipmentFields,
+  shipmentCostKeys,
+  shipmentRegisterFieldLabel,
+  shipmentRegisterFields,
+  type ShipmentRegisterKind,
   shipmentWays,
   type ShipmentFilters,
   type ShipmentRecord,
@@ -36,13 +39,6 @@ type WorkspaceData = {
 
 type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number };
 const endpoint = "/api/logistics-statistics";
-const costKeys = [
-  "localFreight",
-  "internationalFreight",
-  "destinationFreight",
-  "localTax",
-  "destinationTax",
-] as const;
 
 function numberLabel(value: string | null) {
   if (value === null) return "—";
@@ -53,9 +49,14 @@ function numberLabel(value: string | null) {
   );
 }
 
-export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode }) {
+export default function ShipmentRegisterWorkspace({ register, tabs }: { register: ShipmentRegisterKind; tabs: ReactNode }) {
   const { tr, locale, display } = useI18n();
   const canExport = useContext(ExportAccess);
+  const exportRegister = register === "international";
+  const fields = shipmentRegisterFields(register);
+  const title = exportRegister ? "domesticFreight.international"
+    : register === "domestic-courier" ? "logistics.domesticCourier" : "logistics.internationalCourier";
+  const registerLabel = exportRegister ? "shipment.register" : "shipment.courier.register";
   const [query, setQuery] = useState<HistoryQuery>({ filters: emptyShipmentFilters, page: 1 });
   const [loaded, setLoaded] = useState<{ query: HistoryQuery; data: WorkspaceData }>();
   const [failure, setFailure] = useState<{ query: HistoryQuery; message: string }>();
@@ -73,11 +74,11 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
   const stale = loaded?.query !== query;
   const loading = stale && !queryError;
   const exportUrl =
-    endpoint + "/export?" + new URLSearchParams({ ...filters, locale });
+    endpoint + "/export?" + new URLSearchParams({ ...filters, locale, register });
 
   useEffect(() => {
     const controller = new AbortController();
-    const search = new URLSearchParams({ ...query.filters, page: String(query.page) });
+    const search = new URLSearchParams({ ...query.filters, page: String(query.page), register });
     const slow = setTimeout(() => setSlowQuery(query), 2000);
     const timeout = setTimeout(() => {
       controller.abort();
@@ -102,7 +103,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query]);
+  }, [query, register]);
 
   function refresh() {
     setQuery({ ...query, delay: 0 });
@@ -113,7 +114,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
     setError("");
     setNotice("");
     try {
-      await freightRequest<{ record: ShipmentRecord }>(endpoint, input);
+      await freightRequest<{ record: ShipmentRecord }>(endpoint + "?" + new URLSearchParams({ register }), input);
       setCurrent(undefined);
       setQuery((previous) => ({ filters: previous.filters, page: "action" in input ? previous.page : 1 }));
       setNotice("action" in input ? `logistics.change.${input.action}` : "shipment.saved");
@@ -163,8 +164,8 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
       <header className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>{tr("departments.logistics")}</p>
-          <h1>{tr("domesticFreight.international")}</h1>
-          <p>{tr("shipment.description")}</p>
+          <h1>{tr(title)}</h1>
+          <p>{tr(exportRegister ? "shipment.description" : "shipment.courier.description")}</p>
         </div>
         <div className={styles.actions}>
           <button
@@ -188,7 +189,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
               disabled={busy || !!current}
             >
               <FilePlus2 size={16} />
-              {tr("shipment.new")}
+              {tr(exportRegister ? "shipment.new" : "shipment.courier.new")}
             </button>
           )}
         </div>
@@ -210,6 +211,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
       {data && current && (
         <ShipmentRegisterForm
           key={current === "new" ? current : current.id}
+          register={register}
           initial={current === "new" ? undefined : current}
           entities={data.entities}
           writable={data.writable && (current === "new" || registrationPermissions(current.registration, {
@@ -230,7 +232,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
           <section className={styles.panel} aria-label={tr("shipment.filters")}>
             <div className={styles.filters}>
               <label className={styles.field}>
-                {tr("shipment.search")}
+                {tr(exportRegister ? "shipment.search" : "shipment.courier.search")}
                 <input
                   type="search"
                   value={filters.search}
@@ -314,7 +316,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
               <p className={styles.muted}>{tr("shipment.multipleCount")}</p>
             </section>
             <section className={styles.panel}>
-              <h2>{tr("shipment.field.M")}</h2>
+              <h2>{tr(shipmentRegisterFieldLabel(register, "M"))}</h2>
               {data.statistics.destinations.length ? (
                 <dl className={styles.breakdown}>
                   {data.statistics.destinations.map(([country, count]) => (
@@ -331,7 +333,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
             <section className={styles.panel}>
               <h2>{tr("shipment.costs")}</h2>
               <dl className={styles.breakdown}>
-                {costKeys.map((key) => (
+                {shipmentCostKeys(register).map((key) => (
                   <div key={key}>
                     <dt>{tr(`shipment.${key}`)}</dt>
                     <dd>{numberLabel(data.statistics[key])}</dd>
@@ -343,7 +345,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
 
           <section className={styles.panel} aria-busy={loading}>
             <div className={styles.bar}>
-              <h2>{tr("shipment.register")}</h2>
+              <h2>{tr(registerLabel)}</h2>
               {!stale && (
                 <div className={styles.actions}>
                   <a className={styles.secondary} href={exportUrl}>
@@ -362,7 +364,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
               <div
                 className={`${styles.tableWrap} ${styles.registerScroll}`}
                 tabIndex={0}
-                aria-label={tr("shipment.register")}
+                aria-label={tr(registerLabel)}
               >
                 <table className={`${styles.table} ${styles.denseRegister}`}>
                   <thead>
@@ -370,12 +372,14 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                       <th scope="col">{tr("common.actions")}</th>
                       <th scope="col">{tr("logistics.registrationStatus")}</th>
                       <th scope="col">{tr("common.entity")}</th>
-                      {shipmentFields.map(([column]) => (
-                        <th key={column} scope="col">{tr(`shipment.field.${column}`)}</th>
+                      {fields.map(([column]) => (
+                        <th key={column} scope="col">{tr(shipmentRegisterFieldLabel(register, column))}</th>
                       ))}
-                      <th scope="col">{tr("shipment.originCountry")}</th>
-                      <th scope="col">{tr("shipment.importSource")}</th>
-                      <th scope="col">{tr("shipment.importSourceValues")}</th>
+                      {exportRegister && <>
+                        <th scope="col">{tr("shipment.originCountry")}</th>
+                        <th scope="col">{tr("shipment.importSource")}</th>
+                        <th scope="col">{tr("shipment.importSourceValues")}</th>
+                      </>}
                     </tr>
                   </thead>
                   <tbody>
@@ -392,23 +396,26 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                           /></td>
                           <td>{tr(`logistics.status.${record.registration?.status ?? (source ? "imported" : "unattributed")}`)}</td>
                           <td>{entity?.code ?? record.entityId}</td>
-                          {shipmentFields.map(([column]) => (
+                          {fields.map(([column]) => (
                             <td key={column}>
-                              {column === "E" ? (
+                              {(column === "E" && (exportRegister || record.values.E) ||
+                                !exportRegister && column === "Q" && record.values.Q) ? (
                                 <button
                                   type="button"
                                   className={styles.recordLink}
                                   disabled={busy || stale}
                                   onClick={() => showRecord(record)}
                                 >
-                                  {record.values.E || tr("shipment.noInvoice")}
+                                  {record.values[column] || tr("shipment.noInvoice")}
                                 </button>
                               ) : (column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}
                             </td>
                           ))}
-                          <td>{record.originCountry || "—"}</td>
-                          <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>
-                          <td>{source ? Object.entries(source.evidence).map(([column, value]) => `${column} = ${value}`).join(" / ") || "—" : "—"}</td>
+                          {exportRegister && <>
+                            <td>{record.originCountry || "—"}</td>
+                            <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>
+                            <td>{source ? Object.entries(source.evidence).map(([column, value]) => `${column} = ${value}`).join(" / ") || "—" : "—"}</td>
+                          </>}
                         </tr>
                       );
                     })}
@@ -416,7 +423,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                 </table>
               </div>
             ) : (
-              <p className={styles.muted}>{tr("shipment.empty")}</p>
+              <p className={styles.muted}>{tr(exportRegister ? "shipment.empty" : "shipment.courier.empty")}</p>
             )}
             {data.pageCount > 1 && (
               <div className={styles.pagination}>

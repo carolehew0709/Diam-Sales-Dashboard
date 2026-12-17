@@ -3,6 +3,7 @@ import { entities } from "@/lib/entities";
 import { canExportData, canPublish } from "@/lib/permissions";
 import {
   shipmentExportScope,
+  shipmentRegisterKind,
   requireShipmentAccess,
 } from "@/lib/shipment-register-service";
 import { shipmentRegisterWorkbook } from "@/lib/shipment-register-export";
@@ -17,6 +18,7 @@ export async function GET(request: Request) {
     requireShipmentAccess(user);
     const query = new URL(request.url).searchParams;
     const team = query.get("scope") === "team";
+    const register = shipmentRegisterKind(query);
     const reviewable = new Set<string>(entities.filter((entity) => canPublish(user, entity)).map(({ id }) => id));
     if (team && (!canExportData(user) || !reviewable.size)) throw new ApiError(403, "common.noAccess");
     const locale = query.get("locale");
@@ -28,6 +30,7 @@ export async function GET(request: Request) {
         await shipmentRegisterWorkbook(
           records,
           isLocale(locale) ? locale : "en",
+          register,
         ),
       ),
       {
@@ -35,7 +38,7 @@ export async function GET(request: Request) {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition":
-            'attachment; filename="DDC-Export-Register.xlsx"',
+            `attachment; filename="DDC-${register === "international" ? "Export" : register}-Register.xlsx"`,
           "Cache-Control": "private, no-store",
         },
       },

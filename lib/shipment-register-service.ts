@@ -12,12 +12,14 @@ import {
   normalizeShipmentTerm,
   normalizeShipmentWays,
   shipmentDecimal,
-  shipmentFields,
+  shipmentRegisterFields,
+  shipmentRegisterKinds,
   shipmentStatistics,
   shipmentTerms,
   shipmentWays,
   type ShipmentFilters,
   type ShipmentRecord,
+  type ShipmentRegisterKind,
   type ShipmentValues,
 } from "./shipment-register";
 import type { Store, User } from "./types";
@@ -56,17 +58,27 @@ export function requireShipmentAccess(user: User) {
 type ShipmentRegisterState = Pick<Store, "shipmentRegister">;
 const historyPageSize = 50;
 
+export function shipmentRegisterKind(query: URLSearchParams): ShipmentRegisterKind {
+  const value = query.get("register") ?? "international";
+  const kind = shipmentRegisterKinds.find((item) => item === value);
+  if (!kind) throw new ApiError(400, "shipment.invalid");
+  return kind;
+}
+
 export function shipmentWorkspace(
   state: ShipmentRegisterState,
   user: User,
   filters: ShipmentFilters = emptyShipmentFilters,
+  register: ShipmentRegisterKind = "international",
 ) {
   requireShipmentAccess(user);
   const scope = entities.filter((entity) => canView(user, entity));
   const permitted = new Set<string>(scope.map((entity) => entity.id));
   return {
     records: filterShipments(
-      (state.shipmentRegister ?? []).filter((record) => permitted.has(record.entityId)),
+      (state.shipmentRegister ?? []).filter((record) =>
+        permitted.has(record.entityId) && (record.register ?? "international") === register,
+      ),
       filters,
     ).sort(
         (a, b) =>
@@ -87,6 +99,7 @@ export function saveShipment(
   state: Store,
   user: User,
   input: unknown,
+  register: ShipmentRegisterKind = "international",
 ): ShipmentRecord {
   requireShipmentAccess(user);
   const body = object(input);
@@ -98,7 +111,8 @@ export function saveShipment(
     body.id === undefined
       ? -1
       : records.findIndex(
-          (record) => record.id === body.id && record.entityId === entity.id,
+          (record) => record.id === body.id && record.entityId === entity.id &&
+            (record.register ?? "international") === register,
         );
   if (body.id !== undefined && index < 0)
     throw new ApiError(404, "shipment.notFound");
@@ -119,7 +133,7 @@ export function saveShipment(
   const values: ShipmentValues = {};
   const ways = normalizeShipmentWays(body.ways);
   if (!ways) throw new ApiError(400, "shipment.invalid");
-  for (const [column, , kind] of shipmentFields) {
+  for (const [column, , kind] of shipmentRegisterFields(register)) {
     if (column === "K" || kind === "derived") continue;
     const raw = cleanText(rawValues[column]);
     const value = column === "J" ? normalizeShipmentTerm(raw) : raw;
@@ -132,25 +146,30 @@ export function saveShipment(
       throw new ApiError(400, "shipment.invalid");
     values[column] = value;
   }
-  if ((!values.A && (!previous?.source || previous.values.A)) ||
-      (!values.E && (!previous?.source || previous.values.E)))
-    throw new ApiError(400, "shipment.required");
-  if (values.M) {
+  if (register === "international") {
+    if ((!values.A && (!previous?.source || previous.values.A)) ||
+        (!values.E && (!previous?.source || previous.values.E)))
+      throw new ApiError(400, "shipment.required");
+  } else if (!values.A || (!values.E && !values.Q)) {
+    throw new ApiError(400, "shipment.courier.required");
+  }
+  if (register === "domestic-courier" && values.AJ &&
+      (Number(values.AJ) < 0 || Number(values.AJ) > 100))
+    throw new ApiError(400, "shipment.courier.invalidRate");
+  if (register === "international" && values.M) {
     const country = normalizeShipmentCountry(values.M);
     if (country) values.M = country;
     else if (!previous?.source || values.M !== previous.values.M)
       throw new ApiError(400, "shipment.invalidCountry");
   }
-  if (values.N) {
+  if (register === "international" && values.N) {
     if (values.M) values.N = normalizeShipmentPort(values.M, values.N);
     else if (!previous?.source || values.N !== previous.values.N)
       throw new ApiError(400, "shipment.invalidCountry");
   }
-  const rawOrigin = cleanText(
-    body.originCountry === undefined
-      ? previous?.originCountry
-      : body.originCountry,
-  );
+  const rawOrigin = register === "international"
+    ? cleanText(body.originCountry === undefined ? previous?.originCountry : body.originCountry)
+    : "";
   const originCountry = rawOrigin
     ? normalizeShipmentCountry(rawOrigin)
     : undefined;
@@ -162,6 +181,7 @@ export function saveShipment(
   const record: ShipmentRecord = {
     id: previous?.id ?? randomUUID(),
     entityId: entity.id,
+    ...(register === "international" ? {} : { register }),
     ...(originCountry ? { originCountry } : {}),
     values,
     ways,
@@ -233,14 +253,15 @@ export function shipmentHistoryPage(
   const requestedPage = Number(query.get("page") ?? 1);
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1)
     throw new ApiError(400, "shipment.invalid");
-  const { records, entities } = shipmentWorkspace(state, user, shipmentQueryFilters(query));
+  const register = shipmentRegisterKind(query);
+  const { records, entities } = shipmentWorkspace(state, user, shipmentQueryFilters(query), register);
   const pageCount = Math.max(1, Math.ceil(records.length / historyPageSize));
   const page = Math.min(requestedPage, pageCount);
   const offset = (page - 1) * historyPageSize;
   return {
     entities,
     records: records.slice(offset, offset + historyPageSize),
-    statistics: shipmentStatistics(records),
+    statistics: shipmentStatistics(records, register),
     page,
     pageCount,
     pageSize: historyPageSize,
@@ -252,5 +273,5 @@ export function shipmentExportScope(
   user: User,
   query: URLSearchParams,
 ) {
-  return shipmentWorkspace(state, user, shipmentQueryFilters(query)).records;
+  return shipmentWorkspace(state, user, shipmentQueryFilters(query), shipmentRegisterKind(query)).records;
 }

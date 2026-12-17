@@ -5,12 +5,13 @@ import { Save, X } from "lucide-react";
 import {
   portsForCountry,
   shipmentCountries,
-  shipmentFieldGroups,
-  shipmentSections,
+  shipmentRegisterFieldLabel,
+  shipmentRegisterSections,
   shipmentTerms,
   shipmentWays,
   type ShipmentColumn,
   type ShipmentRecord,
+  type ShipmentRegisterKind,
   type ShipmentValues,
   type ShipmentWay,
 } from "@/lib/shipment-register";
@@ -109,6 +110,7 @@ function ShipmentPortFields({
 }
 
 export function ShipmentRegisterForm({
+  register = "international",
   initial,
   entities,
   busy,
@@ -116,6 +118,7 @@ export function ShipmentRegisterForm({
   onClose,
   onSave,
 }: {
+  register?: ShipmentRegisterKind;
   initial?: ShipmentRecord;
   entities: ShipmentEntity[];
   busy: boolean;
@@ -124,6 +127,10 @@ export function ShipmentRegisterForm({
   onSave: (input: ShipmentEntry) => void;
 }) {
   const { tr } = useI18n();
+  const exportRegister = register === "international";
+  const labels = exportRegister
+    ? { create: "shipment.new", edit: "shipment.edit", detail: "shipment.details" } as const
+    : { create: "shipment.courier.new", edit: "shipment.courier.edit", detail: "shipment.courier.details" } as const;
   const [values, setValues] = useState<ShipmentValues>(initial?.values ?? {});
   const [ways, setWays] = useState<ShipmentWay[]>(initial?.ways ?? []);
   const [originCountry, setOriginCountry] = useState(
@@ -159,16 +166,8 @@ export function ShipmentRegisterForm({
     <form className={styles.entry} onSubmit={submit}>
       <div className={styles.bar}>
         <div>
-          <h2>
-            {tr(
-              initial
-                ? readOnly
-                  ? "shipment.details"
-                  : "shipment.edit"
-                : "shipment.new",
-            )}
-          </h2>
-          {initial?.values.E && <p>{initial.values.E}</p>}
+          <h2>{tr(initial ? readOnly ? labels.detail : labels.edit : labels.create)}</h2>
+          {initial && <p>{initial.values.E || (!exportRegister && initial.values.Q)}</p>}
         </div>
         <button type="button" className={styles.secondary} onClick={onClose}>
           <X size={16} />
@@ -204,16 +203,16 @@ export function ShipmentRegisterForm({
         </details>
       )}
       <fieldset disabled={busy || readOnly} className={styles.entrySections}>
-        {shipmentSections.map((section, index) => (
+        {shipmentRegisterSections(register).map(({ label: sectionLabel, fields }, index) => (
           <details
             className={styles.group}
             open={index < 2 || undefined}
-            key={section}
+            key={sectionLabel}
           >
-            <summary>{tr(`shipment.section.${section}`)}</summary>
+            <summary>{tr(sectionLabel)}</summary>
             <div className={styles.formGrid}>
-              {shipmentFieldGroups[section].map(([column, , kind]) => {
-                const label = tr(`shipment.field.${column}`);
+              {fields.map(([column, , kind]) => {
+                const label = tr(shipmentRegisterFieldLabel(register, column));
                 if (column === "K")
                   return (
                     <fieldset className={styles.wayField} key={column}>
@@ -257,7 +256,7 @@ export function ShipmentRegisterForm({
                       </select>
                     </label>
                   );
-                if (column === "L")
+                if (exportRegister && column === "L")
                   return (
                     <div className={styles.routeLocations} key={column}>
                       <ShipmentPortFields
@@ -285,7 +284,7 @@ export function ShipmentRegisterForm({
                       />
                     </div>
                   );
-                if (column === "M" || column === "N") return null;
+                if (exportRegister && (column === "M" || column === "N")) return null;
                 if (kind === "derived")
                   return (
                     <label className={styles.field} key={column}>
@@ -305,7 +304,7 @@ export function ShipmentRegisterForm({
                       type={kind === "date" ? "date" : "text"}
                       inputMode={kind === "number" ? "decimal" : undefined}
                       maxLength={kind === "number" ? 26 : 250}
-                      required={(column === "A" || column === "E") && (!initial?.source || !!initial.values[column])}
+                      required={(column === "A" || (exportRegister && column === "E")) && (!initial?.source || !!initial.values[column])}
                       value={values[column] ?? ""}
                       onChange={(event) => set(column, event.target.value)}
                     />
@@ -318,7 +317,7 @@ export function ShipmentRegisterForm({
       </fieldset>
       {!readOnly && (
         <div className={styles.entryFooter}>
-          <small>{tr("shipment.required")}</small>
+          <small>{tr(exportRegister ? "shipment.required" : "shipment.courier.required")}</small>
           <button className={styles.primary} disabled={busy}>
             <Save size={16} />
             {tr("shipment.save")}

@@ -2,15 +2,57 @@
 
 import { integerAxis } from "@/lib/chart-axis";
 import { useRef } from "react";
-import { weekLabel, type pipelineMovement } from "@/lib/pipeline";
+import { weekLabel } from "@/lib/pipeline";
+import type { pipelineProjectMovement } from "@/lib/pipeline-projects";
 import { ChartMark } from "./chart-interaction";
 import { GraphicCard } from "./graphic-card";
 import { useI18n } from "./i18n-provider";
 import { ChartWorkbookExport } from "./chart-workbook-export";
 import { useWorkbookGroup } from "./use-workbook-group";
+import styles from "./commercial.module.css";
 
+type TrendAmount = { label: string; color: string; kEUR: number | null };
+
+export function usePipelineTrendAmounts(
+  amounts: readonly TrendAmount[],
+  week: string,
+) {
+  const { tr, locale } = useI18n();
+  const title = tr("pipeline.estimated");
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const values = amounts.map(({ label, color, kEUR }) => ({
+    label,
+    color,
+    amount: kEUR === null ? "—" : number.format(kEUR),
+  }));
+  const heading = `${title} · ${weekLabel(week).split(" · ")[1]}`;
+  return {
+    summary: (
+      <div className={styles.trendAmounts} role="group" aria-label={title}>
+        <span>{heading}</span>
+        {values.map(({ label, color, amount }) => (
+          <span key={label}>
+            <span
+              className={styles.trendSwatch}
+              style={{ backgroundColor: color }}
+              aria-hidden="true"
+            />
+            {label} <strong>{amount}</strong>
+          </span>
+        ))}
+      </div>
+    ),
+    description: [
+      heading,
+      ...values.map(({ label, amount }) => `${label} ${amount}`),
+    ].join(" · "),
+  };
+}
+
+type Movement = ReturnType<typeof pipelineProjectMovement>;
 type TrendProps = {
-  series: ReturnType<typeof pipelineMovement>["trend"];
+  series: Movement["trend"];
+  income: Pick<Movement["income"], "ytdAdded" | "ytdLost">;
   context: string;
 };
 
@@ -28,7 +70,7 @@ export function PipelineTrend(props: TrendProps) {
   );
 }
 
-function TrendChart({ series, context }: TrendProps) {
+function TrendChart({ series, income, context }: TrendProps) {
   const { tr, locale } = useI18n();
   const number = new Intl.NumberFormat(locale);
   const { max, ticks } = integerAxis(
@@ -40,15 +82,32 @@ function TrendChart({ series, context }: TrendProps) {
       : Math.round(54 + (i * 715) / (series.length - 1));
   const y = (value: number) => Math.round(221 - (value * 189) / max);
   const lines = [
-    { key: "added", label: tr("pipeline.cumulativeAdded"), color: "#256655" },
-    { key: "lost", label: tr("pipeline.cumulativeLost"), color: "#aa5654" },
+    {
+      key: "added",
+      label: tr("pipeline.cumulativeAdded"),
+      color: "#256655",
+      kEUR: income.ytdAdded.kEUR,
+    },
+    {
+      key: "lost",
+      label: tr("pipeline.cumulativeLost"),
+      color: "#aa5654",
+      kEUR: income.ytdLost.kEUR,
+    },
   ] as const;
+  const { summary, description } = usePipelineTrendAmounts(
+    lines,
+    series[series.length - 1].week,
+  );
+  const note = tr("pipeline.eventsNote");
   const stride = Math.ceil(series.length / 7);
   return (
     <GraphicCard
       title={tr("pipeline.cumulative")}
       context={context}
-      note={tr("pipeline.eventsNote")}
+      note={note}
+      summary={summary}
+      exportNote={`${description}. ${note}`}
       height={280}
       exportTable={{
         columns: [

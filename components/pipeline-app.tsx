@@ -482,7 +482,11 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   asOf={asOf}
                   context={chartContext}
                 />
-                <PipelineTrend series={movement.trend} context={chartContext} />
+                <PipelineTrend
+                  series={movement.trend}
+                  income={movement.income}
+                  context={chartContext}
+                />
               </>
             )}
             {section === "by-salesperson" && (

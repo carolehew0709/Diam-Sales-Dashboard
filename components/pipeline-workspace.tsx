@@ -196,16 +196,7 @@ export function ExpectedClose({ rows }: { rows: Opportunity[] }) {
                   ...months.map(({ key }) => {
                     const bucket = byMonth.get(key);
                     const value = bucket ? forecast(bucket) : null;
-                    return bucket ? (
-                      <span className={styles.tableStack}>
-                        <strong>{bucket.length}</strong>
-                        <span>
-                          {value === null ? "—" : `${amount(value)} kEUR`}
-                        </span>
-                      </span>
-                    ) : (
-                      "—"
-                    );
+                    return value === null ? "—" : `${amount(value)} kEUR`;
                   }),
                 ],
               };

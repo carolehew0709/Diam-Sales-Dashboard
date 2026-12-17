@@ -365,7 +365,7 @@
   "pipeline.section.sourceImport": "Data sources and import",
   "pipeline.detail.year": "Year",
   "pipeline.detail.expectedClose": "Expected close month by Sales Team",
-  "pipeline.detail.closeBasis": "Each month shows opportunities and forecast from expected income for the selected sources. Expected close dates are missing for {count} opportunities.",
+  "pipeline.detail.closeBasis": "Each month shows expected income in kEUR. Expected close dates are missing for {count} opportunities.",
   "pipeline.detail.people": "Salesperson pipeline",
   "pipeline.detail.customers": "Customer pipeline",
   "pipeline.detail.brands": "Brand pipeline",

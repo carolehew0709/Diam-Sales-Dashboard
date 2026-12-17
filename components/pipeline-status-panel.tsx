@@ -13,6 +13,7 @@ import { GraphicCard } from "./graphic-card";
 import { ChartMark } from "./chart-interaction";
 import { useWorkbookGroup } from "./use-workbook-group";
 import { PipelineStageTeamTable } from "./pipeline-workspace";
+import { usePipelineTrendAmounts } from "./pipeline-trend";
 import styles from "./commercial.module.css";
 
 export function PipelineStatusSummary({
@@ -93,16 +94,19 @@ function StatusTrend({
 }: Props & { period: PipelinePeriod; metric: "projects" | "kEUR" }) {
   const { tr, locale } = useI18n();
   const keys = ["active", "lost"];
-  const series = projectStatusTrend(
-    rows,
-    reference,
-    asOf,
-    period,
-    keys,
-    false,
-  );
+  const series = projectStatusTrend(rows, reference, asOf, period, keys, false);
   const label = (key: string) =>
     tr(`pipeline.status.${key as "active" | "lost"}`);
+  const latest = series[series.length - 1];
+  const { summary, description } = usePipelineTrendAmounts(
+    latest.values.map(({ key, kEUR }, index) => ({
+      label: label(key),
+      kEUR,
+      color: colors[index],
+    })),
+    latest.week,
+  );
+  const note = tr("pipeline.cohortNote");
   const title = tr("pipeline.statusTrendTitle", {
     name: tr("pipeline.weeklyStatus"),
     period: tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd"),
@@ -116,7 +120,9 @@ function StatusTrend({
     <GraphicCard
       title={title}
       context={`${context} · ${metric === "projects" ? tr("pipeline.projects") : "kEUR"}`}
-      note={tr("pipeline.cohortNote")}
+      note={note}
+      summary={summary}
+      exportNote={`${description}. ${note}`}
       height={285}
       exportTable={{
         columns: [

@@ -125,6 +125,7 @@ export function GraphicCard({
   notice,
   exportNote,
   headerAction,
+  summary,
 }: {
   title: string;
   context: string;
@@ -138,6 +139,7 @@ export function GraphicCard({
   notice?: string;
   exportNote?: string;
   headerAction?: ReactNode;
+  summary?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const plot = useRef<HTMLDivElement>(null);
@@ -169,6 +171,7 @@ export function GraphicCard({
       </div>
       <p className="graphic-context">{context}</p>
       {notice && <p className="graphic-filter-note">{notice}</p>}
+      {summary}
       <div className="graphic-plot" ref={plot}>
         <svg
           ref={svg}

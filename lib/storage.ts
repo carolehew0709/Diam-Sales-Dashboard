@@ -1,3 +1,4 @@
+import type { DomesticFreightData } from "./domestic-freight";
 import { ensureGovernance } from "./governance";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -58,7 +59,8 @@ function initial(): Store {
 export interface StorageAdapter {
   read(): Promise<Store>;
   readUsers(): Promise<User[]>;
-  readDomesticFreight(): Promise<NonNullable<Store["domesticFreight"]>>;
+  readShipmentRegister(): Promise<NonNullable<Store["shipmentRegister"]>>;
+  readDomesticFreight(): Promise<DomesticFreightData>;
   hasEngineeringPhoto(
     teamId: EngineeringTeamId,
     rowId: string,
@@ -78,9 +80,14 @@ async function fileRead() {
   }
 }
 export const fileAdapter: StorageAdapter = {
+  readShipmentRegister: async () => {
+    await queue;
+    return (await fileRead()).shipmentRegister ?? [];
+  },
   readDomesticFreight: async () => {
     await queue;
-    return (await fileRead()).domesticFreight ?? [];
+    const state = await fileRead();
+    return { sources: state.domesticFreight ?? [], entries: state.domesticFreightEntries ?? [] };
   },
   readUsers: async () => {
     await queue;
@@ -131,12 +138,22 @@ async function database() {
   return pool;
 }
 export const postgresAdapter: StorageAdapter = {
+  readShipmentRegister: async () => {
+    const db = await database();
+    const result = await db.query<{ records: Store["shipmentRegister"] }>(
+      "SELECT payload -> 'shipmentRegister' AS records FROM diam_dashboard_state WHERE id=1",
+    );
+    return result.rows[0]?.records ?? [];
+  },
   readDomesticFreight: async () => {
     const db = await database();
-    const result = await db.query<{ sources: Store["domesticFreight"] }>(
-      "SELECT payload -> 'domesticFreight' AS sources FROM diam_dashboard_state WHERE id=1",
+    const result = await db.query<Partial<DomesticFreightData>>(
+      `SELECT payload -> 'domesticFreight' AS sources,
+              payload -> 'domesticFreightEntries' AS entries
+       FROM diam_dashboard_state WHERE id=1`,
     );
-    return result.rows[0]?.sources ?? [];
+    const data = result.rows[0];
+    return { sources: data?.sources ?? [], entries: data?.entries ?? [] };
   },
   readUsers: async () => {
     const db = await database();

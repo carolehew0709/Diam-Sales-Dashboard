@@ -1,11 +1,32 @@
-import { api, currentUser } from "@/lib/auth";
-import { requireDomesticFreightAccess } from "@/lib/domestic-freight-service";
-import { storage } from "@/lib/storage";
+import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { canEditDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "@/lib/domestic-freight-service";
+import { storage, storageStatus } from "@/lib/storage";
 
 export async function GET() {
   return api(async () => {
     const user = await currentUser();
     requireDomesticFreightAccess(user);
-    return { sources: await storage.readDomesticFreight() };
+    return {
+      ...await storage.readDomesticFreight(),
+      writable: storageStatus().writable && canEditDomesticFreight(user),
+    };
+  });
+}
+
+export async function POST(request: Request) {
+  return api(async () => {
+    sameOrigin(request);
+    const user = await currentUser();
+    if (!canEditDomesticFreight(user)) throw new ApiError(403, "common.noAccess");
+    if (!storageStatus().writable) throw new ApiError(503, "shipment.storageUnavailable");
+    if (Number(request.headers.get("content-length")) > 8192)
+      throw new ApiError(413, "domesticFreight.invalid");
+    const input = await request.json().catch(() => null);
+    return storage.transaction((state) => {
+      const current = state.users.find(({ id }) => id === user.id);
+      if (!current || (current.sessionVersion ?? 1) !== (user.sessionVersion ?? 1))
+        throw new ApiError(401, "common.noAccess");
+      return { entry: saveDomesticFreight(state, current, input) };
+    });
   });
 }

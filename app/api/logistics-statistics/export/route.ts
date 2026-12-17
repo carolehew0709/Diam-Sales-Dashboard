@@ -17,7 +17,9 @@ export async function GET(request: Request) {
     if (!canExportData(user)) throw new ApiError(403, "common.noAccess");
     const query = new URL(request.url).searchParams;
     const locale = query.get("locale");
-    const records = shipmentExportScope(await storage.read(), user, query);
+    const records = shipmentExportScope(
+      { shipmentRegister: await storage.readShipmentRegister() }, user, query,
+    );
     return new Response(
       new Uint8Array(
         await shipmentRegisterWorkbook(

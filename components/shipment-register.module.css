@@ -164,6 +164,15 @@
   font-weight: 700;
   font-size: 0.88rem;
 }
+.queryNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
+
 .muted {
   color: var(--muted);
   font-size: 0.84rem;

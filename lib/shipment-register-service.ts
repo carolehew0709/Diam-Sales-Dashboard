@@ -3,6 +3,7 @@ import { ApiError } from "./auth";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import {
+  emptyShipmentFilters,
   filterShipments,
   normalizeShipmentCountry,
   normalizeShipmentPort,
@@ -10,6 +11,7 @@ import {
   normalizeShipmentWays,
   shipmentDecimal,
   shipmentFields,
+  shipmentStatistics,
   shipmentTerms,
   shipmentWays,
   type ShipmentFilters,
@@ -49,18 +51,27 @@ export function requireShipmentAccess(user: User) {
     throw new ApiError(403, "common.noAccess");
 }
 
-export function shipmentWorkspace(state: Store, user: User) {
+type ShipmentRegisterState = Pick<Store, "shipmentRegister">;
+const historyPageSize = 20;
+
+export function shipmentWorkspace(
+  state: ShipmentRegisterState,
+  user: User,
+  filters: ShipmentFilters = emptyShipmentFilters,
+) {
   requireShipmentAccess(user);
   const scope = entities.filter((entity) => canView(user, entity));
   const permitted = new Set<string>(scope.map((entity) => entity.id));
   return {
-    records: (state.shipmentRegister ?? [])
-      .filter((record) => permitted.has(record.entityId))
-      .sort(
+    records: filterShipments(
+      (state.shipmentRegister ?? []).filter((record) => permitted.has(record.entityId)),
+      filters,
+    ).sort(
         (a, b) =>
           (b.values.A ?? "").localeCompare(a.values.A ?? "") ||
-          b.updatedAt.localeCompare(a.updatedAt),
-      ),
+          b.updatedAt.localeCompare(a.updatedAt) ||
+          a.id.localeCompare(b.id),
+    ),
     entities: scope.map((entity) => ({
       id: entity.id,
       code: entity.code,
@@ -182,12 +193,7 @@ export function publishShipmentRegister(
   return { added, alreadyPresent: analyzed.rows.length - added, duplicates: analyzed.duplicates };
 }
 
-export function shipmentExportScope(
-  state: Store,
-  user: User,
-  query: URLSearchParams,
-) {
-  const { records } = shipmentWorkspace(state, user);
+function shipmentQueryFilters(query: URLSearchParams): ShipmentFilters {
   const filters: ShipmentFilters = {
     entity: cleanText(query.get("entity") ?? "", 40),
     search: cleanText(query.get("search") ?? ""),
@@ -202,5 +208,35 @@ export function shipmentExportScope(
     throw new ApiError(400, "shipment.invalidDate");
   if (filters.way && !(shipmentWays as readonly string[]).includes(filters.way))
     throw new ApiError(400, "shipment.invalid");
-  return filterShipments(records, filters);
+  return filters;
+}
+
+export function shipmentHistoryPage(
+  state: ShipmentRegisterState,
+  user: User,
+  query: URLSearchParams,
+) {
+  const requestedPage = Number(query.get("page") ?? 1);
+  if (!Number.isSafeInteger(requestedPage) || requestedPage < 1)
+    throw new ApiError(400, "shipment.invalid");
+  const { records, entities } = shipmentWorkspace(state, user, shipmentQueryFilters(query));
+  const pageCount = Math.max(1, Math.ceil(records.length / historyPageSize));
+  const page = Math.min(requestedPage, pageCount);
+  const offset = (page - 1) * historyPageSize;
+  return {
+    entities,
+    records: records.slice(offset, offset + historyPageSize),
+    statistics: shipmentStatistics(records),
+    page,
+    pageCount,
+    pageSize: historyPageSize,
+  };
+}
+
+export function shipmentExportScope(
+  state: ShipmentRegisterState,
+  user: User,
+  query: URLSearchParams,
+) {
+  return shipmentWorkspace(state, user, shipmentQueryFilters(query)).records;
 }

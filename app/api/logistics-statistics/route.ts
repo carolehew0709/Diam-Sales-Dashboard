@@ -2,16 +2,20 @@ import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import {
   requireShipmentAccess,
   saveShipment,
-  shipmentWorkspace,
+  shipmentHistoryPage,
 } from "@/lib/shipment-register-service";
 import { storage, storageStatus } from "@/lib/storage";
 
-export async function GET() {
+export async function GET(request: Request) {
   return api(async () => {
     const user = await currentUser();
     requireShipmentAccess(user);
     return {
-      ...shipmentWorkspace(await storage.read(), user),
+      ...shipmentHistoryPage(
+        { shipmentRegister: await storage.readShipmentRegister() },
+        user,
+        new URL(request.url).searchParams,
+      ),
       writable: storageStatus().writable,
     };
   });

@@ -1,11 +1,10 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Download, FilePlus2, RefreshCw } from "lucide-react";
 import {
   emptyShipmentFilters,
-  filterShipments,
-  shipmentStatistics,
+  type shipmentStatistics,
   shipmentWays,
   type ShipmentFilters,
   type ShipmentRecord,
@@ -25,9 +24,14 @@ type WorkspaceData = {
   entities: ShipmentEntity[];
   records: ShipmentRecord[];
   writable: boolean;
+  statistics: ReturnType<typeof shipmentStatistics>;
+  page: number;
+  pageCount: number;
+  pageSize: number;
 };
+
+type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number };
 const endpoint = "/api/logistics-statistics";
-const pageSize = 20;
 const costKeys = [
   "localFreight",
   "internationalFreight",
@@ -49,43 +53,53 @@ function numberLabel(value: string | null) {
 export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode }) {
   const { tr, locale, display } = useI18n();
   const canExport = useContext(ExportAccess);
-  const [data, setData] = useState<WorkspaceData>();
-  const [filters, setFilters] = useState(emptyShipmentFilters);
+  const [query, setQuery] = useState<HistoryQuery>({ filters: emptyShipmentFilters, page: 1 });
+  const [loaded, setLoaded] = useState<{ query: HistoryQuery; data: WorkspaceData }>();
+  const [failure, setFailure] = useState<{ query: HistoryQuery; message: string }>();
+  const [slowQuery, setSlowQuery] = useState<HistoryQuery>();
   const [current, setCurrent] = useState<ShipmentRecord | "new">();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [page, setPage] = useState(1);
-  const records = useMemo(
-    () => filterShipments(data?.records ?? [], filters),
-    [data?.records, filters],
-  );
-  const stats = useMemo(() => shipmentStatistics(records), [records]);
-  const lastPage = Math.max(1, Math.ceil(records.length / pageSize));
-  const visiblePage = Math.min(page, lastPage);
+  const { filters } = query;
+  const data = loaded?.data;
+  const queryError = failure?.query === query ? failure.message : "";
+  const stale = loaded?.query !== query;
+  const loading = stale && !queryError;
   const exportUrl =
     endpoint + "/export?" + new URLSearchParams({ ...filters, locale });
 
   useEffect(() => {
     const controller = new AbortController();
-    freightRequest<WorkspaceData>(endpoint, undefined, controller.signal)
-      .then(setData)
-      .catch((reason) => {
-        if (!controller.signal.aborted) setError(freightError(reason));
-      });
-    return () => controller.abort();
-  }, []);
+    const search = new URLSearchParams({ ...query.filters, page: String(query.page) });
+    const slow = setTimeout(() => setSlowQuery(query), 2000);
+    const timeout = setTimeout(() => {
+      controller.abort();
+      setFailure({ query, message: "shipment.queryTimeout" });
+    }, 30000);
+    const start = setTimeout(() => {
+      freightRequest<WorkspaceData>(endpoint + "?" + search, undefined, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) setLoaded({ query, data: result });
+        })
+        .catch((reason) => {
+          if (!controller.signal.aborted) setFailure({ query, message: freightError(reason) });
+        })
+        .finally(() => {
+          clearTimeout(slow);
+          clearTimeout(timeout);
+        });
+    }, query.delay);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(slow);
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [query]);
 
-  async function refresh() {
-    setBusy(true);
-    setError("");
-    try {
-      setData(await freightRequest<WorkspaceData>(endpoint));
-    } catch (reason) {
-      setError(freightError(reason));
-    } finally {
-      setBusy(false);
-    }
+  function refresh() {
+    setQuery({ ...query, delay: 0 });
   }
 
   async function save(input: ShipmentEntry) {
@@ -93,26 +107,9 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
     setError("");
     setNotice("");
     try {
-      const { record } = await freightRequest<{ record: ShipmentRecord }>(
-        endpoint,
-        input,
-      );
-      setData(
-        (old) =>
-          old && {
-            ...old,
-            records: [
-              record,
-              ...old.records.filter(({ id }) => id !== record.id),
-            ].sort(
-              (a, b) =>
-                (b.values.A ?? "").localeCompare(a.values.A ?? "") ||
-                b.updatedAt.localeCompare(a.updatedAt),
-            ),
-          },
-      );
+      await freightRequest<{ record: ShipmentRecord }>(endpoint, input);
       setCurrent(undefined);
-      setPage(1);
+      setQuery((previous) => ({ filters: previous.filters, page: 1 }));
       setNotice("shipment.saved");
     } catch (reason) {
       setError(freightError(reason));
@@ -122,10 +119,33 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
   }
 
   function update(key: keyof ShipmentFilters, value: string) {
-    setFilters((previous) => ({ ...previous, [key]: value }));
-    setPage(1);
+    setQuery((previous) => ({
+      filters: { ...previous.filters, [key]: value },
+      page: 1,
+      delay: key === "search" ? 250 : 0,
+    }));
   }
-  const errorLabel = isMessageKey(error) ? tr(error) : display(error);
+
+  const formError = isMessageKey(error) ? tr(error) : display(error);
+  const queryErrorLabel = isMessageKey(queryError) ? tr(queryError) : display(queryError);
+  const queryStatus = queryError ? (
+    <div className={`${styles.error} ${styles.queryNotice}`} role="alert">
+      <span>{queryErrorLabel} {data && tr("shipment.previousResults")}</span>
+      <button type="button" className={styles.secondary} onClick={refresh}>
+        {tr("common.retry")}
+      </button>
+    </div>
+  ) : loading ? (
+    <p className={styles.queryNotice} role="status">
+      {tr(slowQuery === query ? "shipment.querySlow" : "shipment.queryPending")}{" "}
+      {data && tr("shipment.previousResults")}
+    </p>
+  ) : data ? (
+    <p className={styles.queryNotice} role="status">
+      {tr("shipment.queryResults", { count: numberLabel(String(data.statistics.count)) })}
+    </p>
+  ) : null;
+
   const showRecord = (record: ShipmentRecord) => {
     setCurrent(record);
     setError("");
@@ -144,8 +164,8 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
           <button
             type="button"
             className={styles.secondary}
-            disabled={busy || !!current}
-            onClick={() => void refresh()}
+            disabled={busy || !!current || loading}
+            onClick={refresh}
           >
             <RefreshCw size={16} />
             {tr("freight.refresh")}
@@ -171,7 +191,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
       {tabs}
       {error && (
         <p role="alert" className={styles.error}>
-          {errorLabel}
+          {formError}
         </p>
       )}
       {notice && (
@@ -179,7 +199,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
           {isMessageKey(notice) ? tr(notice) : notice}
         </p>
       )}
-      {!data && !error && <p role="status">{tr("freight.loading")}</p>}
+      {!data && queryStatus}
       {data && current && (
         <ShipmentRegisterForm
           key={current === "new" ? current : current.id}
@@ -253,16 +273,18 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                 />
               </label>
             </div>
+            {queryStatus}
           </section>
 
           <section
             aria-label={tr("shipment.summary")}
+            aria-busy={loading}
             className={styles.metrics}
           >
             {(["count", "pieces", "volume"] as const).map((key) => (
               <div className={styles.metric} key={key}>
                 <span>{tr(`shipment.${key}`)}</span>
-                <strong>{numberLabel(stats[key]?.toString() ?? null)}</strong>
+                <strong>{numberLabel(data.statistics[key]?.toString() ?? null)}</strong>
               </div>
             ))}
           </section>
@@ -271,7 +293,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
             <section className={styles.panel}>
               <h2>{tr("shipment.field.K")}</h2>
               <dl className={styles.breakdown}>
-                {stats.ways.map(([way, count]) => (
+                {data.statistics.ways.map(([way, count]) => (
                   <div key={way}>
                     <dt>{way}</dt>
                     <dd>{numberLabel(String(count))}</dd>
@@ -282,9 +304,9 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
             </section>
             <section className={styles.panel}>
               <h2>{tr("shipment.field.M")}</h2>
-              {stats.destinations.length ? (
+              {data.statistics.destinations.length ? (
                 <dl className={styles.breakdown}>
-                  {stats.destinations.map(([country, count]) => (
+                  {data.statistics.destinations.map(([country, count]) => (
                     <div key={country}>
                       <dt>{country}</dt>
                       <dd>{numberLabel(String(count))}</dd>
@@ -301,24 +323,24 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                 {costKeys.map((key) => (
                   <div key={key}>
                     <dt>{tr(`shipment.${key}`)}</dt>
-                    <dd>{numberLabel(stats[key])}</dd>
+                    <dd>{numberLabel(data.statistics[key])}</dd>
                   </div>
                 ))}
               </dl>
             </section>
           </div>
 
-          <section className={styles.panel}>
+          <section className={styles.panel} aria-busy={loading}>
             <div className={styles.bar}>
               <h2>{tr("shipment.register")}</h2>
-              {canExport && records.length > 0 && (
+              {canExport && !stale && data.records.length > 0 && (
                 <a className={styles.secondary} href={exportUrl}>
                   <Download size={16} />
                   {tr("freight.downloadExcel")}
                 </a>
               )}
             </div>
-            {records.length ? (
+            {data.records.length ? (
               <div
                 className={styles.tableWrap}
                 tabIndex={0}
@@ -337,12 +359,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                     </tr>
                   </thead>
                   <tbody>
-                    {records
-                      .slice(
-                        (visiblePage - 1) * pageSize,
-                        visiblePage * pageSize,
-                      )
-                      .map((record) => (
+                    {data.records.map((record) => (
                         <tr key={record.id}>
                           <td>
                             {data.entities.find(
@@ -354,6 +371,7 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
                               {column === "E" ? (
                                 <button
                                   className={styles.recordLink}
+                                  disabled={stale}
                                   onClick={() => showRecord(record)}
                                 >
                                   {record.values.E || tr("shipment.noInvoice")}
@@ -372,24 +390,24 @@ export default function ShipmentRegisterWorkspace({ tabs }: { tabs: ReactNode })
             ) : (
               <p className={styles.muted}>{tr("shipment.empty")}</p>
             )}
-            {lastPage > 1 && (
+            {data.pageCount > 1 && (
               <div className={styles.pagination}>
                 <button
                   type="button"
                   className={styles.secondary}
-                  disabled={visiblePage === 1}
-                  onClick={() => setPage(visiblePage - 1)}
+                  disabled={stale || data.page === 1}
+                  onClick={() => setQuery({ filters, page: data.page - 1 })}
                 >
                   {tr("shipment.previous")}
                 </button>
                 <span>
-                  {visiblePage} / {lastPage}
+                  {data.page} / {data.pageCount}
                 </span>
                 <button
                   type="button"
                   className={styles.secondary}
-                  disabled={visiblePage === lastPage}
-                  onClick={() => setPage(visiblePage + 1)}
+                  disabled={stale || data.page === data.pageCount}
+                  onClick={() => setQuery({ filters, page: data.page + 1 })}
                 >
                   {tr("shipment.next")}
                 </button>

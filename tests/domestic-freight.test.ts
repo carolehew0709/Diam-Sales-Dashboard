@@ -3,7 +3,7 @@ import test from "node:test";
 import XLSX from "xlsx";
 import { domesticFreightMonth, domesticFreightTotal } from "../lib/domestic-freight";
 import { analyzeDomesticFreight } from "../lib/domestic-freight-import";
-import { publishDomesticFreight, requireDomesticFreightAccess } from "../lib/domestic-freight-service";
+import { publishDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "../lib/domestic-freight-service";
 import { canAccessDepartment } from "../lib/permissions";
 import type { Store, User } from "../lib/types";
 
@@ -65,6 +65,35 @@ test("domestic freight uses the Logistics Statistics module and is restricted to
   ]) {
     assert.throws(() => requireDomesticFreightAccess(account), { status: 403 });
   }
+});
+
+test("manual domestic entries validate cents, use DDC edit permissions and keep a versioned audit trail", () => {
+  const sheet = analyzeDomesticFreight(file, fixture(), 2026, "lalamove");
+  const state = { audit: [], domesticFreight: [{ ...sheet, publishedAt: "", publishedBy: "" }] } as unknown as Store;
+  const input = {
+    id: "827f6aa7-8a63-401e-874f-494a4db2ecf1",
+    version: 0,
+    category: "lalamove",
+    year: 2026,
+    date: "",
+    job: "0000027",
+    origin: "Shenzhen",
+    destination: "Guangzhou",
+    amount: "-12.30",
+  };
+  const viewer: User = { ...user, role: "viewer", permissions: { ddc: ["view"] } };
+  assert.throws(() => saveDomesticFreight(state, viewer, input), { status: 403 });
+  assert.throws(() => saveDomesticFreight(state, user, { ...input, amount: "1.001" }), { status: 400 });
+  assert.throws(() => saveDomesticFreight(state, user, { ...input, date: "2026-02-30" }), { status: 400 });
+  const created = saveDomesticFreight(state, user, input);
+  assert.equal(created.cents, -1230);
+  assert.equal(created.job, "0000027");
+  assert.deepEqual(saveDomesticFreight(state, user, input), created);
+  assert.equal(state.audit.length, 1);
+  assert.throws(() => saveDomesticFreight(state, user, { ...input, amount: "7" }), { status: 409 });
+  assert.equal(saveDomesticFreight(state, user, { ...input, version: 1, amount: "0" }).cents, 0);
+  assert.equal(state.domesticFreightEntries?.length, 1);
+  assert.equal(domesticFreightTotal(state.domesticFreight![0]), 12037);
 });
 
 test("publishing requires publish access and replaces only the same category and year", () => {

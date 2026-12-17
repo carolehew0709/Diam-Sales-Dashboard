@@ -10,6 +10,15 @@ export type DomesticFreightRow = {
   destination: string;
 };
 
+export type DomesticFreightEntry = Omit<DomesticFreightRow, "sourceRow"> & {
+  id: string;
+  version: number;
+  year: number;
+  category: DomesticFreightCategory;
+};
+
+export type DomesticFreightInput = Omit<DomesticFreightEntry, "cents"> & { amount: string };
+
 export type DomesticFreightSource = {
   year: number;
   category: DomesticFreightCategory;
@@ -30,6 +39,11 @@ export type DomesticFreightSource = {
 export type PublishedDomesticFreight = DomesticFreightSource & {
   publishedAt: string;
   publishedBy: string;
+};
+
+export type DomesticFreightData = {
+  sources: PublishedDomesticFreight[];
+  entries: DomesticFreightEntry[];
 };
 
 export function domesticFreightTotal(source: DomesticFreightSource) {

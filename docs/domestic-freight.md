@@ -2,6 +2,12 @@
 
 Logistics → Logistics Statistics → Domestic Freight Costs is the internal DDC annual expense report. The module and the API require Logistics Statistics access and DDC view. The external freight quotation portal uses its separate accounts and data. The International Exports and Domestic Freight Costs tabs share Logistics Statistics access. The dashboard presents published amounts in RMB with category totals, source coverage and searchable detail. Domestic freight has its own storage collection.
 
+## Manual registration
+
+Use **New domestic freight entry** to register the expense category, reporting year, shipment date, job number, origin, destination and RMB amount. The year, category and amount are required. The amount uses cents and accepts zero or a negative adjustment. An account needs DDC Edit to create or edit a manual entry.
+
+Annual and filtered detail totals include manual entries alongside published workbook amounts. The monthly statement table uses the original reconciled monthly figures. Manual entries have their own audit trail and use record versions when editing. Publishing a later workbook leaves manual entries available.
+
 ## Aligned workbook contract
 
 | Category | Detail sheet | Amount | Monthly statement |

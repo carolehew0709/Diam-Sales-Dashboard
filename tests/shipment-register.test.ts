@@ -15,6 +15,7 @@ import {
   requireShipmentAccess,
   saveShipment,
   shipmentExportScope,
+  shipmentHistoryPage,
   shipmentWorkspace,
 } from "../lib/shipment-register-service";
 import { shipmentRegisterWorkbook } from "../lib/shipment-register-export";
@@ -159,6 +160,32 @@ test("saves scoped registrations, rejects stale updates and counts each shipment
     shipmentExportScope(store, editor, new URLSearchParams({ way: "BY SEA" })),
     [],
   );
+});
+
+test("history pages keep full filtered totals and cannot widen entity access", () => {
+  const store = state();
+  store.shipmentRegister = Array.from({ length: 47 }, (_, index) => ({
+    id: String(index).padStart(3, "0"),
+    entityId: index === 46 ? "ddi" : "ddc",
+    ways: ["BY AIR"],
+    updatedAt: "2026-12-01T00:00:00Z",
+    version: 1,
+    values: { A: "2026-11-24", E: String(index), H: index < 25 || index === 46 ? "Target" : "Other", AA: "0.1" },
+  }));
+  const query = new URLSearchParams({ from: "2026-11-01", way: "BY AIR", search: "target" });
+  const first = shipmentHistoryPage(store, editor, query);
+  assert.equal(first.records.length, 20);
+  assert.equal(first.pageCount, 2);
+  assert.equal(first.statistics.count, 25);
+  assert.equal(first.statistics.volume, "2.5");
+  query.set("page", "99");
+  const second = shipmentHistoryPage(store, editor, query);
+  assert.equal(second.page, 2);
+  assert.deepEqual(second.records.map(({ id }) => id), ["020", "021", "022", "023", "024"]);
+  assert.deepEqual(second.statistics, first.statistics);
+  assert.equal(shipmentExportScope(store, editor, query).length, 25);
+  query.set("entity", "ddi");
+  assert.deepEqual(shipmentHistoryPage(store, editor, query).records, []);
 });
 
 test("loading port uses an optional origin country while legacy text remains editable", () => {

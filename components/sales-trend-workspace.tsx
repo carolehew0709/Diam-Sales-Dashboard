@@ -33,10 +33,12 @@ const categoryKeys: Record<string, MessageKey> = {
 function MonthlyDetailChart({
   source,
   selection,
+  approvedTeamBudgets,
   exportOnly = false,
 }: {
   source: Source;
   selection: MonthlyDetailFilters;
+  approvedTeamBudgets?: View["approvedTeamBudgets"];
   exportOnly?: boolean;
 }) {
   const { tr, display, locale } = useI18n();
@@ -49,6 +51,7 @@ function MonthlyDetailChart({
           <MonthlyDetailChart
             source={source}
             selection={selection}
+            approvedTeamBudgets={approvedTeamBudgets}
             exportOnly
           />
         ),
@@ -82,6 +85,24 @@ function MonthlyDetailChart({
   const evidence = `${source.sourceFile} · ${source.details.sourceSheet}!${source.details.sourceRange}`;
   if (finance) {
     const title = tr("monthlyDetail.financeTitle", { year: selection.year });
+    const approved =
+      !selection.category && !selection.subgroup && !selection.customer
+        ? approvedTeamBudgets?.find(({ year }) => year === selection.year)
+        : undefined;
+    const approvedAmount = selection.team
+      ? approved?.rows.find(({ name }) => name === selection.team)?.budget
+      : approved?.total;
+    const budget =
+      approvedAmount === undefined
+        ? {
+            label: tr("monthlyDetail.annualSourceBudget"),
+            value: finance.budget,
+          }
+        : {
+            label: tr("teamActual.approvedBudget"),
+            value: approvedAmount,
+            format: "#,##0.###",
+          };
     const summary = [
       {
         label: cutoff
@@ -89,9 +110,16 @@ function MonthlyDetailChart({
           : tr("monthlyDetail.annualActual"),
         value: finance.actual,
       },
-      { label: tr("monthlyDetail.annualSourceBudget"), value: finance.budget },
+      budget,
       { label: tr("target.annual"), value: finance.annualTarget },
     ];
+    const exactAmount = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 3,
+    });
+    const summaryText = (value: number | null, format?: string, digits = 0) =>
+      format && value !== null
+        ? exactAmount.format(value)
+        : salesNumber(value, locale, digits);
     const hasActualPeriod = finance.actualThroughMonth !== null;
     const monthLabels = hasActualPeriod
       ? [
@@ -105,7 +133,20 @@ function MonthlyDetailChart({
       year: "numeric",
       timeZone: "UTC",
     });
-    const note = tr("monthlyDetail.financeSourceNote", { source: evidence });
+    const approvalNote =
+      approvedAmount === undefined
+        ? ""
+        : tr("teamActual.approvedBudgetNote", { year: selection.year });
+    const note = [
+      tr("monthlyDetail.financeSourceNote", { source: evidence }),
+      approvalNote,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const exportNote =
+      approvedAmount === undefined
+        ? undefined
+        : `${note} ${budget.label} ${exactAmount.format(approvedAmount)} kEUR.`;
     const points = finance.points.map((point) => ({
       monthly: hasActualPeriod ? point.actual : point.target,
       ytd: hasActualPeriod ? point.cumulativeActual : point.cumulativeTarget,
@@ -120,11 +161,11 @@ function MonthlyDetailChart({
     return (
       <div ref={root} data-monthly-detail-chart>
         <dl className={styles.financeSummary} aria-label={title}>
-          {summary.map(({ label, value }) => (
+          {summary.map(({ label, value, format }) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>
-                {salesNumber(value, locale)} <small>kEUR</small>
+                {summaryText(value, format)} <small>kEUR</small>
               </dd>
             </div>
           ))}
@@ -133,15 +174,16 @@ function MonthlyDetailChart({
           title={title}
           context={context}
           note={note}
+          exportNote={exportNote}
           height={395}
           exportTable={{
             columns: [
               { label: tr("monthlyDetail.period") },
-              ...[...monthLabels, ...summary.map(({ label }) => label)].map(
-                (label) => ({
-                  label: `${label} (kEUR)`,
-                }),
-              ),
+              ...monthLabels.map((label) => ({ label: `${label} (kEUR)` })),
+              ...summary.map(({ label, format }) => ({
+                label: `${label} (kEUR)`,
+                format,
+              })),
               { label: tr("common.source") },
             ],
             rows: [
@@ -154,7 +196,7 @@ function MonthlyDetailChart({
                 String(selection.year),
                 ...monthLabels.map(() => null),
                 ...summary.map(({ value }) => value),
-                evidence,
+                approvalNote ? `${evidence} · ${approvalNote}` : evidence,
               ],
             ],
             summaryRows: [finance.points.length],
@@ -173,8 +215,8 @@ function MonthlyDetailChart({
                 <tbody>
                   <tr>
                     <td>{selection.year}</td>
-                    {summary.map(({ label, value }) => (
-                      <td key={label}>{salesNumber(value, locale, 2)}</td>
+                    {summary.map(({ label, value, format }) => (
+                      <td key={label}>{summaryText(value, format, 2)}</td>
                     ))}
                   </tr>
                 </tbody>
@@ -352,6 +394,7 @@ function TeamCustomerMonthlySales({
   }, [query, key]);
   const current = response?.key === key ? response : undefined,
     source = current?.view?.source;
+  const approvedTeamBudgets = current?.view?.approvedTeamBudgets;
   const years = source ? monthlyDetailYears(source.details) : [];
   const effectiveTeam = team === "all" ? selection.team : team;
   const effective = source
@@ -397,21 +440,24 @@ function TeamCustomerMonthlySales({
     if (field === "subgroup" || field === "customer")
       before.category = effective.category;
     if (field === "customer") before.subgroup = effective.subgroup;
-    return [
-      ...new Set(
-        monthlyDetailRows(source.details, before)
-          .map((r) =>
-            field === "team"
-              ? r.team || "__unassigned__"
-              : field === "category"
-                ? r.path[0]
-                : field === "subgroup"
-                  ? (r.path[1] ?? "")
-                  : r.name,
-          )
-          .filter(Boolean),
-      ),
-    ].sort();
+    const labels = monthlyDetailRows(source.details, before)
+      .map((r) =>
+        field === "team"
+          ? r.team || "__unassigned__"
+          : field === "category"
+            ? r.path[0]
+            : field === "subgroup"
+              ? (r.path[1] ?? "")
+              : r.name,
+      )
+      .filter(Boolean);
+    if (field === "team") {
+      const approved = approvedTeamBudgets?.find(
+        ({ year }) => year === effective.year,
+      );
+      labels.push(...(approved?.rows.map(({ name }) => name) ?? []));
+    }
+    return [...new Set(labels)].sort();
   };
   return (
     <div
@@ -492,7 +538,11 @@ function TeamCustomerMonthlySales({
                 ),
             )}
           </div>
-          <MonthlyDetailChart source={source} selection={effective} />
+          <MonthlyDetailChart
+            source={source}
+            selection={effective}
+            approvedTeamBudgets={approvedTeamBudgets}
+          />
         </>
       )}
     </div>

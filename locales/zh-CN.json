@@ -1688,6 +1688,8 @@
   "teamTrend.actualSource": "实际 Sales 来源",
   "teamTrend.prospectSource": "Prospect 来源",
   "teamActual.budgetTitle": "团队年度预算及销售完成率",
+  "teamActual.approvedBudget": "已确认团队年度预算",
+  "teamActual.approvedBudgetNote": "FY{year} · 中国销售团队已确认的全年预算，适用于团队整体。",
   "teamActual.openDetail": "点击此行查看客户和品牌明细",
   "teamActual.detailTitle": "{team} · 客户和品牌明细",
   "teamActual.detailActuals": "开票客户销售及预算",

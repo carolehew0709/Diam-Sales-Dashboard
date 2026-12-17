@@ -22,113 +22,172 @@ export function TeamBudgetGraphic({
     snapshot: Dashboard;
   } | null>(null);
   const source = data.graphics.teamActuals;
-  if (!source) return null;
+  const approved = data.graphics.approvedTeamBudget;
+  if (!source && !approved) return null;
+  const actualSource =
+    approved && (source?.year !== approved.year || source.unavailable)
+      ? undefined
+      : source;
+  const actualsByTeam = new Map(
+    actualSource?.groups.map(({ name, sales }) => [name, sales]),
+  );
+  const groups = approved
+    ? approved.rows.map(({ name, budget }) => {
+        const sales = actualsByTeam.get(name) ?? null;
+        return {
+          name,
+          sales,
+          budget,
+          attainment: sales !== null && budget > 0 ? sales / budget : null,
+        };
+      })
+    : (source?.groups ?? []);
+  const approvedSales = groups.every(({ sales }) => sales !== null)
+    ? groups.reduce((sum, { sales }) => sum + (sales ?? 0), 0)
+    : null;
+  const total = {
+    name: tr(approved ? "graphics.total" : "team.all"),
+    sales: approved ? approvedSales : (source?.sales ?? null),
+    budget: approved?.total ?? source?.budget ?? null,
+    attainment: approved
+      ? approvedSales !== null && approved.total > 0
+        ? approvedSales / approved.total
+        : null
+      : (source?.attainment ?? null),
+  };
+  const rows = [...groups, total];
+  const showActuals = !approved || groups.some(({ sales }) => sales !== null);
+  const canOpenDetails = (name: string) =>
+    interactive && (!approved || actualsByTeam.has(name));
+  const budgetLabel = tr(
+    approved ? "teamActual.approvedBudget" : "teamActual.budget",
+  );
   const exact = (n: number | null) => salesNumber(n, locale, 2);
   const rounded = (n: number | null) => salesNumber(n, locale);
+  const budgetNumber = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 3,
+  });
+  const formatBudget = (value: number | null, digits = 0) =>
+    approved && value !== null
+      ? budgetNumber.format(value)
+      : salesNumber(value, locale, digits);
   const rate = (n: number | null, digits = 0) =>
     salesNumber(n, locale, digits, "percent");
-  const context = `${source.reportingWeek ? `W${source.reportingWeek} · ` : ""}${tr("teamActual.period", { year: source.year, month: String(source.month).padStart(2, "0") })} · ${display(data.filters.region)} · ${data.filters.bu === "all" ? tr("filters.allBU") : data.filters.bu} · ${data.filters.salesType === "all" ? tr("filters.allSales") : display(data.filters.salesType)} · ${data.filters.salesTeam === "all" ? tr("team.all") : data.filters.salesTeam} · kEUR`;
+  const period = actualSource
+    ? `${actualSource.reportingWeek ? `W${actualSource.reportingWeek} · ` : ""}${tr("teamActual.period", { year: actualSource.year, month: String(actualSource.month).padStart(2, "0") })}`
+    : String(approved?.year ?? data.filters.year);
+  const context = `${period} · ${display(data.filters.region)} · ${data.filters.bu === "all" ? tr("filters.allBU") : data.filters.bu} · ${data.filters.salesType === "all" ? tr("filters.allSales") : display(data.filters.salesType)} · ${data.filters.salesTeam === "all" ? tr("team.all") : data.filters.salesTeam} · kEUR`;
   const max = Math.max(
     1,
-    ...source.groups.flatMap((row) => [row.sales, row.budget]),
+    ...groups.flatMap((row) => [row.sales ?? 0, row.budget]),
   );
   const reconciliation =
-    source.excludedDdcGroup && source.sales !== null
+    actualSource?.excludedDdcGroup && actualSource.sales !== null
       ? tr("teamActual.reconciliation", {
-          source: source.sourceSales!.toLocaleString(undefined, {
+          source: actualSource.sourceSales!.toLocaleString(undefined, {
             maximumFractionDigits: 3,
           }),
-          excluded: source.excludedDdcGroup.toLocaleString(undefined, {
+          excluded: actualSource.excludedDdcGroup.toLocaleString(undefined, {
             maximumFractionDigits: 3,
           }),
-          reported: source.sales.toLocaleString(undefined, {
+          reported: actualSource.sales.toLocaleString(undefined, {
             maximumFractionDigits: 3,
           }),
         })
       : "";
-  const note = `${reconciliation} ${tr(source.unavailable ? "teamActual.unavailable" : "teamActual.rule")} ${source.sourceFile} · ${source.sourceSheet}`;
+  const evidence = actualSource
+    ? `${actualSource.sourceFile} · ${actualSource.sourceSheet}`
+    : "";
+  const note = [
+    reconciliation,
+    approved
+      ? tr("teamActual.approvedBudgetNote", { year: approved.year })
+      : tr(source?.unavailable ? "teamActual.unavailable" : "teamActual.rule"),
+    evidence,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const budgetX = showActuals ? 718 : 786;
   return (
     <>
       <GraphicCard
         className={`team-actual-budget ${styles.teamBudget}`}
-        title={tr("teamActual.budgetTitle")}
+        title={approved ? budgetLabel : tr("teamActual.budgetTitle")}
         context={context}
         note={note}
-        height={Math.max(220, source.groups.length * 45 + 80)}
+        height={Math.max(220, groups.length * 45 + 80)}
         exportTable={{
           columns: [
             { label: tr("team.label") },
-            { label: tr("teamActual.sales") + " (kEUR)" },
-            { label: tr("teamActual.budget") + " (kEUR)" },
-            { label: tr("teamActual.attainment"), format: "0.0%" },
+            ...(showActuals
+              ? [{ label: tr("teamActual.sales") + " (kEUR)" }]
+              : []),
+            {
+              label: budgetLabel + " (kEUR)",
+              format: approved ? "#,##0.000" : undefined,
+            },
+            ...(showActuals
+              ? [{ label: tr("teamActual.attainment"), format: "0.0%" }]
+              : []),
           ],
-          rows: [
-            ...source.groups.map((r) => [
-              r.name,
-              r.sales,
-              r.budget,
-              r.attainment,
-            ]),
-            [tr("team.all"), source.sales, source.budget, source.attainment],
-          ],
-          summaryRows: [source.groups.length],
+          rows: rows.map(({ name, sales, budget, attainment }) =>
+            showActuals ? [name, sales, budget, attainment] : [name, budget],
+          ),
+          summaryRows: [groups.length],
         }}
         table={
           <table className="bu-table">
             <thead>
               <tr>
                 <th>{tr("team.label")}</th>
-                <th>{tr("teamActual.sales")}</th>
-                <th>{tr("teamActual.budget")}</th>
-                <th>{tr("teamActual.attainment")}</th>
+                {showActuals && <th>{tr("teamActual.sales")}</th>}
+                <th>{budgetLabel}</th>
+                {showActuals && <th>{tr("teamActual.attainment")}</th>}
               </tr>
             </thead>
             <tbody>
-              {[
-                ...source.groups,
-                {
-                  name: tr("team.all"),
-                  sales: source.sales,
-                  budget: source.budget,
-                  attainment: source.attainment,
-                },
-              ].map((r) => (
+              {rows.map((r) => (
                 <tr key={r.name}>
                   <td>{r.name}</td>
-                  <td>{exact(r.sales)}</td>
-                  <td>{exact(r.budget)}</td>
-                  <td>{rate(r.attainment, 2)}</td>
+                  {showActuals && <td>{exact(r.sales)}</td>}
+                  <td>{formatBudget(r.budget, 2)}</td>
+                  {showActuals && <td>{rate(r.attainment, 2)}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         }
       >
-        {source.groups.length ? (
+        {groups.length ? (
           <>
             <g fontSize="11" fontWeight="600" fill="#706f67" textAnchor="end">
-              <text x="595" y="17">
-                {tr("teamActual.sales")}
-              </text>
-              <text x="718" y="17">
+              {showActuals && (
+                <text x="595" y="17">
+                  {tr("teamActual.sales")}
+                </text>
+              )}
+              <text x={budgetX} y="17">
                 {tr("metric.budget")}
               </text>
-              <text x="786" y="17">
-                %
-              </text>
+              {showActuals && (
+                <text x="786" y="17">
+                  %
+                </text>
+              )}
             </g>
-            {source.groups.map((r, i) => {
+            {groups.map((r, i) => {
+              const canOpenRow = canOpenDetails(r.name);
               return (
                 <g key={r.name}>
                   <ChartMark
                     color="#a77a35"
                     onActivate={
-                      interactive
+                      canOpenRow
                         ? () => setSelected({ team: r.name, snapshot: data })
                         : undefined
                     }
                     hit={
-                      interactive ? (
+                      canOpenRow ? (
                         <rect
                           x="0"
                           y={19 + i * 45}
@@ -140,22 +199,33 @@ export function TeamBudgetGraphic({
                     }
                     data={{
                       title: r.name,
-                      subtitle: interactive
+                      subtitle: canOpenRow
                         ? tr("teamActual.openDetail")
                         : undefined,
                       rows: [
+                        ...(showActuals
+                          ? [
+                              {
+                                label: tr("teamActual.sales"),
+                                value:
+                                  r.sales === null
+                                    ? "—"
+                                    : rounded(r.sales) + " kEUR",
+                              },
+                            ]
+                          : []),
                         {
-                          label: tr("teamActual.sales"),
-                          value: rounded(r.sales) + " kEUR",
+                          label: budgetLabel,
+                          value: formatBudget(r.budget) + " kEUR",
                         },
-                        {
-                          label: tr("teamActual.budget"),
-                          value: rounded(r.budget) + " kEUR",
-                        },
-                        {
-                          label: tr("teamActual.attainment"),
-                          value: rate(r.attainment),
-                        },
+                        ...(showActuals
+                          ? [
+                              {
+                                label: tr("teamActual.attainment"),
+                                value: rate(r.attainment),
+                              },
+                            ]
+                          : []),
                       ],
                     }}
                   >
@@ -172,31 +242,62 @@ export function TeamBudgetGraphic({
                     <rect
                       x="150"
                       y={28 + i * 45}
-                      width={(Math.max(0, r.sales) / max) * 350}
+                      width={(Math.max(0, r.sales ?? 0) / max) * 350}
                       height="12"
                       fill="#a77a35"
                     />
                     <g fontSize="12" textAnchor="end">
-                      <text x="595" y={40 + i * 45}>
-                        {rounded(r.sales)}
+                      {showActuals && (
+                        <text x="595" y={40 + i * 45}>
+                          {rounded(r.sales)}
+                        </text>
+                      )}
+                      <text x={budgetX} y={40 + i * 45}>
+                        {formatBudget(r.budget)}
                       </text>
-                      <text x="718" y={40 + i * 45}>
-                        {rounded(r.budget)}
-                      </text>
-                      <text x="786" y={40 + i * 45}>
-                        {rate(r.attainment)}
-                      </text>
+                      {showActuals && (
+                        <text x="786" y={40 + i * 45}>
+                          {rate(r.attainment)}
+                        </text>
+                      )}
                     </g>
                   </ChartMark>
                 </g>
               );
             })}
+            {approved && (
+              <g fontSize="12" fontWeight="600">
+                <line
+                  x1="8"
+                  x2="786"
+                  y1={groups.length * 45 + 18}
+                  y2={groups.length * 45 + 18}
+                  stroke="#e4ddcd"
+                />
+                <text x="8" y={groups.length * 45 + 40}>
+                  {total.name}
+                </text>
+                {showActuals && (
+                  <text x="595" y={groups.length * 45 + 40} textAnchor="end">
+                    {rounded(total.sales)}
+                  </text>
+                )}
+                <text x={budgetX} y={groups.length * 45 + 40} textAnchor="end">
+                  {formatBudget(total.budget)}
+                </text>
+                {showActuals && (
+                  <text x="786" y={groups.length * 45 + 40} textAnchor="end">
+                    {rate(total.attainment)}
+                  </text>
+                )}
+              </g>
+            )}
           </>
         ) : (
           <PlotEmpty text={tr("teamActual.unavailable")} />
         )}
       </GraphicCard>
-      {interactive && selected?.snapshot === data && (
+      {selected?.snapshot === data && canOpenDetails(selected.team) && (
         <TeamBudgetDetailDialog
           team={selected.team}
           filters={data.filters}

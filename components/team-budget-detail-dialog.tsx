@@ -116,7 +116,7 @@ export function TeamBudgetDetailDialog({
                     <th>{tr("filters.type")}</th>
                     <th className="numeric">{tr("teamActual.sales")} (kEUR)</th>
                     <th className="numeric">
-                      {tr("teamActual.budget")} (kEUR)
+                      {tr("monthlyDetail.annualSourceBudget")} (kEUR)
                     </th>
                     <th className="numeric">{tr("teamActual.attainment")}</th>
                     <th className="numeric">{tr("teamActual.detailRow")}</th>

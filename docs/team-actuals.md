@@ -29,3 +29,9 @@ Both original source totals and dates are preserved. If actual and Prospect Enti
 Team annual budgets/attainment and the detailed Prospect contribution chart remain separate. PNG/SVG and bilingual chart workbooks now contain one combined trend, with actual Sales, Prospect, cumulative actual Sales, cumulative Sales + Prospect, cumulative Prospect and both source references in its precise data table. Source datasets, KPIs, approved budgets and publication history are unchanged.
 
 The attainment chart supports opening the selected team's detail by clicking its row or pressing Enter or Space. The dialog loads only on request, enforces the existing Sales Performance and Entity permissions, and checks the published revision against the chart. It shows source Bill-to sales, allocated budgets and row numbers from the monthly team workbook. Weekly brand/customer combinations and committed Prospect use the team's reviewed retained weekly source when available, with week and workbook evidence. The two datasets have independent amounts and no inferred brand allocation of actual sales or budgets.
+
+## Approved annual sales team budgets
+
+The private store holds approved annual amounts in EUR by fiscal year and team. The Team budget chart, selected-team headline and whole-team finance summary show the approved amount in kEUR. Sales, Customer Graphics and Team Actuals workbook publications and restorations operate on their own source datasets. A team budget approval is recorded separately with its source and audit event.
+
+The approved view requires access to all three China Entities and a scope of All Entities, All sales and All customers. Customer allocations, monthly Targets and Entity budgets continue to come from their own sources. The roster uses the established Naya Team reporting name for the former Diam Japan Team.

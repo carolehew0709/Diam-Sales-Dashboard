@@ -247,6 +247,7 @@ export type Store = {
   monthlySalesCloses?: MonthlySalesClose[];
   teamActualData?: TeamActualData;
   retainedTeamSource?: { snapshots: Snapshot[]; lines: OrderBookLine[]; retainedAt: string; reviewedScopes?: string[]; reviewedAt?: string };
+  approvedTeamBudgets?: import("./approved-team-budgets").ApprovedTeamBudget[];
   budgetVersions?: BudgetVersion[];
   correctionVersions?: CorrectionVersion[];
   customerAnalyses?: CustomerAnalysis[];

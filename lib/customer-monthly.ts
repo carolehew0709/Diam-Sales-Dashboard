@@ -1,6 +1,7 @@
 import { entities } from "./entities";
 import { canView } from "./permissions";
 import { orderCustomerKey } from "./sales-teams";
+import { approvedTeamBudgetsForScope } from "./approved-team-budgets";
 import type { CustomerMonthlyDetails } from "./graphics-types";
 import type { Filters, Store, User } from "./types";
 
@@ -40,6 +41,9 @@ export function customerMonthlyView(
   return {
     permitted,
     scopeMatches,
+    approvedTeamBudgets: permitted && scopeMatches
+      ? approvedTeamBudgetsForScope(state, user, filters)
+      : [],
     source: source
       ? {
           month: source.month,

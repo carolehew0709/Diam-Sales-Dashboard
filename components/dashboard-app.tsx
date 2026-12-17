@@ -331,11 +331,15 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
   data: Dashboard;
   setFilters: Dispatch<SetStateAction<Filters>>;
 }) {
-  const { tr, display } = useI18n();
+  const { tr, display, locale } = useI18n();
   // Keep the last complete snapshot and its source labels while filters load.
   const filters = data.filters;
   const t = data.totals;
   const sourceBudget = data.graphics.dimensionSourceAnnualBudget;
+  const approvedBudget =
+    filters.salesTeam && filters.salesTeam !== "all"
+      ? data.graphics.approvedTeamBudget?.total
+      : undefined;
   const showForecast = showProspectForecast(filters, t);
   const hasLegacySplit =
     filters.year === 2026 &&
@@ -489,15 +493,21 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
       >
         <MetricCard
           label={tr(
-            sourceBudget
+            approvedBudget !== undefined
+              ? "teamActual.approvedBudget"
+              : sourceBudget
               ? "monthlyDetail.annualSourceBudget"
               : data.graphics.teamKpiSource
                 ? "teamActual.budget"
                 : "metric.budget",
           )}
-          value={formatK(sourceBudget?.amount ?? t.budget)}
+          value={
+            approvedBudget === undefined
+              ? formatK(sourceBudget?.amount ?? t.budget)
+              : salesNumber(approvedBudget, locale, 3)
+          }
           period={
-            t.budget !== null && !t.budgetComplete
+            approvedBudget === undefined && t.budget !== null && !t.budgetComplete
               ? tr(
                   t.budget === 0
                     ? "metric.budgetPending"
@@ -506,7 +516,9 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
               : undefined
           }
           note={
-            sourceBudget
+            approvedBudget !== undefined
+              ? tr("teamActual.approvedBudgetNote", { year: filters.year })
+              : sourceBudget
               ? tr("notes.dimensionSourceBudget", {
                   year: filters.year,
                   source: `${sourceBudget.sourceFile} · ${sourceBudget.sourceSheet}`,

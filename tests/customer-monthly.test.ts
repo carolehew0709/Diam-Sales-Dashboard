@@ -11,6 +11,7 @@ import {
   monthlyFinanceDetails,
 } from "../lib/customer-monthly";
 import { defaultFilters, getDashboardSnapshot } from "../lib/dashboard";
+import { replaceSlice } from "../lib/import-review";
 import snapshots from "../data/apac-dashboard.json";
 import type { CustomerAnalysis } from "../lib/graphics-types";
 import type { Store, User } from "../lib/types";
@@ -86,6 +87,88 @@ function fixture(finance = false) {
   }
   return ws;
 }
+
+test("Approved annual team budgets survive workbook replacement and follow the China team scope", () => {
+  const viewer: User = {
+    id: "approved-team-budget-viewer",
+    name: "Budget viewer",
+    email: "budget-viewer@example.invalid",
+    crossRegionView: false,
+    role: "viewer",
+    region: "APAC",
+    permissions: { dhk: ["view"], ddc: ["view"], dcp: ["view"] },
+  };
+  const details = parseCustomerMonthlyDetails(
+    fixture(true),
+    "Details",
+    2026,
+    10,
+  )!;
+  const source = {
+    month: "2026-10",
+    year: 2026,
+    sourceFile: "fixture.xlsx",
+    entityIds: ["dhk", "ddc", "dcp"],
+    monthlyDetails: details,
+  } as CustomerAnalysis;
+  const state = {
+    version: 2,
+    revision: 1,
+    users: [],
+    snapshots: [],
+    lines: [],
+    batches: [],
+    audit: [],
+    customerAnalyses: [source],
+    approvedTeamBudgets: [
+      {
+        year: 2027,
+        source: "Approved test budget",
+        rows: [
+          { name: "Panny Team-S", euros: 34123 },
+          { name: "Panny Team-L", euros: 60000 },
+        ],
+      },
+    ],
+  } as Store;
+  const filters = { ...defaultFilters, year: 2027 };
+  const refreshed = structuredClone(source);
+  refreshed.monthlyDetails!.rows[0].finance![2027].budget = 999;
+  replaceSlice(state, ["customer:2026-10", "team-actual:current"], {
+    snapshots: [],
+    lines: [],
+    customerAnalyses: [refreshed],
+    receivables: [],
+  });
+  const dashboard = getDashboardSnapshot(state, viewer, {
+    ...filters,
+    salesTeam: "Panny Team-S",
+  });
+  assert.equal(dashboard.graphics.approvedTeamBudget?.total, 34.123);
+  assert.equal(dashboard.graphics.approvedTeamBudget?.rows.length, 1);
+  assert.equal(dashboard.totals.budget, 34.123);
+  const monthly = customerMonthlyView(state, viewer, filters);
+  assert.equal(monthly.approvedTeamBudgets[0]?.total, 94.123);
+  assert.equal(monthly.source?.details.rows[0].finance?.[2027]?.budget, 999);
+  assert.equal(
+    getDashboardSnapshot(state, viewer, { ...filters, bu: "DDC" }).graphics
+      .approvedTeamBudget,
+    undefined,
+  );
+  assert.equal(
+    getDashboardSnapshot(state, viewer, { ...filters, customer: "Sephora" })
+      .graphics.approvedTeamBudget,
+    undefined,
+  );
+  assert.deepEqual(
+    customerMonthlyView(
+      state,
+      { ...viewer, permissions: { dhk: ["view"] } },
+      filters,
+    ).approvedTeamBudgets,
+    [],
+  );
+});
 
 test("Finance detail keeps annual Budget separate from monthly Target and reconciles filtered Actual against its source period", () => {
   const sheet = fixture(true);
@@ -192,11 +275,13 @@ test("Scoped headline uses the same source budget as finance details without rep
   assert.equal(dashboard().totals.coverage, null);
   assert.equal(dashboard().totals.gap, null);
   assert.equal(
-    dashboard({ customer: "sephora china" }).graphics.dimensionSourceAnnualBudget?.amount,
+    dashboard({ customer: "sephora china" }).graphics
+      .dimensionSourceAnnualBudget?.amount,
     19,
   );
   assert.equal(
-    dashboard({ salesTeam: "Panny Team-L" }).graphics.dimensionSourceAnnualBudget?.amount,
+    dashboard({ salesTeam: "Panny Team-L" }).graphics
+      .dimensionSourceAnnualBudget?.amount,
     0,
   );
   assert.equal(dashboard({ salesTeam: "all" }).totals.budget, 35788);
@@ -213,7 +298,10 @@ test("Scoped headline uses the same source budget as finance details without rep
     { salesType: "group" as const },
     { region: "India" },
   ])
-    assert.equal(dashboard(patch).graphics.dimensionSourceAnnualBudget, undefined);
+    assert.equal(
+      dashboard(patch).graphics.dimensionSourceAnnualBudget,
+      undefined,
+    );
   assert.equal(
     dashboard({}, { ...viewer, permissions: { dhk: ["view"] } }).graphics
       .dimensionSourceAnnualBudget,
@@ -330,11 +418,11 @@ test("Monthly details require complete China permission and compatible Entity/te
     monthlyDetails: details,
   } as CustomerAnalysis;
   const state = { customerAnalyses: [source] } as Store;
-  const user:User = {
+  const user: User = {
     id: "viewer",
-    name:"Viewer",
-    email:"viewer@example.invalid",
-    crossRegionView:false,
+    name: "Viewer",
+    email: "viewer@example.invalid",
+    crossRegionView: false,
     role: "viewer",
     region: "APAC",
     permissions: { dhk: ["view"], ddc: ["view"], dcp: ["view"] },
@@ -353,21 +441,54 @@ test("Monthly details require complete China permission and compatible Entity/te
   assert.equal(comparison?.current[10].monthly, null);
   assert.equal(comparison?.prior[10].monthly, null);
   const chinaSnapshots = (snapshots.snapshots as Store["snapshots"])
-    .filter((row) => row.year === 2026 && source.entityIds.includes(row.entityId))
+    .filter(
+      (row) => row.year === 2026 && source.entityIds.includes(row.entityId),
+    )
     .map((row) => ({ ...row, month: 11, week: 47 }));
   const dashboardState: Store = {
-    version: 2, revision: 1, users: [], snapshots: chinaSnapshots,
-    lines: [], batches: [], audit: [], customerAnalyses: [source],
+    version: 2,
+    revision: 1,
+    users: [],
+    snapshots: chinaSnapshots,
+    lines: [],
+    batches: [],
+    audit: [],
+    customerAnalyses: [source],
   };
-  assert.ok(getDashboardSnapshot(dashboardState, user, defaultFilters).graphics.salesComparison);
-  for (const patch of [{ bu: "DDC" }, { region: "APAC" }, { year: 2027 }, { salesType: "external" as const }])
-    assert.equal(getDashboardSnapshot(dashboardState, user, { ...defaultFilters, ...patch }).graphics.salesComparison, undefined);
-  assert.equal(getDashboardSnapshot(dashboardState, { ...user, permissions: { dhk: ["view"] } }, defaultFilters).graphics.salesComparison, undefined);
+  assert.ok(
+    getDashboardSnapshot(dashboardState, user, defaultFilters).graphics
+      .salesComparison,
+  );
+  for (const patch of [
+    { bu: "DDC" },
+    { region: "APAC" },
+    { year: 2027 },
+    { salesType: "external" as const },
+  ])
+    assert.equal(
+      getDashboardSnapshot(dashboardState, user, {
+        ...defaultFilters,
+        ...patch,
+      }).graphics.salesComparison,
+      undefined,
+    );
+  assert.equal(
+    getDashboardSnapshot(
+      dashboardState,
+      { ...user, permissions: { dhk: ["view"] } },
+      defaultFilters,
+    ).graphics.salesComparison,
+    undefined,
+  );
   const beforeClose: Store = {
     ...dashboardState,
     snapshots: chinaSnapshots.map((row) => ({ ...row, month: 10, week: 43 })),
   };
-  assert.equal(getDashboardSnapshot(beforeClose, user, defaultFilters).graphics.salesComparison, undefined);
+  assert.equal(
+    getDashboardSnapshot(beforeClose, user, defaultFilters).graphics
+      .salesComparison,
+    undefined,
+  );
   for (const patch of [
     { bu: "DDC" },
     { entity: "dhk" },
@@ -380,7 +501,7 @@ test("Monthly details require complete China permission and compatible Entity/te
       customerMonthlyView(state, user, { ...defaultFilters, ...patch }).source,
       null,
     );
-  const scopes:User["permissions"][] = [
+  const scopes: User["permissions"][] = [
     { ddi: ["view"] },
     { dhk: ["view"] },
     { dhk: ["view"], ddc: ["view"] },

@@ -18,10 +18,11 @@ export function SalesTeamWorkspace({
   visible: Dashboard;
 }) {
   const { tr } = useI18n();
-  const actuals = data.graphics.teamActuals;
+  const { teamActuals: actuals, approvedTeamBudget: approved } = data.graphics;
   const showFinanceBudget =
-    actuals?.unavailable === "year" ||
-    (!actuals && data.graphics.monthlyTarget !== undefined);
+    !approved &&
+    (actuals?.unavailable === "year" ||
+      (!actuals && data.graphics.monthlyTarget !== undefined));
   const financeDetail = (
     <TeamCustomerMonthlyDisclosure
       key={data.filters.year}
@@ -40,15 +41,11 @@ export function SalesTeamWorkspace({
       <div className="graphics-section-heading">
         <div>
           <p className="panel-kicker">
-            {tr(
-              data.graphics.teamActuals
-                ? "teamActual.sectionKicker"
-                : "graphics.obKicker",
-            )}
+            {tr(actuals ? "teamActual.sectionKicker" : "graphics.obKicker")}
           </p>
           <h2 id="orderbook-graphics-title">
             {tr(
-              data.graphics.teamActuals
+              actuals || approved
                 ? "teamActual.sectionTitle"
                 : "graphics.obTitle",
             )}
@@ -59,7 +56,12 @@ export function SalesTeamWorkspace({
         className={showFinanceBudget ? styles.budgetFirst : styles.workspace}
       >
         {showFinanceBudget && financeDetail}
-        <TeamSalesGraphics data={visible} showBudget={!showFinanceBudget} />
+        <TeamSalesGraphics
+          data={visible}
+          showBudget={
+            !!visible.graphics.approvedTeamBudget || !showFinanceBudget
+          }
+        />
         {!showFinanceBudget && financeDetail}
       </div>
     </section>
@@ -84,12 +86,14 @@ function TeamSalesGraphics({
           <TeamSalesGraphics data={data} showBudget={showBudget} exportOnly />
         ),
   );
+  const budget = showBudget && (
+    <TeamBudgetGraphic data={data} interactive={!exportOnly} />
+  );
   return (
     <div ref={root} className="team-contribution-graphic">
+      {data.graphics.approvedTeamBudget && budget}
       <TeamPerformanceGraphic data={data} />
-      {showBudget && (
-        <TeamBudgetGraphic data={data} interactive={!exportOnly} />
-      )}
+      {!data.graphics.approvedTeamBudget && budget}
     </div>
   );
 }

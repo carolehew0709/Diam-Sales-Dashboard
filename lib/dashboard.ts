@@ -20,6 +20,7 @@ import {
   teamOrderbookSummary,
 } from "./sales-teams";
 import { scopeSalesSources } from "./sales-team-scope";
+import { approvedTeamBudgetsForScope } from "./approved-team-budgets";
 import { salesGraphicSeries } from "./sales-graphics";
 import { customerAnalysisView } from "./customer-analysis";
 import { customerMonthlyProspect } from "./customer-sales-trend";
@@ -392,6 +393,8 @@ export function getDashboardSnapshot(
   state = scopeSalesSources(state, user);
   const availableWeeks = availableReportingWeeks(state, user, filters);
   state=reportingPeriod(state,filters.week);
+  const approvedTeamBudget = approvedTeamBudgetsForScope(state, user, filters)
+    .find((plan) => plan.year === filters.year);
   const actualTeams=teamActualView(state,user,filters);
   const retainedTeams = retainedTeamView(state,user,filters);
   state = teamReportingState(state,filters,teamRestricted);
@@ -483,6 +486,15 @@ export function getDashboardSnapshot(
   const combineSelected = (metrics: Metric[]) =>
     combine(metrics, filters.year === 2027);
   const totals = combineSelected(selected.map((r) => r.metrics));
+  if (approvedTeamBudget && filters.salesTeam && filters.salesTeam !== "all") {
+    const budget = approvedTeamBudget.total;
+    const base = sumComplete(selected.map((r) => r.metrics.base));
+    totals.budget = budget;
+    totals.budgetComplete = true;
+    totals.budgetComparable = true;
+    totals.coverage = base !== null && budget > 0 ? base / budget : null;
+    totals.gap = base !== null ? base - budget : null;
+  }
   const china = scopedRows.filter((r) => r.entity.reportingRegion === "China");
   const chinaTotal = combineSelected(china.map((r) => r.metrics));
   const regionRows = scopedRows.filter((r) =>
@@ -651,13 +663,18 @@ export function getDashboardSnapshot(
       teams: retainedTeams?.teams ?? teamOrderbookSummary(visibleLines, filters.year),
       teamSource: retainedTeams?.source,
       teamActuals:actualTeams,
+      approvedTeamBudget,
       teamKpiSource:actualKpiSource,
       dimensionSourceAnnualBudget:
-        dimensionScoped && totals.budget === null
+        dimensionScoped && !approvedTeamBudget && totals.budget === null
           ? dimensionSourceAnnualBudget(state, user, filters)
           : undefined,
     },
-    salesTeams:[...new Set([...(retainedTeams?.names ?? salesTeams),...(actualTeams?.names ?? [])])].sort(),
+    salesTeams:[...new Set([
+      ...(retainedTeams?.names ?? salesTeams),
+      ...(actualTeams?.names ?? []),
+      ...(approvedTeamBudget?.rows.map(({ name }) => name) ?? []),
+    ])].sort(),
     customers,
     entities: allowed,
     regions: regions.filter((region) =>

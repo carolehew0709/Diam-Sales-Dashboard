@@ -127,7 +127,17 @@ export async function GET(request: Request) {
           ]
         : []),
     ]);
-    if(d.graphics.teamActuals){ const t=d.graphics.teamActuals; add("Team actual Sales",[["Team actual Sales / 团队实际销售 · kEUR"],[`${t.reportingWeek ? `W${t.reportingWeek} · ` : ""}${t.year}-${String(t.month).padStart(2,"0")} · ${t.sourceFile} · ${t.sourceSheet}`],["Team / 团队","Sales / 实际销售","Team annual budget / 团队年度预算","Attainment / 完成率",...months,"Entities / 实体"],...t.groups.map(r=>[r.name,r.sales,r.budget,r.attainment,...r.monthly,r.entityIds.join(" / ")]),["TOTAL",t.sales,t.budget,t.attainment,...t.monthly],[translate("en","teamActual.sourceYtd"),t.sourceSales],[translate("en","teamActual.excludedGroup"),t.excludedDdcGroup],[translate("en",t.unavailable?"teamActual.unavailable":"teamActual.rule")]]); }
+    if(d.graphics.teamActuals){ const t=d.graphics.teamActuals; add("Team actual Sales",[["Team actual Sales / 团队实际销售 · kEUR"],[`${t.reportingWeek ? `W${t.reportingWeek} · ` : ""}${t.year}-${String(t.month).padStart(2,"0")} · ${t.sourceFile} · ${t.sourceSheet}`],["Team / 团队","Sales / 实际销售","Source annual budget / 来源年度预算","Source attainment / 来源预算完成率",...months,"Entities / 实体"],...t.groups.map(r=>[r.name,r.sales,r.budget,r.attainment,...r.monthly,r.entityIds.join(" / ")]),["TOTAL",t.sales,t.budget,t.attainment,...t.monthly],[translate("en","teamActual.sourceYtd"),t.sourceSales],[translate("en","teamActual.excludedGroup"),t.excludedDdcGroup],[translate("en",t.unavailable?"teamActual.unavailable":"teamActual.rule")]]); }
+    if (d.graphics.approvedTeamBudget) {
+      const { year, rows, total } = d.graphics.approvedTeamBudget;
+      add("Approved Team Budget", [
+        [`FY${year} · ${translate("en", "teamActual.approvedBudget")} · kEUR`],
+        [translate("en", "teamActual.approvedBudgetNote", { year })],
+        ["Team / 团队", "Approved annual team budget / 已确认团队年度预算"],
+        ...rows.map(({ name, budget }) => [name, budget]),
+        ["TOTAL", total],
+      ]);
+    }
     add("Weekly Review", [
       ["Entity", "Week", "Selected annual scenario (kEUR)"],
       ...d.history.flatMap((r) =>

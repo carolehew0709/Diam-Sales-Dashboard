@@ -1688,6 +1688,8 @@
   "teamTrend.actualSource": "Actual Sales source",
   "teamTrend.prospectSource": "Prospect source",
   "teamActual.budgetTitle": "Team annual budget & sales attainment",
+  "teamActual.approvedBudget": "Approved annual team budget",
+  "teamActual.approvedBudgetNote": "FY{year} · Approved for teams across China. The annual budget applies to the whole team.",
   "teamActual.openDetail": "Select this row for customer and brand details",
   "teamActual.detailTitle": "{team} · Customer and brand details",
   "teamActual.detailActuals": "Bill-to customer sales and budgets",

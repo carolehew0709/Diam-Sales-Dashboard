@@ -161,11 +161,11 @@ function MonthlyDetailChart({
     return (
       <div ref={root} data-monthly-detail-chart>
         <dl className={styles.financeSummary} aria-label={title}>
-          {summary.map(({ label, value, format }) => (
+          {summary.map(({ label, value }) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>
-                {summaryText(value, format)} <small>kEUR</small>
+                {salesNumber(value, locale)} <small>kEUR</small>
               </dd>
             </div>
           ))}

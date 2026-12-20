@@ -253,7 +253,7 @@ export function TeamBudgetGraphic({
                         </text>
                       )}
                       <text x={budgetX} y={40 + i * 45}>
-                        {formatBudget(r.budget)}
+                        {rounded(r.budget)}
                       </text>
                       {showActuals && (
                         <text x="786" y={40 + i * 45}>
@@ -283,7 +283,7 @@ export function TeamBudgetGraphic({
                   </text>
                 )}
                 <text x={budgetX} y={groups.length * 45 + 40} textAnchor="end">
-                  {formatBudget(total.budget)}
+                  {rounded(total.budget)}
                 </text>
                 {showActuals && (
                   <text x="786" y={groups.length * 45 + 40} textAnchor="end">

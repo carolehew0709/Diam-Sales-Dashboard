@@ -504,7 +504,7 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
           value={
             approvedBudget === undefined
               ? formatK(sourceBudget?.amount ?? t.budget)
-              : salesNumber(approvedBudget, locale, 3)
+              : salesNumber(approvedBudget, locale)
           }
           period={
             approvedBudget === undefined && t.budget !== null && !t.budgetComplete

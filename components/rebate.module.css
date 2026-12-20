@@ -1,0 +1,118 @@
+.tabs,
+.insights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tabs {
+  padding: 5px;
+  background: #e8e4d9;
+  border-radius: 12px;
+  width: fit-content;
+  max-width: 100%;
+}
+.tabs button,
+.month {
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 10px 18px;
+  font: 600 14px var(--font-display);
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+.tabs button:hover,
+.month:hover {
+  background: var(--panel);
+}
+.tabs button[aria-pressed="true"],
+.month[aria-pressed="true"] {
+  background: #20211d;
+  color: #fff;
+}
+.month {
+  padding: 6px 12px;
+  color: #875513;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.insights {
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.insights b {
+  display: block;
+  color: #24251f;
+  font-size: 16px;
+  margin-top: 6px;
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.charts article {
+  min-width: 0;
+}
+.search {
+  width: min(100%, 430px);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 9px;
+  padding: 12px;
+  font: inherit;
+}
+.high,
+.low {
+  padding: 4px 7px;
+  border-radius: 5px;
+  color: #944e0d;
+  background: #fff0df;
+}
+.low {
+  color: #215e7b;
+  background: #e4f1fb;
+}
+@media (max-width: 950px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .insights {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tabs button {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 580px) {
+  .tabs {
+    display: grid;
+    width: auto;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+  .tabs button {
+    padding: 8px 3px;
+  }
+  .charts :global(.graphic-plot svg) {
+    min-width: 510px;
+  }
+  .charts :global(.graphic-plot) {
+    overflow: auto;
+  }
+}
+
+.charts > article:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.charts > article:last-child:nth-child(odd) :global(.graphic-plot) {
+  max-width: 750px;
+  margin: auto;
+}

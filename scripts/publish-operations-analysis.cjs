@@ -15,9 +15,13 @@ async function main() {
   const [, , mode, dir, token] = process.argv;
   assert(["review", "publish"].includes(mode));
   const previous = (await storage.read()).operationsAnalysis;
-  const hashes = {},
+  const rebate = process.argv.includes("--rebate");
+  if (rebate) assert(previous?.hashes, "Initialize operations first");
+  const hashes = { ...previous?.hashes },
     files = new Map();
-  for (const key of ["transitDDC", "transitDEHK", "stock", "freight"]) {
+  for (const key of rebate
+    ? ["rebate"]
+    : ["transitDDC", "transitDEHK", "stock", "freight"]) {
     const bytes = await fs.readFile(path.join(dir, key + ".json"));
     const { source, rows, year, sheet, file } = JSON.parse(bytes);
     assert(/^[0-9a-f]{64}$/.test(source) && rows.length && year === 2026);
@@ -34,6 +38,31 @@ async function main() {
           (r.value === null || Number.isFinite(r.value)),
       ),
     );
+    if (rebate) {
+      assert(
+        rows.every(
+          (r) =>
+            ["DEHK", "DDC"].includes(r.entity) &&
+            r.brand &&
+            r.group &&
+            r.customer &&
+            Number.isFinite(r.value) &&
+            (r.sales === null || Number.isFinite(r.sales)) &&
+            Number.isInteger(r.count) &&
+            r.count > 0,
+        ),
+      );
+      for (const entity of ["DEHK", "DDC"]) {
+        const subset = rows.filter((r) => r.entity === entity);
+        assert(subset.length);
+        console.log(
+          entity,
+          ...["count", "sales", "value", "missing"].map((k) =>
+            subset.reduce((sum, r) => sum + (r[k] ?? 0), 0),
+          ),
+        );
+      }
+    }
     const latest = rows.filter((r) => r.month === months.at(-1));
     console.log(
       key,
@@ -49,6 +78,8 @@ async function main() {
   }
   const review = digest(JSON.stringify([previous?.at, hashes]));
   if (mode === "review") return console.log(review);
+  if (rebate && previous.hashes.rebate === hashes.rebate)
+    return console.log("Already published");
   assert.equal(token, review);
   for (const [hash, { bytes, workbook }] of files) {
     await archiveWorkbook(workbook);
@@ -75,7 +106,7 @@ async function main() {
       id: randomUUID(),
       actor: admin.id,
       at,
-      action: "publish-operations-analysis",
+      action: rebate ? "publish-rebate" : "publish-operations-analysis",
       subject: JSON.stringify({ previous, hashes }),
     });
   });

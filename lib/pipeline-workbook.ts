@@ -120,7 +120,7 @@ export function parsePipelineWorkbook(bytes: Buffer, asOf: string) {
     const value = amount?.v;
     if (
       !id ||
-      !name ||
+      (!name && !text("项目编号.项目名称")) ||
       !project ||
       seen.has(id) ||
       !entity ||

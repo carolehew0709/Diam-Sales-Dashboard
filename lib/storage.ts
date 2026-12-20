@@ -242,3 +242,12 @@ export const storageStatus = () => ({
       : "local-file",
   writable: !!process.env.DATABASE_URL || !process.env.VERCEL,
 });
+
+export async function readOperationsAnalysis(): Promise<Store["operationsAnalysis"]> {
+  if (!process.env.DATABASE_URL) return (await storage.read()).operationsAnalysis;
+  const db = await database();
+  const result = await db.query(
+    "SELECT payload -> 'operationsAnalysis' AS analysis FROM diam_dashboard_state WHERE id=1",
+  );
+  return result.rows[0]?.analysis;
+}

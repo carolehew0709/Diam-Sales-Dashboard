@@ -293,3 +293,15 @@ test("Pipeline uses creation and loss dates and only serves authorized weekly sn
   );
   assert.equal(weekLabel(weekStart("2027-01-01")), "2026 · W53");
 });
+
+test("CRM accepts an unnamed opportunity only with an identifiable named project", () => {
+  const row = [...rows[0]];
+  row[1] = "";
+  assert.throws(() => parsePipelineWorkbook(workbook([row]), "2026-12-18"), /invalidRow/);
+  const parsed = parsePipelineWorkbook(
+    workbook([[...row, "Project"]], [...headings, "项目编号.项目名称"]),
+    "2026-12-18",
+  );
+  assert.equal(parsed.rows[0].name, "");
+  assert.equal(parsed.rows[0].projectName, "Project");
+});

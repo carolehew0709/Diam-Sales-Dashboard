@@ -240,6 +240,7 @@ export type Store = {
   }[];
   engineeringSnapshots?: EngineeringSnapshot[];
   monthlyTargets?: MonthlyTarget[];
+  operationsAnalysis?: { at: string; hashes: Record<import("./operations-analysis").Report, string> };
   salesOperations?: import("./sales-operations-types").SalesOperationsSnapshot;
   salesOperationsWorkflow?: import("./sales-operations-workflow-types").OperationsWorkflowSources;
   salesOperationsInvoiceFollowUp?: import("./sales-operations-invoice-follow-up").OperationsInvoiceFollowUp;

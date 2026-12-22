@@ -27,10 +27,11 @@ export async function freightRequest<T>(
           : "assignment";
   try {
     const response =
-      input && !session
+      input && !session && action !== "link"
         ? await writeRequest(url, init, {
             invite: action === "invite" || action === "rotate",
-            valid: (data) => !!data[key],
+            valid: (data) => !!data[key] &&
+              (!(action === "invite" || action === "rotate") || !!data.code),
             recover: guest
               ? async () => {
                   const r = await fetch(url, {
@@ -49,6 +50,7 @@ export async function freightRequest<T>(
       !result ||
       typeof result !== "object" ||
       (action === "sign-out" && !result.ok) ||
+      (action === "link" && (!result.assignment || !result.code)) ||
       (guest && action !== "sign-out" && !result.quote)
     )
       throw new Error("freight.requestFailed");

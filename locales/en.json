@@ -12,7 +12,7 @@
   "write.return": "Return to form",
   "write.saved": "Save confirmed",
   "write.refresh": "The latest details could not be loaded. Refresh to view the saved record. Do not resubmit.",
-  "write.invite": "The invitation was saved. If you did not receive the one-time code, refresh the list and generate a replacement.",
+  "write.invite": "Invitation saved. Refresh the list and copy the participant’s link. You do not need to replace it.",
   "write.reload": "Refresh page",
   "write.stale": "Published. The latest view could not be loaded. Retry loading without publishing again.",
   "write.history": "The import history could not be refreshed. Check the current batch for its status.",

@@ -1,4 +1,5 @@
 "use client";
+import { writeRequest, WriteInterrupted, recoverBatch } from "@/lib/write-request";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useI18n } from "./i18n-provider";
@@ -64,17 +65,19 @@ export function ImportPortal({
   const batchUrl = (query: string) => `/api/import/batches?${query}${engineering ? "&kind=engineering" : ""}`;
   const sizeParams = { maxMiB: maxEngineeringBytes / (1024 * 1024) };
   const errorText = (message: string) => isMessageKey(message) ? tr(message, sizeParams) : display(message);
+  const [historyError, setHistoryError] = useState(false);
+  const historyRequest = useRef(0);
   async function load() {
+    const request = ++historyRequest.current;
     setHistoryLoading(true);
+    setHistoryError(false);
     try {
       const result = await readImportResponse<{ batches: BatchSummary[] }>(await fetch(batchUrl("summary=1")), { fallback: "import.loadError" });
-      setBatches(result.batches);
-    } catch (e) {
-      setError(
-        e instanceof TypeError ? "import.loadError" : (e as Error).message,
-      );
+      if (request === historyRequest.current) setBatches(result.batches);
+    } catch {
+      if (request === historyRequest.current) setHistoryError(true);
     } finally {
-      setHistoryLoading(false);
+      if (request === historyRequest.current) setHistoryLoading(false);
     }
   }
   useEffect(() => {
@@ -160,12 +163,16 @@ export function ImportPortal({
         request.body = form;
       }
       const result = await readImportResponse<{ batch: ImportBatch }>(
-        await fetch(`/api/import/analyze${kind}`, request),
+        await writeRequest(`/api/import/analyze${kind}`, request, {
+          valid: body => body.ok === true && !!body.batch,
+          recover: receipt => recoverBatch(receipt.batchId, engineering),
+        }),
         { engineeringUpload: engineering },
       );
       show(result.batch);
-      await load();
+      void load();
     } catch (e) {
+      if (e instanceof WriteInterrupted) return;
       setError(
         e instanceof TypeError
           ? "import.requestError"
@@ -313,6 +320,7 @@ export function ImportPortal({
           aria-label={tr("import.reviewStep")}
         >
           <h2>{review.fileName}</h2>
+          {review.status === "review" && <p role="status" className="apac-notice">{tr("write.draft")}</p>}
           <p>
             {review.engineeringSnapshot
               ? `${engineeringTeams[review.engineeringSnapshot.teamId]} · ${review.engineeringSnapshot.reportDate}`
@@ -348,9 +356,10 @@ export function ImportPortal({
         <section className="panel">
           <h2>{tr("import.revisions")}</h2>
           <p>{tr("intake.restoreHelp")}</p>
+          {historyError && <p role="alert">{tr("write.history")}</p>}
           {historyLoading ? (
             <p role="status">{tr("import.historyLoading")}</p>
-          ) : !batches.length ? (
+          ) : !batches.length && !historyError ? (
             <p>{tr("import.empty")}</p>
           ) : (
             batches.map((b) => (

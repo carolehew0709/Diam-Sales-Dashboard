@@ -1,5 +1,6 @@
 "use client";
 
+import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 import { useRef, useState } from "react";
 import type { SalesOperationsView } from "@/lib/sales-operations";
 import { opsRequiredExportKinds } from "@/lib/sales-operations-types";
@@ -29,7 +30,7 @@ type ImportReview = {
 export function SalesOperationsImport({
   onPublish,
 }: {
-  onPublish: (snapshot: SalesOperationsView) => void;
+  onPublish: () => void;
 }) {
   const { tr, locale } = useI18n();
   const form = useRef<HTMLFormElement>(null);
@@ -55,10 +56,10 @@ export function SalesOperationsImport({
     setComplete(false);
     setPending(phase);
     try {
-      const response = await fetch("/api/sales-operations", {
-        method: "POST",
-        body,
-      });
+      const response = phase === "publish"
+        ? await writeRequest("/api/sales-operations", { method: "POST", body, headers: { Prefer: "return=minimal" } },
+            { recover: () => Response.json({ ok: true }) })
+        : await fetch("/api/sales-operations", { method: "POST", body });
       const result = await response.json();
       if (!response.ok) {
         if (response.status === 409) setReview(undefined);
@@ -66,14 +67,15 @@ export function SalesOperationsImport({
         return;
       }
       if (phase === "publish") {
-        onPublish(result.data);
+        onPublish();
         setReview(undefined);
         setComplete(true);
         form.current?.reset();
       } else {
         setReview(result);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof WriteInterrupted) return;
       setError("salesOps.importError");
     } finally {
       setPending(undefined);

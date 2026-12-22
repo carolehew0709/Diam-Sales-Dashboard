@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual, scryptSync } from "node:crypto";
+import { DuplicateWrite, withReceipt } from "./write-receipt";
 import { cookies } from "next/headers";
 import { storage } from "./storage";
 import { publicUser } from "./permissions";
@@ -75,12 +76,17 @@ export function sameOrigin(request: Request) {
   )
     throw new ApiError(403, "Cross-origin request rejected.");
 }
+export function writeApi(request: Request, action: () => Promise<unknown> | unknown) {
+  return api(() => withReceipt(request, action));
+}
 export async function api(action: () => Promise<unknown> | unknown) {
   try {
     return Response.json(await action(), {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
+    if (error instanceof DuplicateWrite)
+      return Response.json({ ok: false, committed: true }, { status: 409, headers: { "Cache-Control": "no-store" } });
     const status = error instanceof ApiError ? error.status : 500;
     return Response.json(
       {

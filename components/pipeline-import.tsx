@@ -1,5 +1,6 @@
 "use client";
 
+import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 import { useState } from "react";
 import {
   pipelineFx,
@@ -50,10 +51,13 @@ export function PipelineImport({
     setError("");
     setPublished(false);
     try {
-      const response = await fetch("/api/pipeline", {
-        method: "POST",
-        body: form,
-      });
+      const init = { method: "POST", body: form };
+      const response = publish && review
+        ? await writeRequest("/api/pipeline", init, {
+            valid: body => body.ok === true && typeof body.week === "string",
+            recover: () => Response.json({ ok: true, week: review.week }),
+          })
+        : await fetch("/api/pipeline", init);
       const result = await response.json();
       if (!response.ok) {
         if (response.status === 409) setReview(null);
@@ -67,7 +71,8 @@ export function PipelineImport({
         setReview(result);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "");
+      if (err instanceof WriteInterrupted) return;
+      setError(err instanceof Error && err.message ? err.message : "pipeline.requestFailed");
     } finally {
       setPending(false);
     }

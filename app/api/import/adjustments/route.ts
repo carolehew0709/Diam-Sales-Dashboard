@@ -1,4 +1,4 @@
-import { api, currentUser, sameOrigin } from "@/lib/auth";
+import { api, writeApi, currentUser, sameOrigin } from "@/lib/auth";
 import { repository } from "@/lib/repository";
 import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   });
 }
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser(),
       input = await request.json();

@@ -1,0 +1,25 @@
+.dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.6rem;
+  color: var(--ink, CanvasText);
+  background: var(--panel, Canvas);
+  border: 1px solid var(--line, #8884);
+  border-radius: 18px;
+  box-shadow: 0 20px 70px #0003;
+}
+.dialog::backdrop {
+  background: rgb(10 24 40 / 40%);
+}
+.dialog h2 {
+  font-size: 1.18rem;
+  margin: 0;
+}
+.dialog p {
+  line-height: 1.6;
+  margin: 0.75rem 0 1.2rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

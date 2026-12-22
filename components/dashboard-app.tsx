@@ -886,6 +886,15 @@ const DashboardView = memo(function DashboardView({
     </>
   );
 });
+async function readSession(signal?: AbortSignal): Promise<User | null> {
+  const response = await fetch("/api/auth/session", { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(18000)]) : AbortSignal.timeout(18000) });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error();
+  const result = await response.json();
+  if (!result.ok || !result.user) throw new Error();
+  return result.user;
+}
+
 export default function Home() {
   const { tr, display, locale } = useI18n();
   const pathname = usePathname();
@@ -896,6 +905,7 @@ export default function Home() {
   const setView = (page: Page) => router.push(pagePath(locale, page));
   const [user, setUser] = useState<User | null>(null),
     [sessionChecked, setSessionChecked] = useState(false),
+    [sessionError, setSessionError] = useState(false),
     [filters, setFilters] = useState<Filters>(defaultFilters),
     [data, setData] = useState<Dashboard | null>(null),
     [error, setError] = useState(""),
@@ -912,7 +922,7 @@ export default function Home() {
     ? new URLSearchParams(window.location.search).get("from")
     : null;
   const engineeringImport = importFrom === "engineering-dashboard";
-  const requiresDashboard = onSalesPage || view === "admin";
+  const requiresDashboard = onSalesPage;
   const dashboardAccess = !!user && requiresDashboard && canAccessPage(user, view);
   const pending =
     loading ||
@@ -925,12 +935,17 @@ export default function Home() {
   );
   useEffect(() => {
     if (isGuestQuote) return;
-    void fetch("/api/auth/session")
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.ok) setUser(j.user);
+    const controller = new AbortController();
+    void readSession(controller.signal)
+      .then((account) => {
+        if (controller.signal.aborted) return;
+        setUser(account);
+        setSessionChecked(true);
       })
-      .finally(() => setSessionChecked(true));
+      .catch(() => {
+        if (!controller.signal.aborted) setSessionError(true);
+      });
+    return () => controller.abort();
   }, [isGuestQuote]);
   useEffect(() => {
     if (!sessionChecked || !parsePagePath(pathname)) return;
@@ -991,33 +1006,55 @@ export default function Home() {
   }, [user, filters, revision, dashboardAccess]);
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
+    setError("");
     try {
-      const j = await (
-        await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        })
-      ).json();
-      if (!j.ok) throw new Error(j.error);
-      setUser(j.user);
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = await response.json().catch(() => null);
+      if (response.status === 401 && result?.error) {
+        setError(result.error);
+        return;
+      }
+      if (!response.ok || !result?.ok || !result.user) throw new Error();
+      setUser(result.user);
       setPassword("");
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
+    } catch {
+      // Set-Cookie can arrive even when the response body is cut off.
+      const account = await readSession(AbortSignal.timeout(12000)).catch(() => null);
+      if (account && account.email.toLowerCase() === email.trim().toLowerCase()) {
+        setUser(account);
+        setPassword("");
+      } else setError(tr("auth.unavailable"));
     } finally {
       setLoading(false);
     }
   };
   const logout = async () => {
-    const response = await fetch("/api/auth/login", { method: "DELETE" });
-    if (!response.ok) throw new Error("Sign out failed");
+    try {
+      const response = await fetch("/api/auth/login", { method: "DELETE" });
+      if (!response.ok || !(await response.json()).ok) throw new Error();
+    } catch {
+      if ((await readSession(AbortSignal.timeout(12000)).catch(() => undefined)) !== null) {
+        throw new Error("account.signOutError");
+      }
+    }
     setUser(null);
     setData(null);
+    setError("");
     router.replace(pagePath(locale, "login"));
   };
   if (!route) return null;
+  if (sessionError)
+    return <main className="login-shell"><section className="panel login-panel">
+      <p role="alert">{tr("auth.sessionUnavailable")}</p>
+      <button className="apac-button primary" onClick={() => window.location.reload()}>{tr("common.retry")}</button>
+    </section></main>;
   if (!sessionChecked)
     return <main className="login-shell">{tr("auth.loading")}</main>;
   if (!user || view === "login")

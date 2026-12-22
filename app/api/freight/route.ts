@@ -1,4 +1,4 @@
-import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { api, writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { storage, storageStatus } from "@/lib/storage";
 import {
   changeFreightInvitation,
@@ -23,7 +23,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     requireFreightStaff(user);
@@ -59,6 +59,6 @@ export async function POST(request: Request) {
         default:
           throw new ApiError(400, "freight.invalidInput");
       }
-    });
+    }, "freight");
   });
 }

@@ -150,6 +150,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
   const [publishable, setPublishable] = useState(false);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(true);
+  const [afterPublish, setAfterPublish] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -163,6 +164,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
         const result = await response.json();
         if (!controller.signal.aborted) {
           setData(result.data);
+          setAfterPublish(false);
           setPublishable(result.publishable);
           setBusy(false);
         }
@@ -261,6 +263,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
   const importControls = publishable && (
     <PipelineImport
       onPublish={(next) => {
+        setAfterPublish(true);
         setWeek(next);
         setVersion((value) => value + 1);
       }}
@@ -296,7 +299,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
       </header>
       {error && (
         <div className={styles.panel} role="alert">
-          {tr("pipeline.requestFailed")}{" "}
+          {tr(afterPublish ? "write.stale" : "pipeline.requestFailed")}{" "}
           <button
             className="apac-button"
             onClick={() => setVersion((value) => value + 1)}

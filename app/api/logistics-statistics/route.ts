@@ -1,4 +1,4 @@
-import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { api, writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import {
   requireShipmentAccess,
   saveShipment,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     requireShipmentAccess(user);
@@ -39,6 +39,6 @@ export async function POST(request: Request) {
       if (!current || (current.sessionVersion ?? 1) !== (user.sessionVersion ?? 1))
         throw new ApiError(401, "common.noAccess");
       return { record: saveShipment(state, current, input, register) };
-    });
+    }, "shipment");
   });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 import { useI18n } from "@/components/i18n-provider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, Plus, Search, ShieldCheck } from "lucide-react";
@@ -48,7 +49,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
       } catch (error) {
         if (!signal?.aborted)
           setLoadError(
-            error instanceof TypeError
+            error instanceof TypeError || error instanceof SyntaxError
               ? tr("admin.loadError")
               : (error as Error).message,
           );
@@ -104,7 +105,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
     const key = selected!;
     const teams = salesTeams.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
     try {
-      const response = await fetch("/api/admin/users", {
+      const response = await writeRequest("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -115,8 +116,21 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
           ...(password ? { password } : {}),
           ...(salesTeams !== originalSalesTeams ? { salesTeamPermissions: teams.length ? teams : null } : {}),
         }),
+      }, {
+        valid: body => body.ok === true && !!body.user,
+        recover: async () => {
+          const response = await fetch("/api/admin/users", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+          if (response.status === 401 && key !== "new")
+            return Response.json({ ok: true, user: active, reauthenticate: true });
+          if (!response.ok) return;
+          const { users } = await response.json();
+          const user = (users as User[]).find(item => key === "new"
+            ? item.email.toLowerCase() === active.email.trim().toLowerCase()
+            : item.id === active.id);
+          if (user) return Response.json({ ok: true, user });
+        },
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok)
         throw new Error(result.error || tr("admin.saveError"));
       setUsers((current) =>
@@ -132,13 +146,15 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
         return next;
       });
       setSelected(result.user.id);
+      setQuery("");
       if (result.reauthenticate) setReauthenticate(true);
       setFeedback({ kind: "success", text: tr("admin.saved") });
     } catch (error) {
+      if (error instanceof WriteInterrupted) return;
       setFeedback({
         kind: "error",
         text:
-          error instanceof TypeError
+          error instanceof TypeError || error instanceof SyntaxError
             ? tr("admin.saveError")
             : (error as Error).message,
       });

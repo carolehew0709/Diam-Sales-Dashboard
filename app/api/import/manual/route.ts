@@ -1,8 +1,8 @@
-import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { repository } from "@/lib/repository";
 import { manualBatch } from "@/lib/import-validation";
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     if (!["superadmin", "region_admin", "editor"].includes(user.role))

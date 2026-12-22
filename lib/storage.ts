@@ -1,5 +1,6 @@
 import { restoreRegistrationOwners, type RegistrationRecord } from "./logistics-registration";
 import type { DomesticFreightData } from "./domestic-freight";
+import { trackedUpdate, recentReceipts, type WriteReceipt } from "./write-receipt";
 import { ensureGovernance } from "./governance";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -71,12 +72,26 @@ const projections = {
   pipeline: ["pipelineSnapshots", "teamActualData"],
   operations: ["salesOperations", "salesOperationsWorkflow", "salesOperationsInvoiceFollowUp", "teamActualData", "receivables", "batches"],
   freight: ["freightQuotes"],
+  admin: [],
+  domestic: ["domesticFreightEntries"],
+  shipment: ["shipmentRegister"],
+  execution: ["salesOperations", "teamActualData"],
+  followUp: ["salesOperationsInvoiceFollowUp"],
 } as const satisfies Record<string, readonly (keyof Store)[]>;
 type Projection = keyof typeof projections;
 
-function selectState(scope?: Projection) {
+type WriteScope = Exclude<Projection, "sales" | "engineering" | "operations">;
+function writeFields(scope: WriteScope) {
+  return [...new Set(["version", "revision", "dataUpdatedAt", ...projections[scope], "users", "audit", "writeReceipts"])] as (keyof Store)[];
+}
+function projectedStore(row: Record<string, unknown>) {
+  return ensureGovernance(Object.fromEntries(
+    Object.entries(row).filter(([, value]) => value !== null),
+  ) as Store);
+}
+function selectState(scope?: Projection, lock = false) {
   if (!scope) return "SELECT payload FROM diam_dashboard_state WHERE id=1";
-  const fields = ["version", "revision", "dataUpdatedAt", ...projections[scope]];
+  const fields = lock ? writeFields(scope as WriteScope) : ["version", "revision", "dataUpdatedAt", ...projections[scope]];
   const columns = fields.map((key) => '"' + key + '" jsonb').join(", ");
   // Workflow AR cards use both current invoices and published aging history.
   // Avoid delivering unrelated Excel batches (including photos) to Node.
@@ -86,7 +101,7 @@ function selectState(scope?: Projection) {
       : 'fields."' + key + '"'
   ).join(", ") : "fields.*";
   return "SELECT " + selection + " FROM diam_dashboard_state, " +
-    "LATERAL jsonb_to_record(payload) AS fields(" + columns + ") WHERE id=1";
+    "LATERAL jsonb_to_record(payload) AS fields(" + columns + ") WHERE id=1" + (lock ? " FOR UPDATE OF diam_dashboard_state" : "");
 }
 
 export interface StorageAdapter {
@@ -99,7 +114,7 @@ export interface StorageAdapter {
     rowId: string,
     photoId: string,
   ): Promise<boolean>;
-  transaction<T>(update: (state: Store) => T | Promise<T>): Promise<T>;
+  transaction<T>(update: (state: Store) => T | Promise<T>, scope?: WriteScope): Promise<T>;
 }
 const storageFile = () =>
   path.resolve(process.env.DIAM_DATA_PATH ?? ".local/dashboard-store.json");
@@ -151,7 +166,7 @@ export const fileAdapter: StorageAdapter = {
     const task = queue.then(async () => {
       const file = storageFile();
       const state = ensureGovernance(await fileRead());
-      const result = await update(state);
+      const result = await trackedUpdate(state, update);
       await fs.mkdir(path.dirname(file), { recursive: true });
       const temp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
       await fs.writeFile(temp, JSON.stringify(state));
@@ -168,13 +183,24 @@ let ready: Promise<unknown> | undefined;
 // Reuse account data only after PostgreSQL verifies the exact row version.
 let authPool: Pool | undefined;
 let accounts: { version: string; users: User[] } | undefined;
+function createPool(max: number) {
+  const db = new Pool({
+    connectionString: process.env.DATABASE_URL, max,
+    connectionTimeoutMillis: 12000, keepAlive: true, keepAliveInitialDelayMillis: 10000,
+  });
+  // pg removes a disconnected idle client. Let the next request reconnect.
+  db.on("error", () => console.warn("Idle PostgreSQL connection closed"));
+  return db;
+}
 async function database() {
-  if (!pool)
-    pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+  pool ??= createPool(5);
   if (!ready)
     ready = pool.query(
       "CREATE TABLE IF NOT EXISTS diam_dashboard_state (id integer PRIMARY KEY, payload jsonb NOT NULL)",
-    );
+    ).catch(error => {
+      ready = undefined;
+      throw error;
+    });
   await ready;
   return pool;
 }
@@ -216,7 +242,7 @@ export const postgresAdapter: StorageAdapter = {
   },
   readUsers: async () => {
     await database();
-    authPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    authPool ??= createPool(2);
     const cached = accounts;
     const result = await authPool.query<{ version: string; users: User[] | null }>(
       "SELECT xmin::text AS version, CASE WHEN xmin::text = $1 THEN NULL ELSE payload -> 'users' END AS users FROM diam_dashboard_state WHERE id=1",
@@ -235,9 +261,7 @@ export const postgresAdapter: StorageAdapter = {
     const row = result.rows[0];
     if (!row) return ensureGovernance(initial());
     if (!scope) return ensureGovernance(row.payload);
-    return ensureGovernance(Object.fromEntries(
-      Object.entries(row).filter(([, value]) => value !== null),
-    ) as Store);
+    return projectedStore(row);
   },
   hasEngineeringPhoto: async (teamId, rowId, photoId) => {
     const db = await database();
@@ -251,23 +275,33 @@ export const postgresAdapter: StorageAdapter = {
     );
     return result.rows[0]?.present === true;
   },
-  transaction: async (update) => {
+  transaction: async (update, scope) => {
     const db = await database();
     const client = await db.connect();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(7312601)");
       const result = await client.query(
-        "SELECT payload FROM diam_dashboard_state WHERE id=1 FOR UPDATE",
+        scope ? selectState(scope, true) : "SELECT payload FROM diam_dashboard_state WHERE id=1 FOR UPDATE",
       );
-      const state: Store = ensureGovernance(
-        result.rows[0]?.payload ?? initial(),
-      );
-      const value = await update(state);
-      await client.query(
-        "INSERT INTO diam_dashboard_state(id,payload) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload",
-        [JSON.stringify(state)],
-      );
+      const row = result.rows[0];
+      const state = row && scope ? projectedStore(row) : ensureGovernance(row?.payload ?? initial());
+      const value = await trackedUpdate(state, update);
+      if (row && scope) {
+        // Replace exactly the selected top-level fields, preserving unrelated modules,
+        // nested nulls, unknown fields and any changes committed before the lock.
+        const fields = writeFields(scope);
+        const patch = Object.fromEntries(fields.map(key => [key, state[key]]));
+        await client.query(
+          "UPDATE diam_dashboard_state SET payload=(payload - $1::text[]) || $2::jsonb WHERE id=1",
+          [fields, JSON.stringify(patch)],
+        );
+      } else {
+        await client.query(
+          "INSERT INTO diam_dashboard_state(id,payload) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload",
+          [JSON.stringify(state)],
+        );
+      }
       await client.query("COMMIT");
       return value;
     } catch (e) {
@@ -297,4 +331,20 @@ export async function readOperationsAnalysis(): Promise<Store["operationsAnalysi
     "SELECT payload -> 'operationsAnalysis' AS analysis FROM diam_dashboard_state WHERE id=1",
   );
   return result.rows[0]?.analysis;
+}
+
+export async function findReceipt(key: string) {
+  let receipts: WriteReceipt[] | undefined;
+  if (process.env.DATABASE_URL) {
+    const db = await database();
+    const result = await db.query<{ receipts: WriteReceipt[] }>(
+      "SELECT payload -> 'writeReceipts' AS receipts FROM diam_dashboard_state WHERE id=1",
+    );
+    receipts = result.rows[0]?.receipts;
+  } else {
+    // Atomic file replacement lets a status check safely see the last commit
+    // even while a large import is being processed.
+    receipts = (await fileRead()).writeReceipts;
+  }
+  return recentReceipts(receipts).find(item => item.key === key);
 }

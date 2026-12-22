@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, ApiError, currentUser, publicUser, sameOrigin } from "@/lib/auth";
+import { api, writeApi, ApiError, currentUser, publicUser, sameOrigin } from "@/lib/auth";
 import { canManageUsers, validUserAccess } from "@/lib/permissions";
 import { storage, passwordHash } from "@/lib/storage";
 import { entities } from "@/lib/entities";
@@ -16,7 +16,7 @@ export async function GET() {
   });
 }
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const actor = await currentUser();
     if (!canManageUsers(actor))
@@ -117,6 +117,6 @@ export async function POST(request: Request) {
         subject: next.id,
       });
       return { ok: true, user: publicUser(next), reauthenticate: next.id === actor.id };
-    });
+    }, "admin");
   });
 }

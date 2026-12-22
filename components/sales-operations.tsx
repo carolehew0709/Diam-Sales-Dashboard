@@ -58,6 +58,7 @@ function SalesOperationsOverview() {
     () => workflow && filterOperationsWorkflow(workflow, entity),
     [entity, workflow],
   );
+  const [afterPublish, setAfterPublish] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [publishable, setPublishable] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -81,6 +82,7 @@ function SalesOperationsOverview() {
         const result = await response.json();
         if (!controller.signal.aborted) {
           setData(result.data);
+          setAfterPublish(false);
           setWorkflow(result.workflow ?? null);
           setArBalances(result.arBalances);
           setError(undefined);
@@ -211,22 +213,21 @@ function SalesOperationsOverview() {
       </header>
       {importOpen && (
         <SalesOperationsImport
-          onPublish={(snapshot) => {
-            if (workflow) {
-              setRefresh((latest) => latest + 1);
-              return;
+          onPublish={() => {
+            setAfterPublish(true);
+            if (!workflow) {
+              setCurrency("all");
+              setStage("shipments");
+              setBasis("ddc");
             }
-            setCurrency("all");
-            setStage("shipments");
-            setPricingAvailable(Boolean(snapshot.coverage));
-            setBasis(snapshot.coverage ? "dehk" : "ddc");
-            setData(snapshot);
+            setRefresh((latest) => latest + 1);
           }}
         />
       )}
       {error ? (
         <p role="alert" className={styles.panel}>
-          {tr(error === "access" ? "common.noAccess" : "salesOps.loadError")}
+          {tr(error === "access" ? "common.noAccess" : afterPublish ? "write.stale" : "salesOps.loadError")}{" "}
+          {error === "load" && <button className="apac-button" onClick={() => setRefresh(v => v + 1)}>{tr("common.retry")}</button>}
         </p>
       ) : filteredWorkflow ? (
         <SalesOperationsWorkflow data={filteredWorkflow} />

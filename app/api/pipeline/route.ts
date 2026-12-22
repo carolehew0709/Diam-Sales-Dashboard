@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { api, writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { entities } from "@/lib/entities";
 import { canPublish } from "@/lib/permissions";
 import {
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 const maximumBytes = 12 * 1024 * 1024;
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     if (
@@ -182,6 +182,6 @@ export async function POST(request: Request) {
         subject: id,
       });
       return { ok: true, week };
-    });
+    }, "pipeline");
   });
 }

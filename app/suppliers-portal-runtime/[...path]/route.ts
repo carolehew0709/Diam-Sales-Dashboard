@@ -1,5 +1,6 @@
 import { ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { canAccessSuppliersPortal } from "@/lib/permissions";
+import { supplierFeedback } from "@/lib/supplier-feedback";
 import { suppliersRuntimePath } from "@/lib/suppliers-portal";
 
 export const runtime = "nodejs";
@@ -92,6 +93,13 @@ async function proxy(
         responseHeaders.set("Content-Type", "application/octet-stream");
         responseHeaders.set("Content-Disposition", disposition?.replace(/^inline/i, "attachment") ?? "attachment");
       }
+    }
+    if (request.method === "GET" && upstream.ok &&
+        ["/admin.js", "/detail.js", "/form.js"].includes(route) &&
+        responseHeaders.get("Content-Type")?.includes("javascript")) {
+      return new Response(supplierFeedback(route, await upstream.text()), {
+        status: upstream.status, headers: responseHeaders,
+      });
     }
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch (error) {

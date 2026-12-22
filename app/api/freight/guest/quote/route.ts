@@ -1,4 +1,4 @@
-import { api, ApiError, sameOrigin } from "@/lib/auth";
+import { api, writeApi, ApiError, sameOrigin } from "@/lib/auth";
 import { storage } from "@/lib/storage";
 import {
   activeFreightInvite,
@@ -30,7 +30,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     if (!freightGuestEnabled())
       throw new ApiError(403, "freight.guestDisabled");
@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       throw new ApiError(400, "freight.invalidInput");
     const quote = await storage.transaction((state) =>
       saveFreightGuest(state, credential, input, input.action === "submit"),
+      "freight",
     );
     return { quote };
   });

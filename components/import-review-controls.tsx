@@ -1,4 +1,5 @@
 "use client";
+import { writeRequest, WriteInterrupted, recoverBatch } from "@/lib/write-request";
 import { useEffect, useState } from "react";
 import { useI18n } from "./i18n-provider";
 import type { ImportBatch, User } from "@/lib/types";
@@ -54,11 +55,20 @@ export function ImportReviewControls({
   const [pending, setPending] = useState(batch.status === "review");
   const [error, setError] = useState("");
   async function call<T>(route: string, body: object) {
-    const response = await fetch(`/api/import/${route}`, {
+    const mutates = route === "publish" || (route === "restore" && "reviewVersion" in body) ||
+      (route === "preview" && "updateTeamReporting" in body && body.updateTeamReporting !== undefined);
+    const url = "/api/import/" + route;
+    const init = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: batch.id, ...body }),
-    });
+    };
+    const response = mutates ? await writeRequest(url, init, {
+      valid: data => data.ok === true && !!data[route === "publish" ? "batch" : route === "restore" ? "result" : "preview"],
+      recover: () => route === "preview"
+        ? fetch(url, { ...init, body: JSON.stringify({ id: batch.id, ...body, updateTeamReporting: undefined }) })
+        : recoverBatch(batch.id, !!engineering, route === "restore"),
+    }) : await fetch(url, init);
     return readImportResponse<T>(response);
   }
   useEffect(() => {
@@ -98,6 +108,7 @@ export function ImportReviewControls({
           .preview,
       );
     } catch (e) {
+      if (e instanceof WriteInterrupted) return;
       setError(
         e instanceof TypeError
           ? tr("import.requestError")
@@ -126,7 +137,8 @@ export function ImportReviewControls({
         {batch.fileName} · {batch.templateVersion ?? tr("review.legacy")} ·{" "}
         {batch.fingerprint?.slice(0, 12)}
       </p>
-      {error && (
+      {error && !preview && batch.status === "review" && <p className="apac-notice">{tr("write.preview")}</p>}
+      {error && (preview || batch.status !== "review" || (error !== "import.requestError" && error !== tr("import.requestError"))) && (
         <p role="alert" className="ui-feedback error">
           {isMessageKey(error) ? tr(error) : display(error)}
         </p>
@@ -485,6 +497,7 @@ export function ImportReviewControls({
                     });
                     onComplete(j.batch);
                   } catch (e) {
+                    if (e instanceof WriteInterrupted) return;
                     setError(
                       e instanceof TypeError
                         ? tr("import.requestError")
@@ -514,6 +527,7 @@ export function ImportReviewControls({
                 try {
                 setRestore((await call<{ result: Restore }>("restore", {})).result);
                 } catch (e) {
+                  if (e instanceof WriteInterrupted) return;
                   setError(
                     e instanceof TypeError
                       ? tr("import.requestError")
@@ -585,6 +599,7 @@ export function ImportReviewControls({
                         ).result,
                       );
                     } catch (e) {
+                      if (e instanceof WriteInterrupted) return;
                       setError(
                         e instanceof TypeError
                           ? tr("import.requestError")

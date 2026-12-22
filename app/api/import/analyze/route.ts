@@ -6,7 +6,7 @@ import {
   supplementMonthlyHistory,
 } from "@/lib/workbook-intake";
 import { randomUUID } from "node:crypto";
-import { api, ApiError, currentUser, sameOrigin } from "@/lib/auth";
+import { writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { repository } from "@/lib/repository";
 import { parseDashboardWorkbook } from "@/lib/workbook-parser";
 import { parseReceivablesWorkbook } from "@/lib/receivables-parser";
@@ -60,7 +60,7 @@ async function engineeringUpload(request: Request, user: User) {
 }
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     if (new URL(request.url).searchParams.get("kind") === "engineering") return engineeringUpload(request, user);

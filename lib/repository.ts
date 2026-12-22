@@ -9,7 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { storage, storageStatus } from "./storage";
 import { ApiError } from "./auth";
-import type { ImportBatch, User } from "./types";
+import type { ImportBatch, Store, User } from "./types";
 import customerSeed from "@/data/customer-analysis.json";
 import type { CustomerAnalysis } from "./graphics-types";
 import { createAdjustment } from "./manual-adjustments";
@@ -28,7 +28,7 @@ export const repository = {
         subject: batch.id,
       });
       return batch;
-    }),
+    }, "imports"),
   read: async (scope: "imports" | "sales" = "imports") => {
     const state = await storage.read(scope);
     return {
@@ -72,7 +72,7 @@ export const repository = {
         subject: batch.id,
       });
       return batch;
-    }),
+    }, "imports"),
   previewImportBatch: async (
     id: string,
     user: User,
@@ -113,7 +113,7 @@ export const repository = {
           );
         b.updateTeamReporting = updateTeamReporting;
         return previewImport(state, b, selected);
-      });
+      }, "imports");
     const state = await repository.read();
     const batch = state.batches.find((b) => b.id === id);
     if (!batch) throw new ApiError(404, "Review batch not found.");
@@ -137,14 +137,14 @@ export const repository = {
         user,
         typeof request === "boolean" ? {} : request,
       );
-    }),
+    }, "imports"),
   restoreImportBatch: async (
     id: string,
     user: User,
     version?: string,
     reason?: string,
-  ) =>
-    storage.transaction((state) => {
+  ) => {
+    const restore = (state: Store) => {
       const batch = state.batches.find((b) => b.id === id);
       if (!batch) throw new ApiError(404, "Review batch not found.");
       importActor(state, user, batch, true);
@@ -153,5 +153,7 @@ export const repository = {
       return version
         ? restoreReviewed(state, batch, user, version, reason ?? "")
         : previewRestore(state, batch);
-    }),
+    };
+    return version ? storage.transaction(restore, "imports") : restore(await storage.read("imports"));
+  },
 };

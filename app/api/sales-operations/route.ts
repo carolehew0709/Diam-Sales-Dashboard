@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { ApiError, api, currentUser, sameOrigin } from "@/lib/auth";
+import { ApiError, api, writeApi, currentUser, sameOrigin } from "@/lib/auth";
 import { entities } from "@/lib/entities";
 import { canAccessModule, canPublish, canView } from "@/lib/permissions";
 import {
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       throw new ApiError(403, "common.noAccess");
     const teamRestricted = user.salesTeamPermissions !== undefined;
     if (teamRestricted && !wantsWorkflow) throw new ApiError(403, "common.noAccess");
-    const state = await storage.read("operations");
+    const state = await storage.read(wantsWorkflow ? "operations" : "execution");
     const snapshot = canSeeDdc ? state.salesOperations : undefined;
     const publishable = storageStatus().writable && canPublish(user, ddc);
     const scopes: OperationsEntity[] = [];
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     if (!canPublishOperations(user)) throw new ApiError(403, "common.noAccess");
@@ -212,7 +212,7 @@ export async function POST(request: Request) {
         throw new ApiError(409, "salesOps.importOlder");
     }
     if (review === null) {
-      const previous = (await storage.read("operations")).salesOperations;
+      const previous = (await storage.read("execution")).salesOperations;
       checkPeriod(previous);
       const summarize = (snapshot: SalesOperationsSnapshot) => {
         const view = salesOperationsView(snapshot);
@@ -257,8 +257,9 @@ export async function POST(request: Request) {
       if (!actor || !canPublishOperations(actor))
         throw new ApiError(403, "common.noAccess");
       const previous = state.salesOperations;
+      const minimal = request.headers.get("prefer") === "return=minimal";
       if (previous?.publication?.fingerprint === fingerprint)
-        return {
+        return minimal ? { ok: true } : {
           ok: true,
           originalPricingAvailable: Boolean(
             previous.originalPricing && canView(actor, dehk),
@@ -284,11 +285,12 @@ export async function POST(request: Request) {
         action: "publish-sales-operations",
         subject: `DDC/${next.asOf}/${id}`,
       });
+      if (minimal) return { ok: true };
       return {
         ok: true,
         originalPricingAvailable: false,
         data: salesOperationsView(next, state.teamActualData),
       };
-    });
+    }, "execution");
   });
 }

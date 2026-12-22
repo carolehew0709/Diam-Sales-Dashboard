@@ -1,4 +1,5 @@
 "use client";
+import { writeRequest, WriteInterrupted, recoverBatch } from "@/lib/write-request";
 import { useEffect, useState } from "react";
 import { useI18n } from "./i18n-provider";
 import { entities } from "@/lib/entities";
@@ -107,15 +108,16 @@ export function ManualAdjustmentPanel({
               group: groupBudget.trim() === "" ? null : Number(groupBudget),
               reason,
             };
-      const r = await fetch("/api/import/adjustments", {
+      const r = await writeRequest("/api/import/adjustments", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
-        }),
-        j = await r.json();
-      if (!r.ok) throw Error(j.error);
+        }, { recover: receipt => recoverBatch(receipt.batchId), valid: body => body.ok === true && !!body.batch }),
+        j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(j.error || tr("import.requestError"));
       onCreated(j.batch);
     } catch (e) {
+      if (e instanceof WriteInterrupted) return;
       setError(
         e instanceof TypeError
           ? tr("import.requestError")

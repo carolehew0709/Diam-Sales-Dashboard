@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { ApiError, api, currentUser, sameOrigin } from "@/lib/auth";
+import { ApiError, writeApi, currentUser, sameOrigin } from "@/lib/auth";
 import {
   canPublishOperationsInvoiceFollowUp,
   type OperationsInvoiceFollowUp,
@@ -11,7 +11,7 @@ import { archiveWorkbook } from "@/lib/workbook-intake";
 const maxUpload = 12 * 1024 * 1024;
 
 export async function POST(request: Request) {
-  return api(async () => {
+  return writeApi(request, async () => {
     sameOrigin(request);
     const user = await currentUser();
     if (!canPublishOperationsInvoiceFollowUp(user))
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     };
 
     if (review === null) {
-      const previous = (await storage.read("operations")).salesOperationsInvoiceFollowUp;
+      const previous = (await storage.read("followUp")).salesOperationsInvoiceFollowUp;
       checkPeriod(previous);
       return {
         ok: true,
@@ -122,6 +122,6 @@ export async function POST(request: Request) {
         subject: `DDC+DEHK/${next.period}/${next.source.fingerprint}`,
       });
       return { ok: true, data: next, unchanged: false };
-    });
+    }, "followUp");
   });
 }

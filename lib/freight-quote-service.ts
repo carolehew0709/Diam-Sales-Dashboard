@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./auth";
 import { entities } from "./entities";
 import {
@@ -241,6 +241,39 @@ export function changeFreightInvitation(
 
 export function hashInvite(code: string) {
   return createHash("sha256").update(code).digest("hex");
+}
+
+// Bind the shareable code to the current invitation so rotation revokes both
+// the original code and any links issued to staff for that invitation.
+function shareCode(assignment: FreightAssignment) {
+  const secret = process.env.DIAM_SESSION_SECRET;
+  if (!secret || secret.length < 32) throw new ApiError(503, "freight.unavailable");
+  return createHmac("sha256", secret)
+    .update("diam.freight.share.v1:")
+    .update(JSON.stringify([assignment.id, assignment.inviteHash, assignment.inviteExpiresAt]))
+    .digest("base64url");
+}
+
+export function freightInvitationLink(state: Store, user: User, id: unknown) {
+  const data = freightState(state);
+  const assignment = findAssignment(data, id);
+  const inquiry = findInquiry(data, assignment.inquiryId);
+  scopedEntity(user, inquiry.entityId, true);
+  activeFreightInvite(state, assignment.inviteHash, assignment.id);
+  return { assignment: staffAssignment(assignment), code: shareCode(assignment) };
+}
+
+export function freightSignIn(state: Store, code: string) {
+  if (!freightGuestEnabled()) throw new ApiError(403, "freight.guestDisabled");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw new ApiError(401, "freight.inviteInvalid");
+  const hash = hashInvite(code);
+  const supplied = Buffer.from(code);
+  const assignment = freightState(state).assignments.find((item) =>
+    item.inviteHash && Date.parse(item.inviteExpiresAt) > Date.now() &&
+    (item.inviteHash === hash || timingSafeEqual(Buffer.from(shareCode(item)), supplied)),
+  );
+  if (!assignment) throw new ApiError(401, "freight.inviteInvalid");
+  return assignment;
 }
 
 export function activeFreightInvite(state: Store, hash: string, id?: string) {

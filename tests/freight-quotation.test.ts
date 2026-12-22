@@ -8,6 +8,8 @@ import {
   confirmedFreightQuote,
   createFreightInquiry,
   freightGuestView,
+  freightInvitationLink,
+  freightSignIn,
   hashInvite,
   inviteFreightContact,
   listFreightQuotes,
@@ -169,6 +171,46 @@ test("freight login scope, draft visibility and revocation use the specific invi
     () => activeFreightInvite(state, hashInvite(rotated.code), id),
     { status: 401 },
   );
+});
+
+test("staff can retrieve a scoped link after reload without invalidating a preexisting invitation", (t) => {
+  const original = process.env.DIAM_SESSION_SECRET;
+  process.env.DIAM_SESSION_SECRET = "local-only-freight-link-test-secret";
+  t.after(() => {
+    if (original === undefined) delete process.env.DIAM_SESSION_SECRET;
+    else process.env.DIAM_SESSION_SECRET = original;
+  });
+  const { state, a, b } = fixture();
+  const id = a.assignment.id;
+  const snapshot = structuredClone(state);
+  const link = freightInvitationLink(state, staff, id);
+  assert.equal(freightInvitationLink(snapshot, staff, id).code, link.code);
+  assert.deepEqual(state, snapshot);
+  assert.equal(freightSignIn(state, link.code).id, id);
+  assert.equal(freightSignIn(state, a.code).id, id);
+  assert.equal(freightSignIn(state, b.code).id, b.assignment.id);
+  assert.equal(JSON.stringify(listFreightQuotes(state, staff)).includes(link.code), false);
+  assert.equal("draft" in link.assignment, false);
+  assert.equal("inviteHash" in link.assignment, false);
+  const restrictedUsers: User[] = [
+    { ...staff, access: undefined },
+    { ...staff, permissions: { ddc: ["view"] } },
+    { ...staff, permissions: { ddi: ["view", "edit"] } },
+  ];
+  for (const user of restrictedUsers) {
+    assert.throws(() => freightInvitationLink(state, user, id), { status: 403 });
+  }
+  changeFreightInvitation(state, staff, { id }, false);
+  assert.throws(() => freightSignIn(state, link.code), { status: 401 });
+  assert.throws(() => freightSignIn(state, a.code), { status: 401 });
+  const replacement = freightInvitationLink(state, staff, id);
+  assert.equal(freightSignIn(state, replacement.code).id, id);
+  changeFreightInvitation(state, staff, { id }, true);
+  assert.throws(() => freightSignIn(state, replacement.code), { status: 401 });
+  assert.throws(() => freightInvitationLink(state, staff, id), { status: 401 });
+  assert.equal(freightSignIn(state, b.code).id, b.assignment.id);
+  state.freightQuotes!.assignments[1].inviteExpiresAt = new Date(0).toISOString();
+  assert.throws(() => freightInvitationLink(state, staff, b.assignment.id), { status: 401 });
 });
 
 test("review versions and both formal downloads use the final sum including zero and excluding blanks", async () => {

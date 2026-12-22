@@ -5,7 +5,7 @@ import {
   freightGuestEnabled,
   freightGuestView,
   freightInput,
-  hashInvite,
+  freightSignIn,
   saveFreightGuest,
 } from "@/lib/freight-quote-service";
 import {
@@ -38,13 +38,10 @@ export async function POST(request: Request) {
       throw new ApiError(413, "freight.invalidInput");
     const input = freightInput(await request.json().catch(() => null));
     if (input.action === "sign-in") {
-      if (
-        typeof input.code !== "string" ||
-        !/^[A-Za-z0-9_-]{43}$/.test(input.code)
-      )
+      if (typeof input.code !== "string")
         throw new ApiError(401, "freight.inviteInvalid");
       const state = await storage.read("freight");
-      const assignment = activeFreightInvite(state, hashInvite(input.code));
+      const assignment = freightSignIn(state, input.code);
       await startFreightGuestSession(assignment);
       return { quote: freightGuestView(state, assignment) };
     }

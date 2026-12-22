@@ -4,6 +4,7 @@ import {
   changeFreightInvitation,
   createFreightInquiry,
   freightInput,
+  freightInvitationLink,
   inviteFreightContact,
   listFreightQuotes,
   requireFreightStaff,
@@ -31,14 +32,20 @@ export async function POST(request: Request) {
     if (Number(request.headers.get("content-length")) > 16384)
       throw new ApiError(413, "freight.invalidInput");
     const input = freightInput(await request.json().catch(() => null));
+    if (input.action === "link") {
+      return freightInvitationLink(await storage.read("freight"), user, input.id);
+    }
     return storage.transaction((state) => {
       switch (input.action) {
         case "create":
           return { inquiry: createFreightInquiry(state, user, input) };
         case "invite":
-          return inviteFreightContact(state, user, input);
-        case "rotate":
-          return changeFreightInvitation(state, user, input, false);
+        case "rotate": {
+          const { assignment } = input.action === "invite"
+            ? inviteFreightContact(state, user, input)
+            : changeFreightInvitation(state, user, input, false);
+          return freightInvitationLink(state, user, assignment.id);
+        }
         case "revoke":
           return changeFreightInvitation(state, user, input, true);
         case "return":

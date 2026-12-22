@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -14,6 +15,7 @@ import {
   Copy,
   Download,
   FilePlus2,
+  Link2,
   RefreshCw,
   Search,
   Send,
@@ -123,6 +125,7 @@ export default function FreightQuoteWorkspace() {
     setBusy(true);
     setError("");
     setNotice("");
+    setInvitation(undefined);
     try {
       const result = await freightRequest<StaffResponse>("/api/freight", input);
       if (result.inquiry) {
@@ -186,6 +189,7 @@ export default function FreightQuoteWorkspace() {
     setBusy(true);
     setError("");
     try {
+      setInvitation(undefined);
       setData(await freightRequest<StaffData>("/api/freight"));
     } catch (reason) {
       setError(freightError(reason));
@@ -217,13 +221,10 @@ export default function FreightQuoteWorkspace() {
     }
   }
 
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setNotice("freight.copied");
-    } catch {
-      setError("freight.requestFailed");
-    }
+  function replaceLink(assignment: FreightStaffAssignment) {
+    if (Date.parse(assignment.inviteExpiresAt) > Date.now() &&
+        !window.confirm(tr("freight.replaceWarning", { contact: assignment.contact }))) return;
+    void run({ action: "rotate", id: assignment.id });
   }
 
   function selectInquiry(id: string) {
@@ -275,6 +276,7 @@ export default function FreightQuoteWorkspace() {
           {!!data?.editableEntities.length && data.writable && (
             <button
               className={styles.primary}
+              disabled={busy}
               onClick={() => {
                 setCreating(true);
                 setInviting(false);
@@ -297,6 +299,7 @@ export default function FreightQuoteWorkspace() {
                   className={styles.listItem}
                   key={item.id}
                   aria-pressed={!creating && item.id === selected?.id}
+                  disabled={busy}
                   onClick={() => selectInquiry(item.id)}
                 >
                   <strong>{item.project}</strong>
@@ -359,6 +362,7 @@ export default function FreightQuoteWorkspace() {
                     <button
                       type="button"
                       className={styles.secondary}
+                      disabled={busy}
                       onClick={() => setInviting(!inviting)}
                     >
                       <Send size={16} />
@@ -424,47 +428,13 @@ export default function FreightQuoteWorkspace() {
                   }
                 />
               )}
-              {invitation && (
-                <section className={styles.notice}>
-                  <div className={styles.panelHeader}>
-                    <div>
-                      <h2>{tr("freight.inviteReady")}</h2>
-                      <p>{tr("freight.inviteHint")}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.iconButton}
-                      onClick={() => setInvitation(undefined)}
-                      aria-label={tr("common.cancel")}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <input
-                    className={styles.inviteLink}
-                    readOnly
-                    value={invitation.link}
-                    aria-label={tr("freight.copyInvite")}
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                  <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={() => void copy(invitation.link)}
-                    >
-                      <Copy size={15} />
-                      {tr("freight.copyInvite")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={() => void copy(invitation.code)}
-                    >
-                      {tr("freight.copyCode")}
-                    </button>
-                  </div>
-                </section>
+              {invitation && viewed && invitation.id === viewed.id && editable && data.guestEnabled && (
+                <InvitationDialog
+                  assignment={viewed}
+                  link={invitation.link}
+                  code={invitation.code}
+                  onClose={() => setInvitation(undefined)}
+                />
               )}
               <section className={styles.panel}>
                 <div className={styles.panelHeader}>
@@ -478,30 +448,41 @@ export default function FreightQuoteWorkspace() {
                   <div className={styles.responseList}>
                     {assignments.map((assignment) => {
                       const revision = assignment.revisions.at(-1);
+                      const active = Date.parse(assignment.inviteExpiresAt) > Date.now();
                       return (
-                        <button
-                          key={assignment.id}
-                          className={styles.response}
-                          type="button"
-                          aria-pressed={viewed?.id === assignment.id}
-                          onClick={() => setAssignmentId(assignment.id)}
-                        >
-                          <strong>{assignment.contact}</strong>
-                          <span
-                            className={styles.status}
-                            data-status={assignment.status}
+                        <div className={styles.participant} key={assignment.id}>
+                          <button
+                            className={styles.response}
+                            type="button"
+                            disabled={busy}
+                            aria-pressed={viewed?.id === assignment.id}
+                            onClick={() => setAssignmentId(assignment.id)}
                           >
-                            {tr(`freight.${assignment.status}`)}
-                          </span>
-                          <b>
-                            {revision
-                              ? freightMoney(
-                                  freightTotal(revision.lines),
-                                  selected.currency,
-                                )
-                              : "—"}
-                          </b>
-                        </button>
+                            <strong>{assignment.contact}</strong>
+                            <span className={styles.status} data-status={assignment.status}>
+                              {tr(`freight.${assignment.status}`)}
+                            </span>
+                            <b>
+                              {revision
+                                ? freightMoney(freightTotal(revision.lines), selected.currency)
+                                : "—"}
+                            </b>
+                          </button>
+                          {editable && data.guestEnabled && (
+                            <button
+                              className={styles.shareLink}
+                              type="button"
+                              disabled={busy}
+                              aria-label={`${tr(active ? "freight.shareLink" : "freight.renew")} · ${assignment.contact}`}
+                              onClick={() => active
+                                ? void run({ action: "link", id: assignment.id })
+                                : replaceLink(assignment)}
+                            >
+                              <Link2 size={16} aria-hidden />
+                              {tr(active ? "freight.shareLink" : "freight.renew")}
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -579,9 +560,7 @@ export default function FreightQuoteWorkspace() {
                           type="button"
                           className={styles.secondary}
                           disabled={busy}
-                          onClick={() =>
-                            void run({ action: "rotate", id: viewed.id })
-                          }
+                          onClick={() => replaceLink(viewed)}
                         >
                           {tr("freight.rotate")}
                         </button>
@@ -734,6 +713,69 @@ export default function FreightQuoteWorkspace() {
         </div>
       </div>
     </main>
+  );
+}
+
+function InvitationDialog({
+  assignment, link, code, onClose,
+}: {
+  assignment: FreightStaffAssignment;
+  link: string;
+  code: string;
+  onClose: () => void;
+}) {
+  const { tr, locale } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [manualCode, setManualCode] = useState(false);
+  const [feedback, setFeedback] = useState<"freight.copied" | "freight.manualCopy">();
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    if (feedback === "freight.manualCopy") field.current?.select();
+  }, [feedback, manualCode]);
+
+  async function copy(asCode: boolean) {
+    setManualCode(asCode);
+    try {
+      await navigator.clipboard.writeText(asCode ? code : link);
+      setFeedback("freight.copied");
+    } catch {
+      setFeedback("freight.manualCopy");
+      field.current?.focus();
+      field.current?.select();
+    }
+  }
+
+  return (
+    <dialog ref={dialog} className={styles.notice} onClose={onClose} aria-labelledby="invite-title">
+      <div className={styles.panelHeader}>
+        <div>
+          <h2 id="invite-title">{tr("freight.inviteReady", { contact: assignment.contact })}</h2>
+          <p>{tr("freight.expires", { date: new Date(assignment.inviteExpiresAt).toLocaleString(locale) })}</p>
+        </div>
+        <button type="button" className={styles.iconButton}
+          onClick={() => dialog.current?.close()} aria-label={tr("freight.close")}>
+          <X size={18} />
+        </button>
+      </div>
+      <input ref={field} className={styles.inviteLink} readOnly
+        value={manualCode && feedback === "freight.manualCopy" ? code : link}
+        aria-label={tr(manualCode && feedback === "freight.manualCopy" ? "freight.inviteCode" : "freight.shareLink")}
+        onFocus={(event) => event.currentTarget.select()} />
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} onClick={() => void copy(false)}>
+          <Copy size={15} /> {tr("freight.copyInvite")}
+        </button>
+        <button type="button" className={styles.secondary} onClick={() => void copy(true)}>
+          {tr("freight.copyCode")}
+        </button>
+      </div>
+      <p className={styles.muted} role="status">{tr(feedback ?? "freight.inviteHint")}</p>
+    </dialog>
   );
 }
 

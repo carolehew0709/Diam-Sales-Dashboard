@@ -381,6 +381,51 @@ export function sumShipmentValues(
   );
 }
 
+export const shipmentDimensions = [
+  ["ways", "shipment.field.K"],
+  ["destinations", "shipment.field.M"],
+  ["terms", "shipment.tradeTerms"],
+] as const;
+
+export const shipmentGroupMetrics = [
+  ["volume", "shipment.groupVolume"],
+  ["chargeableWeight", "shipment.field.AE"],
+  ["totalRmb", "shipment.groupRmb"],
+  ["totalUsd", "shipment.groupUsd"],
+] as const;
+
+function exportAmounts(records: readonly ShipmentRecord[]) {
+  return {
+    totalRmb: sumShipmentValues(records, shipmentExportFeeColumns.totalRmb),
+    totalUsd: sumShipmentValues(records, shipmentExportFeeColumns.totalUsd),
+  };
+}
+
+function shipmentGroups(records: readonly ShipmentRecord[], by: typeof shipmentDimensions[number][0]) {
+  const groups = new Map<string, ShipmentRecord[]>();
+  if (by === "ways") for (const way of shipmentWays) groups.set(way, []);
+  for (const record of records) {
+    const keys = by === "ways" ? record.ways
+      : [by === "terms" ? normalizeShipmentTerm(record.values.J ?? "") : record.values.M?.trim() ?? ""];
+    // A multimodal shipment contributes once in full to every selected mode.
+    for (const key of keys.length ? keys : [""]) {
+      const group = groups.get(key);
+      if (group) group.push(record);
+      else groups.set(key, [record]);
+    }
+  }
+  const rows = Array.from(groups, ([name, items]) => ({
+    name,
+    count: items.length,
+    volume: sumShipmentValues(items, ["AA"]),
+    chargeableWeight: sumShipmentValues(items, ["AE"]),
+    ...exportAmounts(items),
+  }));
+  if (by !== "ways") rows.sort((a, b) =>
+    Number(!a.name) - Number(!b.name) || b.count - a.count || a.name.localeCompare(b.name, "en"));
+  return rows;
+}
+
 export function shipmentStatistics(
   records: readonly ShipmentRecord[],
   register: ShipmentRegisterKind = "international",
@@ -401,9 +446,11 @@ export function shipmentStatistics(
   }
   return {
     count: records.length,
-    exportTotals: exportRegister ? {
-      totalRmb: sumShipmentValues(records, shipmentExportFeeColumns.totalRmb),
-      totalUsd: sumShipmentValues(records, shipmentExportFeeColumns.totalUsd),
+    exportTotals: exportRegister ? exportAmounts(records) : null,
+    exportGroups: exportRegister ? {
+      ways: shipmentGroups(records, "ways"),
+      destinations: shipmentGroups(records, "destinations"),
+      terms: shipmentGroups(records, "terms"),
     } : null,
     volume: sumShipmentValues(records, ["AA"]),
     pieces: sumShipmentValues(records, ["X"]),

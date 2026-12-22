@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  freightCargoFields,
   freightFeeCheck,
   freightMinorUnits,
   freightMoney,
@@ -407,6 +408,12 @@ export default function FreightQuoteWorkspace() {
                       )}
                     </dd>
                   </div>
+                  {freightCargoFields.map((key) => selected[key] && (
+                    <div key={key}>
+                      <dt>{tr(`freight.${key}`)}</dt>
+                      <dd>{selected[key]}</dd>
+                    </div>
+                  ))}
                 </dl>
                 {!data.guestEnabled && (
                   <p className={styles.muted}>{tr("freight.guestDisabled")}</p>

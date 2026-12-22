@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ClipboardCheck, LogOut, Truck } from "lucide-react";
 import {
+  freightCargoFields,
   freightGroups,
   freightMinorUnits,
   freightMoney,
@@ -224,18 +225,12 @@ export function FreightGuestForm() {
                       <dt>{tr("freight.incoterm")}</dt>
                       <dd>{inquiry.incoterm}</dd>
                     </div>
-                    {inquiry.grossKg && (
-                      <div>
-                        <dt>{tr("freight.grossKg")}</dt>
-                        <dd>{inquiry.grossKg}</dd>
+                    {freightCargoFields.map((key) => inquiry[key] && (
+                      <div key={key}>
+                        <dt>{tr(`freight.${key}`)}</dt>
+                        <dd>{inquiry[key]}</dd>
                       </div>
-                    )}
-                    {inquiry.volumeM3 && (
-                      <div>
-                        <dt>{tr("freight.volumeM3")}</dt>
-                        <dd>{inquiry.volumeM3}</dd>
-                      </div>
-                    )}
+                    ))}
                     {inquiry.deliveryAddress && (
                       <div>
                         <dt>{tr("freight.deliveryAddress")}</dt>

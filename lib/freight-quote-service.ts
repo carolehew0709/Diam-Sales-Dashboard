@@ -160,6 +160,9 @@ export function createFreightInquiry(
     typeof input.riskSurcharge !== "boolean"
   )
     throw new ApiError(400, "freight.invalidInput");
+  const pieces = field(input.pieces ?? "", 10);
+  if (pieces && !/^[1-9]\d{0,9}$/.test(pieces))
+    throw new ApiError(400, "freight.invalidInput");
   const inquiry: FreightInquiry = {
     id: randomUUID(),
     entityId,
@@ -171,6 +174,9 @@ export function createFreightInquiry(
     mode: option(input.mode, freightModes),
     incoterm: option(input.incoterm, freightIncoterms),
     currency: option(input.currency, freightCurrencies),
+    pieces,
+    dimensions: field(input.dimensions ?? "", 200),
+    chargeableKg: measurement(input.chargeableKg),
     grossKg: measurement(input.grossKg),
     volumeM3: measurement(input.volumeM3),
     ddcServiceFee: input.ddcServiceFee,
@@ -306,6 +312,9 @@ export function freightGuestView(
       mode: inquiry.mode,
       incoterm: inquiry.incoterm,
       currency: inquiry.currency,
+      pieces: inquiry.pieces,
+      dimensions: inquiry.dimensions,
+      chargeableKg: inquiry.chargeableKg,
       grossKg: inquiry.grossKg,
       volumeM3: inquiry.volumeM3,
     },

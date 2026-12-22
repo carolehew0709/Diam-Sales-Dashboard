@@ -166,6 +166,112 @@
 .summaryGrid .muted {
   margin-bottom: 0;
 }
+.groupPanel {
+  container-type: inline-size;
+  min-width: 0;
+}
+.groupHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.groupHeading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.groupList {
+  /* Three complete groups at the default text size. */
+  max-height: 279px;
+  overflow-y: auto;
+  margin-top: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.groupRow {
+  padding: 8px 4px 9px 0;
+  line-height: 20px;
+  border-top: 1px solid var(--line-soft);
+  font-variant-numeric: tabular-nums;
+}
+.groupName,
+.groupValues > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 6px;
+}
+.groupName {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.groupName span {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--gold-soft);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.groupValues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 7px 0 0;
+}
+.groupValues > div {
+  flex-wrap: wrap;
+}
+.groupValues dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.groupValues dd {
+  font-size: 0.84rem;
+  font-weight: 650;
+  margin: 0 0 0 auto;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 398px) {
+  .groupList {
+    max-height: 399px;
+  }
+  .groupValues > div {
+    display: block;
+  }
+}
+.modeNote,
+.exportCosts {
+  grid-column: 1 / -1;
+}
+.modeNote {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.exportCosts .breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 6px 18px;
+}
+.exportCosts .breakdown div {
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+.exportCosts .breakdown dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (min-width: 541px) and (max-width: 1050px) {
+  .summaryGrid:has(.groupPanel) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .groupPanel:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
 .ledgerPanel {
   scroll-margin-top: calc(var(--dashboard-header-height) + 12px);
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
+  freightCargoFields,
   freightMinorUnits,
   freightMoney,
   type FreightInquiry,
@@ -45,12 +46,10 @@ export function freightDocument(
     [translate(locale, "freight.incoterm"), inquiry.incoterm],
     [translate(locale, "freight.validUntil"), revision.validUntil],
     [translate(locale, "freight.currency"), inquiry.currency],
-    ...(inquiry.grossKg
-      ? [[translate(locale, "freight.grossKg"), inquiry.grossKg]]
-      : []),
-    ...(inquiry.volumeM3
-      ? [[translate(locale, "freight.volumeM3"), inquiry.volumeM3]]
-      : []),
+    ...freightCargoFields.flatMap((key) => {
+      const value = inquiry[key];
+      return value ? [[translate(locale, `freight.${key}`), value]] : [];
+    }),
     ...(inquiry.deliveryAddress
       ? [
           [

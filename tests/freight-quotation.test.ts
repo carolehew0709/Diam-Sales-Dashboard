@@ -53,6 +53,9 @@ function fixture() {
   const input = {
     entityId: "ddc",
     project: "DDC · 法国测试",
+    pieces: "7",
+    dimensions: "60 × 40 × 30 cm × 5 件，80 × 50 × 40 cm × 2 件",
+    chargeableKg: "45.125",
     customer: "Demo Customer",
     origin: "深圳",
     destination: "Paris",
@@ -89,6 +92,20 @@ function fixture() {
   return { state, inquiry, a, b, credential, lines };
 }
 
+test("cargo measurements are optional and invalid values cannot create inquiries", () => {
+  const { state, inquiry } = fixture();
+  for (const invalid of [{ pieces: "0" }, { pieces: "2.2" }, { chargeableKg: "-3" },
+    { chargeableKg: "1e4" }, { dimensions: "x".repeat(201) }]) {
+    assert.throws(() => createFreightInquiry(state, staff, { ...inquiry, ...invalid }), { status: 400 });
+  }
+  const legacy = createFreightInquiry(state, staff, {
+    ...inquiry, pieces: undefined, dimensions: undefined, chargeableKg: undefined,
+  });
+  assert.equal(legacy.pieces, "");
+  assert.equal(legacy.dimensions, "");
+  assert.equal(legacy.chargeableKg, "");
+});
+
 test("freight login scope, draft visibility and revocation use the specific invitation", () => {
   const { state, a, b, credential, lines } = fixture();
   const id = a.assignment.id;
@@ -101,6 +118,9 @@ test("freight login scope, draft visibility and revocation use the specific invi
     activeFreightInvite(state, token.hash, id),
   );
   assert.equal(view.assignment.contact, "Demo A");
+  assert.equal(view.inquiry.pieces, "7");
+  assert.equal(view.inquiry.dimensions, "60 × 40 × 30 cm × 5 件，80 × 50 × 40 cm × 2 件");
+  assert.equal(view.inquiry.chargeableKg, "45.125");
   assert.equal("ddcServiceFee" in view.inquiry, false);
   assert.equal("inviteHash" in view.assignment, false);
   assert.throws(
@@ -273,6 +293,8 @@ test("review versions and both formal downloads use the final sum including zero
   const { inquiry, revision } = confirmedFreightQuote(state, staff, id);
   const document = freightDocument(inquiry, revision, id, "zh-CN");
   assert.equal(document.total, 300025);
+  for (const value of [inquiry.pieces, inquiry.dimensions, inquiry.chargeableKg])
+    assert.ok(document.facts.some(([, text]) => text === value));
   assert.deepEqual(
     document.rows.map(({ cents }) => cents),
     [300025, 0],
@@ -287,6 +309,8 @@ test("review versions and both formal downloads use the final sum including zero
   const cells = Object.keys(sheet).filter((key) => /^A\d+$/.test(key));
   const expense = cells.find((key) => sheet[key].v === "=EVIDENCE");
   assert.ok(expense);
+  for (const label of ["件数", "尺寸（长 × 宽 × 高）", "计费重（kg）"])
+    assert.ok(cells.some((key) => sheet[key].v === label));
   assert.equal(sheet[expense].f, undefined);
   assert.equal(sheet["B" + expense.slice(1)].v, 3000.25);
   assert.equal(sheet["B" + cells.at(-1)?.slice(1)].v, 3000.25);

@@ -4,6 +4,8 @@ import { translate, type Locale } from "./i18n";
 import {
   destinationTaxDetailColumns,
   shipmentCostKeys,
+  shipmentDimensions,
+  shipmentGroupMetrics,
   shipmentExportFeeColumns,
   shipmentExportFeeKeys,
   sumShipmentValues,
@@ -129,11 +131,34 @@ export async function shipmentRegisterWorkbook(
       summary.addRow([translate(locale, `shipment.calculated.${key}`), total === null ? null : excelNumber(total)]);
     }
   }
-  summary.addRow([]);
-  summary.addRow([translate(locale, "shipment.field.K")]).font = { bold: true };
-  summary.addRows(stats.ways);
-  summary.addRow([]);
-  summary.addRow([translate(locale, shipmentRegisterFieldLabel(register, "M"))]).font = { bold: true };
-  summary.addRows(stats.destinations);
+  if (stats.exportGroups) {
+    summary.addRow([translate(locale, "shipment.field.AE"), stats.chargeableWeight === null ? null : excelNumber(stats.chargeableWeight)]);
+    shipmentGroupMetrics.forEach((_, index) => { summary.getColumn(index + 3).width = 25; });
+    for (const [key, label] of shipmentDimensions) {
+      summary.addRow([]);
+      summary.addRow([
+        translate(locale, label), translate(locale, "shipment.count"),
+        ...shipmentGroupMetrics.map(([, field]) => translate(locale, field)),
+      ]).font = { bold: true };
+      for (const group of stats.exportGroups[key]) {
+        const row = summary.addRow([
+          group.name || translate(locale, "shipment.unspecified"), group.count,
+          ...shipmentGroupMetrics.map(([metric]) => group[metric] === null ? null : excelNumber(group[metric])),
+        ]);
+        shipmentGroupMetrics.forEach((_, index) => { row.getCell(index + 3).numFmt = "#,##0.00"; });
+      }
+      if (key === "ways") {
+        const note = summary.addRow([translate(locale, "shipment.modeNote")]);
+        summary.mergeCells(note.number, 1, note.number, 6);
+      }
+    }
+  } else {
+    summary.addRow([]);
+    summary.addRow([translate(locale, "shipment.field.K")]).font = { bold: true };
+    summary.addRows(stats.ways);
+    summary.addRow([]);
+    summary.addRow([translate(locale, shipmentRegisterFieldLabel(register, "M"))]).font = { bold: true };
+    summary.addRows(stats.destinations);
+  }
   return book.xlsx.writeBuffer();
 }

@@ -221,6 +221,8 @@ test("history pages keep full filtered totals and cannot widen entity access", (
   assert.equal(first.statistics.volume, "5.5");
   assert.equal(first.statistics.chargeableWeight, "6.75");
   assert.equal(first.statistics.pieces, "5500");
+  assert.equal(first.statistics.exportGroups?.ways[0].count, 55);
+  assert.equal(first.statistics.exportGroups?.ways[0].chargeableWeight, "6.75");
   query.set("page", "99");
   const second = shipmentHistoryPage(store, editor, query);
   assert.equal(second.page, 2);
@@ -298,6 +300,7 @@ test("courier registers keep their own fields, currency statistics, and record s
     assert.equal(page.statistics.courierTax, tax);
     assert.equal(page.statistics.courierTotal, total);
     assert.equal(page.statistics.localFreight, null);
+    assert.equal(page.statistics.exportGroups, null);
     assert.equal(shipmentRegisterFields(register).at(-1)?.[0], lastColumn);
     assert.equal(shipmentRegisterFields(register).some(([column]) => String(column) === "R"), false);
     const bytes = await shipmentRegisterWorkbook(shipmentExportScope(store, editor, query), "zh-CN", register);
@@ -309,6 +312,27 @@ test("courier registers keep their own fields, currency statistics, and record s
     assert(table[1].includes("000987"));
     assert.equal(table[0].includes("增值税税率（%）"), register === "domestic-courier");
   }
+});
+
+test("international groups retain precision, original currencies, unknowns and multimodal participation", () => {
+  const saved = saveShipment(state(), editor, entry);
+  const stats = shipmentStatistics([
+    { ...saved, values: { ...saved.values, J: "DAP", AE: "0", F: "990000" } },
+    { ...saved, ways: ["BY AIR"], values: { J: "DAP", M: "France", AA: "0.000000001", AE: "1.25", AU: "-0.20", AW: "1.48" } },
+    { ...saved, ways: [], values: { J: "FOB", AE: "0" } },
+  ]);
+  const groups = stats.exportGroups!;
+  assert.deepEqual(stats.exportTotals, { totalRmb: "1", totalUsd: "77" });
+  const expected = { count: 2, volume: "0.12345679", chargeableWeight: "1.25", totalRmb: "1", totalUsd: "77" };
+  assert.deepEqual(groups.terms[0], { name: "DAP", ...expected });
+  assert.deepEqual(groups.destinations[0], { name: "France", ...expected });
+  assert.deepEqual(groups.ways[0], { name: "BY AIR", ...expected });
+  assert.deepEqual(groups.ways[2], { name: "BY TRUCK", count: 1, volume: "0.123456789",
+    chargeableWeight: "0", totalRmb: "1.2", totalUsd: "75.52" });
+  assert.equal(groups.ways[3].name, "");
+  assert.equal(groups.terms[1].totalRmb, null);
+  assert.equal(groups.terms[1].volume, null);
+  assert.equal(groups.destinations[1].name, "");
 });
 
 test("Excel preserves identifiers, both selected ways, date cells, exact values and blank fields", async () => {
@@ -336,4 +360,9 @@ test("Excel preserves identifiers, both selected ways, date cells, exact values 
   const totalUsd = (await import("xlsx")).utils.encode_cell({ r: 1, c: headers.indexOf("总计（USD）") });
   assert.match(sheet[totalUsd].f, /SUM\(/);
   assert.equal(sheet[totalUsd].v, 75.52);
+  const groups = (await import("xlsx")).utils.sheet_to_json<unknown[]>(book.Sheets[book.SheetNames[1]], { header: 1, defval: null });
+  for (const label of ["BY AIR", "BY TRUCK", "France", "未填写"]) {
+    assert.deepEqual(groups.find(([key]) => key === label), [label, 1, 0.123456789, null, 1.2, 75.52]);
+  }
+  assert.ok(groups.some(([name]) => name === "贸易方式"));
 });

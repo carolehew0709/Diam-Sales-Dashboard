@@ -165,6 +165,18 @@ export function FreightInquiryForm({
             {tr("freight.volumeM3")}
             <input name="volumeM3" type="number" min="0" step="any" />
           </label>
+          <label className={styles.field}>
+            {tr("freight.pieces")}
+            <input name="pieces" type="number" inputMode="numeric" min="1" max="9999999999" step="1" />
+          </label>
+          <label className={styles.field}>
+            {tr("freight.chargeableKg")}
+            <input name="chargeableKg" type="number" inputMode="decimal" min="0" max="9999999999.999999" step="0.000001" />
+          </label>
+          <label className={styles.field} data-wide="true">
+            {tr("freight.dimensions")}
+            <input name="dimensions" maxLength={200} placeholder={tr("freight.dimensionsHint")} />
+          </label>
           <label className={styles.field} data-wide="true">
             {tr("freight.deliveryAddress")}
             <input name="deliveryAddress" maxLength={200} />

@@ -6,6 +6,8 @@ import {
   emptyShipmentFilters,
   type shipmentStatistics,
   shipmentCostKeys,
+  shipmentDimensions,
+  shipmentGroupMetrics,
   shipmentNumberFormatter,
   shipmentExportFeeColumns,
   shipmentExportFeeKeys,
@@ -344,35 +346,41 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
           </section>
 
           <section className={styles.summaryGrid} aria-label={tr("logistics.breakdown")} aria-busy={loading}>
-            <section className={styles.panel}>
-              <h2>{tr("shipment.field.K")}</h2>
-              <dl className={styles.breakdown}>
-                {data.statistics.ways.map(([way, count]) => (
-                  <div key={way}>
-                    <dt>{way}</dt>
-                    <dd>{countLabel(count)}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className={styles.muted}>{tr("shipment.multipleCount")}</p>
-            </section>
-            <section className={styles.panel}>
-              <h2>{tr(shipmentRegisterFieldLabel(register, "M"))}</h2>
-              {data.statistics.destinations.length ? (
-                <dl className={`${styles.breakdown} ${styles.destinationList}`}
-                  tabIndex={data.statistics.destinations.length > 5 ? 0 : undefined}>
-                  {data.statistics.destinations.map(([country, count]) => (
-                    <div key={country}>
-                      <dt>{country}</dt>
-                      <dd>{countLabel(count)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className={styles.muted}>—</p>
-              )}
-            </section>
-            <section className={styles.panel}>
+            {data.statistics.exportGroups ? (
+              <ExportBreakdowns groups={data.statistics.exportGroups} />
+            ) : (
+              <>
+                <section className={styles.panel}>
+                  <h2>{tr("shipment.field.K")}</h2>
+                  <dl className={styles.breakdown}>
+                    {data.statistics.ways.map(([way, count]) => (
+                      <div key={way}>
+                        <dt>{way}</dt>
+                        <dd>{countLabel(count)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className={styles.muted}>{tr("shipment.multipleCount")}</p>
+                </section>
+                <section className={styles.panel}>
+                  <h2>{tr(shipmentRegisterFieldLabel(register, "M"))}</h2>
+                  {data.statistics.destinations.length ? (
+                    <dl className={`${styles.breakdown} ${styles.destinationList}`}
+                      tabIndex={data.statistics.destinations.length > 5 ? 0 : undefined}>
+                      {data.statistics.destinations.map(([country, count]) => (
+                        <div key={country}>
+                          <dt>{country}</dt>
+                          <dd>{countLabel(count)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className={styles.muted}>—</p>
+                  )}
+                </section>
+              </>
+            )}
+            <section className={exportRegister ? `${styles.panel} ${styles.exportCosts}` : styles.panel}>
               <h2>{tr("shipment.costs")}</h2>
               <dl className={styles.breakdown}>
                 {shipmentCostKeys(register).map((key) => (
@@ -494,5 +502,49 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
         </>
       )}
     </main>
+  );
+}
+
+function ExportBreakdowns({ groups }: {
+  groups: NonNullable<WorkspaceData["statistics"]["exportGroups"]>;
+}) {
+  const { tr, locale } = useI18n();
+  const count = new Intl.NumberFormat(locale);
+  const decimal = shipmentNumberFormatter(locale);
+  return (
+    <>
+      {shipmentDimensions.map(([key, label]) => (
+        <section className={`${styles.panel} ${styles.groupPanel}`} key={key}>
+          <div className={styles.groupHeading}>
+            <h2>{tr(label)}</h2>
+            {groups[key].length > 3 && <span>
+              {tr("shipment.groupSize", { count: count.format(groups[key].length) })}
+              <ArrowDown size={13} aria-hidden />
+            </span>}
+          </div>
+          <div className={styles.groupList} tabIndex={groups[key].length > 3 ? 0 : undefined}
+            role="region" aria-label={tr(label)}>
+            {groups[key].map((group) => (
+              <div className={styles.groupRow} key={group.name}>
+                <div className={styles.groupName}>
+                  <strong>{group.name || tr("shipment.unspecified")}</strong>
+                  <span>{tr("shipment.groupCount", { count: count.format(group.count) })}</span>
+                </div>
+                <dl className={styles.groupValues}>
+                  {shipmentGroupMetrics.map(([metric, text]) => (
+                    <div key={metric}>
+                      <dt>{tr(text)}</dt>
+                      <dd>{decimal(group[metric])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+            {!groups[key].length && <p className={styles.muted}>—</p>}
+          </div>
+        </section>
+      ))}
+      <p className={styles.modeNote}>{tr("shipment.modeNote")}</p>
+    </>
   );
 }

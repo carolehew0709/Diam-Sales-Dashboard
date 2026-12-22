@@ -55,6 +55,8 @@ export const defaultFreightFees: FreightFee[] = [
   "delivery",
 ];
 
+export const freightCargoFields = ["pieces", "dimensions", "grossKg", "volumeM3", "chargeableKg"] as const;
+
 export type FreightInquiry = {
   id: string;
   entityId: string;
@@ -66,6 +68,9 @@ export type FreightInquiry = {
   mode: FreightMode;
   incoterm: (typeof freightIncoterms)[number];
   currency: FreightCurrency;
+  pieces?: string;
+  dimensions?: string;
+  chargeableKg?: string;
   grossKg: string;
   volumeM3: string;
   ddcServiceFee: boolean;

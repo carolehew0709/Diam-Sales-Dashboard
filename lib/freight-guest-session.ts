@@ -22,13 +22,21 @@ function guestSignature(body: string) {
     .digest();
 }
 
-export async function startFreightGuestSession(assignment: FreightAssignment) {
+export async function startFreightGuestSession(
+  assignment: FreightAssignment,
+  attempt?: string,
+) {
   const until = Math.min(
     Date.parse(assignment.inviteExpiresAt),
     Date.now() + maxSession * 1000,
   );
   const body = Buffer.from(
-    JSON.stringify({ id: assignment.id, hash: assignment.inviteHash, until }),
+    JSON.stringify({
+      id: assignment.id,
+      hash: assignment.inviteHash,
+      until,
+      attempt,
+    }),
   ).toString("base64url");
   const jar = await cookies();
   jar.set(cookieName, body + "." + guestSignature(body).toString("base64url"), {
@@ -37,7 +45,7 @@ export async function startFreightGuestSession(assignment: FreightAssignment) {
   });
 }
 
-export async function freightGuestCredential() {
+export async function freightGuestCredential(expectedAttempt?: string | null) {
   const [body, supplied] = (
     (await cookies()).get(cookieName)?.value ?? ""
   ).split(".");
@@ -48,12 +56,13 @@ export async function freightGuestCredential() {
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
     throw new ApiError(401, "freight.guestSignIn");
   try {
-    const { id, hash, until } = JSON.parse(
+    const { id, hash, until, attempt } = JSON.parse(
       Buffer.from(body, "base64url").toString(),
     );
     if (
       typeof id === "string" &&
       typeof hash === "string" &&
+      (!expectedAttempt || expectedAttempt === attempt) &&
       Number.isFinite(until) &&
       until > Date.now()
     )

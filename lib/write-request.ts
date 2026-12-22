@@ -1,6 +1,6 @@
 // Only the status endpoint may be retried. Never replay a POST on a timeout.
 export class WriteInterrupted extends Error {}
-type Receipt = { committed: boolean; batchId?: string };
+type Receipt = { committed: boolean; batchId?: string; recordId?: string };
 type Prompt = {
   state: "checking" | "unknown" | "saved" | "invite";
   answer?: (retry: boolean) => void;
@@ -39,14 +39,14 @@ type Options = {
   invite?: boolean;
   valid?: (body: Record<string, unknown>) => boolean;
 };
-async function lookup(url: string, id: string) {
+async function lookup(url: string, id: string, timeout: number) {
   const endpoint = url.startsWith("/api/freight/guest/")
     ? "/api/freight/guest/write-status"
     : "/api/write-status";
   const response = await fetch(endpoint, {
     cache: "no-store",
     headers: { "X-Diam-Write": id },
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (response.ok) {
     const body = await response.json();
@@ -54,16 +54,12 @@ async function lookup(url: string, id: string) {
   }
 }
 
-export async function writeRequest(
+async function send(
   url: string,
   init: RequestInit,
-  options: Options = {},
-): Promise<Response> {
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-  const headers = new Headers(init.headers);
-  headers.set("X-Diam-Write", id);
+  headers: Headers,
+  options: Options,
+) {
   try {
     const response = await fetch(url, { ...init, headers });
     if (
@@ -88,29 +84,100 @@ export async function writeRequest(
   } catch {
     // A broken body or network error tells us nothing about the commit.
   }
+}
 
-  let receipt: Receipt | undefined;
+// A gateway can keep the POST open long after COMMIT. Race only read-only
+// checks against that same promise. Never cancel or repeat a write.
+const waiting = Symbol("waiting");
+async function before<T>(task: Promise<T>, delay: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<typeof waiting>((resolve) => {
+        timer = setTimeout(() => resolve(waiting), delay);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function writeRequest(
+  url: string,
+  init: RequestInit,
+  options: Options = {},
+): Promise<Response> {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const headers = new Headers(init.headers);
+  headers.set("X-Diam-Write", id);
+  const sent = send(url, init, headers, options);
+  let outcome = await before(sent, 6000);
+  if (outcome instanceof Response) return outcome;
   do {
     notify({ state: "checking" });
-    for (const delay of [0, 800, 1800, 3600, 6000]) {
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      receipt = await lookup(url, id).catch(() => undefined);
-      if (receipt) break;
-    }
-    if (receipt) {
-      try {
-        const recovered = await options.recover?.(receipt);
-        if (recovered?.ok) {
+    // Bound the entire checking dialog when the status service is slow too.
+    const until = Date.now() + 25000;
+    for (const delay of [0, 800, 1800, 3600, 6000, 9000]) {
+      if (Date.now() + delay >= until) break;
+      if (delay) {
+        if (outcome === waiting) outcome = await before(sent, delay);
+        else await new Promise((resolve) => setTimeout(resolve, delay));
+        if (outcome instanceof Response) {
           notify();
-          return recovered;
+          return outcome;
         }
-      } catch {
-        // The commit is confirmed even if a subsequent GET fails.
       }
-      await promptUser(options.invite ? "invite" : "saved");
-      break;
+      const budget = Math.min(9000, until - Date.now());
+      if (budget <= 0) break;
+      const status = lookup(url, id, budget).catch(() => undefined);
+      const receipt =
+        outcome === waiting
+          ? await Promise.race([
+              sent.then<Response | Receipt | undefined>(
+                (result) => result ?? status,
+              ),
+              status,
+            ])
+          : await status;
+      if (receipt instanceof Response) {
+        notify();
+        return receipt;
+      }
+      if (!receipt) continue;
+      let retry = false;
+      do {
+        if (retry) notify({ state: "checking" });
+        retry = true;
+        try {
+          const recovered = await options.recover?.(receipt);
+          if (recovered?.ok) {
+            notify();
+            return recovered;
+          }
+        } catch {
+          // A refresh failure cannot invalidate a confirmed commit.
+        }
+      } while (await promptUser(options.invite ? "invite" : "saved"));
+      notify();
+      throw new WriteInterrupted();
     }
-  } while (await promptUser("unknown"));
+    // An original response arriving during manual confirmation still counts.
+    if (outcome === waiting) {
+      const choice = promptUser("unknown");
+      const result = await Promise.race([
+        sent.then<Response | boolean>((response) => response ?? choice),
+        choice,
+      ]);
+      if (result instanceof Response) {
+        notify();
+        return result;
+      }
+      if (!result) break;
+    } else if (!(await promptUser("unknown"))) break;
+  } while (true);
   notify();
   throw new WriteInterrupted();
 }

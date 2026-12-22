@@ -14,11 +14,13 @@ import {
   startFreightGuestSession,
 } from "@/lib/freight-guest-session";
 
-export async function GET() {
+export async function GET(request: Request) {
   return api(async () => {
     if (!freightGuestEnabled())
       throw new ApiError(403, "freight.guestDisabled");
-    const credential = await freightGuestCredential();
+    const credential = await freightGuestCredential(
+      request.headers.get("X-Diam-Login"),
+    );
     const state = await storage.read("freight");
     return {
       quote: freightGuestView(
@@ -42,7 +44,11 @@ export async function POST(request: Request) {
         throw new ApiError(401, "freight.inviteInvalid");
       const state = await storage.read("freight");
       const assignment = freightSignIn(state, input.code);
-      await startFreightGuestSession(assignment);
+      const attempt = request.headers.get("X-Diam-Login");
+      await startFreightGuestSession(
+        assignment,
+        attempt && /^[a-f0-9-]{36}$/.test(attempt) ? attempt : undefined,
+      );
       return { quote: freightGuestView(state, assignment) };
     }
     if (input.action === "sign-out") {
@@ -52,8 +58,9 @@ export async function POST(request: Request) {
     const credential = await freightGuestCredential();
     if (input.action !== "save" && input.action !== "submit")
       throw new ApiError(400, "freight.invalidInput");
-    const quote = await storage.transaction((state) =>
-      saveFreightGuest(state, credential, input, input.action === "submit"),
+    const quote = await storage.transaction(
+      (state) =>
+        saveFreightGuest(state, credential, input, input.action === "submit"),
       "freight",
     );
     return { quote };

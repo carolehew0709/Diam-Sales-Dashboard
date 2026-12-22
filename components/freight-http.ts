@@ -7,12 +7,16 @@ export async function freightRequest<T>(
 ): Promise<T> {
   const action = input && "action" in input ? input.action : undefined;
   const session = action === "sign-in" || action === "sign-out";
+  const attempt = action === "sign-in" ? crypto.randomUUID() : undefined;
   const init: RequestInit = input
     ? {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(attempt ? { "X-Diam-Login": attempt } : {}),
+        },
         body: JSON.stringify(input),
-        signal,
+        signal: session && !signal ? AbortSignal.timeout(20000) : signal,
       }
     : { cache: "no-store", signal };
   const guest = url.startsWith("/api/freight/guest/");
@@ -30,21 +34,55 @@ export async function freightRequest<T>(
       input && !session && action !== "link"
         ? await writeRequest(url, init, {
             invite: action === "invite" || action === "rotate",
-            valid: (data) => !!data[key] &&
+            valid: (data) =>
+              !!data[key] &&
               (!(action === "invite" || action === "rotate") || !!data.code),
-            recover: guest
-              ? async () => {
-                  const r = await fetch(url, {
-                    cache: "no-store",
-                    signal: AbortSignal.timeout(15000),
-                  });
-                  if (r.ok && (await r.clone().json())?.quote) return r;
-                }
-              : undefined,
+            recover: async ({ recordId }) => {
+              // The registration workspace reloads its own filtered page.
+              if (key === "record" && recordId)
+                return Response.json({ committed: true });
+              const signal = AbortSignal.timeout(15000);
+              const options: RequestInit = { cache: "no-store", signal };
+              if (!guest && !recordId) return;
+              if (action === "invite" || action === "rotate") {
+                // This is the existing read-only link lookup, never a rotation.
+                const read = await fetch(url, {
+                  ...options,
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "link", id: recordId }),
+                });
+                if (!read.ok) return;
+                const saved = await read.json();
+                if (saved.assignment?.id === recordId && saved.code)
+                  return Response.json(saved);
+                return;
+              }
+              const read = await fetch(url, options);
+              if (!read.ok) return;
+              const current = await read.json();
+              if (guest)
+                return current?.quote ? Response.json(current) : undefined;
+              const collection =
+                key === "entry"
+                  ? current.entries
+                  : key === "inquiry"
+                    ? current.inquiries
+                    : current.assignments;
+              const record = collection?.find(
+                (row: { id: string }) => row.id === recordId,
+              );
+              if (record) return Response.json({ [key]: record });
+            },
           })
         : await fetch(url, init);
     const result = await response.json().catch(() => null);
-    if (!response.ok && result?.error) throw new Error(result.error);
+    if (
+      response.status >= 400 &&
+      (response.status < 500 || !session) &&
+      result?.error
+    )
+      throw new Error(result.error);
     if (
       !response.ok ||
       !result ||
@@ -56,8 +94,26 @@ export async function freightRequest<T>(
       throw new Error("freight.requestFailed");
     return result as T;
   } catch (error) {
+    if (
+      attempt &&
+      (error instanceof TypeError ||
+        (error as Error)?.name === "TimeoutError" ||
+        (error as Error)?.message === "freight.requestFailed")
+    ) {
+      const current = await fetch(url, {
+        cache: "no-store",
+        headers: { "X-Diam-Login": attempt },
+        signal: AbortSignal.timeout(12000),
+      }).catch(() => null);
+      const data = current?.ok && (await current.json().catch(() => null));
+      if (data?.quote) return data as T;
+      throw new Error("write.signInCheck");
+    }
     if (action === "sign-out") {
-      const check = await fetch(url, { cache: "no-store" }).catch(() => null);
+      const check = await fetch(url, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      }).catch(() => null);
       if (check?.status === 401) return { ok: true } as T;
     }
     throw error;

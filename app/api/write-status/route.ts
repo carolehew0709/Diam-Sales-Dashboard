@@ -8,6 +8,11 @@ export async function GET(request: Request) {
     const key = receiptKey(request);
     if (!key) throw new ApiError(400, "Missing operation identifier");
     const receipt = await findReceipt(key);
-    return { ok: true, committed: Boolean(receipt), batchId: receipt?.batchId };
+    return {
+      ok: true,
+      committed: Boolean(receipt),
+      batchId: receipt?.batchId,
+      recordId: receipt?.recordId,
+    };
   });
 }

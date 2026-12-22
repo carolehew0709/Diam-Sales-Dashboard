@@ -118,13 +118,13 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
         }),
       }, {
         valid: body => body.ok === true && !!body.user,
-        recover: async () => {
+        recover: async ({ recordId }) => {
           const response = await fetch("/api/admin/users", { cache: "no-store", signal: AbortSignal.timeout(15000) });
           if (response.status === 401 && key !== "new")
             return Response.json({ ok: true, user: active, reauthenticate: true });
           if (!response.ok) return;
           const { users } = await response.json();
-          const user = (users as User[]).find(item => key === "new"
+          const user = (users as User[]).find(item => recordId ? item.id === recordId : key === "new"
             ? item.email.toLowerCase() === active.email.trim().toLowerCase()
             : item.id === active.id);
           if (user) return Response.json({ ok: true, user });

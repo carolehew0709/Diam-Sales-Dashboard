@@ -44,7 +44,7 @@ type WorkspaceData = {
   pageSize: number;
 };
 
-type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number };
+type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number; afterSave?: boolean };
 const endpoint = "/api/logistics-statistics";
 
 export default function ShipmentRegisterWorkspace({ register, tabs }: { register: ShipmentRegisterKind; tabs: ReactNode }) {
@@ -127,9 +127,9 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
     setError("");
     setNotice("");
     try {
-      await freightRequest<{ record: ShipmentRecord }>(endpoint + "?" + new URLSearchParams({ register }), input);
+      await freightRequest<unknown>(endpoint + "?" + new URLSearchParams({ register }), input);
       setCurrent(undefined);
-      setQuery((previous) => ({ filters: previous.filters, page: "action" in input ? previous.page : 1 }));
+      setQuery((previous) => ({ filters: previous.filters, page: "action" in input ? previous.page : 1, afterSave: true }));
       setNotice("action" in input ? `logistics.change.${input.action}` : "shipment.saved");
     } catch (reason) {
       setError(freightError(reason));
@@ -147,7 +147,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
   }
 
   const formError = isMessageKey(error) ? tr(error) : display(error);
-  const queryErrorLabel = isMessageKey(queryError) ? tr(queryError) : display(queryError);
+  const queryErrorLabel = query.afterSave ? tr("write.listStale") : isMessageKey(queryError) ? tr(queryError) : display(queryError);
   const queryStatus = queryError ? (
     <div className={`${styles.error} ${styles.queryNotice}`} role="alert">
       <span>{queryErrorLabel} {data && tr("shipment.previousResults")}</span>
@@ -215,7 +215,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
           {formError}
         </p>
       )}
-      {notice && (
+      {notice && !queryError && (
         <p role="status" className={styles.success}>
           {isMessageKey(notice) ? tr(notice) : notice}
         </p>

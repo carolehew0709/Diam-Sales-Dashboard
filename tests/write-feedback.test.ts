@@ -3,8 +3,10 @@ import test from "node:test";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { Store } from "../lib/types";
 import { fileAdapter } from "../lib/storage";
 import {
+  trackedUpdate,
   DuplicateWrite,
   receiptKey,
   withReceipt,
@@ -174,4 +176,111 @@ test("supplier client keeps confirmed writes distinct from list reloads", async 
     /could not confirm/,
   );
   assert.equal(supplierFeedback("/other.js", "data"), "data");
+});
+
+test("a freight receipt contains a reference but no participant or invitation data", async () => {
+  const req = request("diam_session=operator", "/api/freight");
+  const state = {} as Store;
+  const saved = await withReceipt(req, () =>
+    trackedUpdate(state, () => ({
+      assignment: { id: "assignment-1", contact: "private" },
+      code: "invitation-secret",
+    })),
+  );
+  assert.equal(saved.assignment.id, "assignment-1");
+  assert.equal(state.writeReceipts?.[0].recordId, "assignment-1");
+  assert.doesNotMatch(
+    JSON.stringify(state.writeReceipts),
+    /private|invitation-secret|operator/,
+  );
+});
+
+test("after confirmation, a failed detail read can be retried without a second write", async (t) => {
+  const target = new EventTarget();
+  const phases: string[] = [];
+  target.addEventListener("diam:write-feedback", (event) => {
+    const prompt = (event as CustomEvent).detail;
+    phases.push(prompt?.state ?? "done");
+    if (prompt?.answer) prompt.answer(true);
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: target,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    requests.push((init.method ?? "GET") + " " + url);
+    if (init.method === "POST")
+      return Response.json({ committed: true, ok: false }, { status: 409 });
+    return Response.json({ ok: true, committed: true, recordId: "one" });
+  });
+  let reads = 0;
+  const response = await writeRequest(
+    "/api/freight",
+    { method: "POST" },
+    {
+      recover: ({ recordId }) => {
+        if (++reads === 1) throw new TypeError("offline");
+        return Response.json({ id: recordId });
+      },
+    },
+  );
+  assert.equal((await response.json()).id, "one");
+  assert.equal(reads, 2);
+  assert.deepEqual(requests, ["POST /api/freight", "GET /api/write-status"]);
+  assert.deepEqual(phases, ["checking", "saved", "checking", "done"]);
+});
+
+test("a delayed write can be confirmed before its original response finishes", async (t) => {
+  const target = new EventTarget();
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: target,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(url);
+    if (url === "/api/freight/guest/quote")
+      return new Promise<Response>(() => {});
+    return Response.json({ ok: true, committed: true });
+  });
+  const pending = writeRequest(
+    "/api/freight/guest/quote",
+    { method: "POST" },
+    { recover: () => Response.json({ ok: true }) },
+  );
+  t.mock.timers.tick(5999);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal((await pending).ok, true);
+  assert.deepEqual(calls, [
+    "/api/freight/guest/quote",
+    "/api/freight/guest/write-status",
+  ]);
+});
+
+test("a lost supplier submission distinguishes the saved draft from an unconfirmed final application", async () => {
+  const send = new Function(
+    "document",
+    "fetch",
+    supplierFeedback("/form.js", "") + ";return diamPortalRequest",
+  )(
+    { documentElement: { lang: "en" } },
+    async () => new Response("<html>", { status: 504 }),
+  );
+  await assert.rejects(
+    send("/api/form/abc/save", { method: "POST" }),
+    /could not confirm/,
+  );
+  await assert.rejects(
+    send("/api/form/abc/submit", { method: "POST" }),
+    /Draft saved/,
+  );
 });

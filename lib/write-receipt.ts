@@ -2,7 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import type { Store } from "./types";
 
-export type WriteReceipt = { key: string; at: number; batchId?: string };
+export type WriteReceipt = {
+  key: string;
+  at: number;
+  batchId?: string;
+  recordId?: string;
+};
 const context = new AsyncLocalStorage<{ key: string; batch: boolean }>();
 const lifetime = 24 * 60 * 60 * 1000;
 
@@ -62,9 +67,26 @@ export async function trackedUpdate<T>(
     typeof result.id === "string"
       ? result.id
       : undefined;
+  // Record references only. Full results must be read again through the
+  // requesting user's scoped endpoints (never store invitation codes).
+  let recordId: string | undefined;
+  if (!operation.batch && result && typeof result === "object") {
+    for (const field of ["entry", "assignment", "record", "inquiry", "user"]) {
+      const item = (result as Record<string, unknown>)[field];
+      if (
+        item &&
+        typeof item === "object" &&
+        "id" in item &&
+        typeof item.id === "string"
+      ) {
+        recordId = item.id;
+        break;
+      }
+    }
+  }
   state.writeReceipts = [
     ...recent.slice(-511),
-    { key: operation.key, at: Date.now(), batchId },
+    { key: operation.key, at: Date.now(), batchId, recordId },
   ];
   return result;
 }

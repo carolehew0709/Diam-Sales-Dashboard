@@ -71,13 +71,22 @@ export function WriteFeedback() {
             </div>
           ) : (
             !checking && (
-              <button
-                type="button"
-                className="apac-button primary"
-                onClick={() => window.location.reload()}
-              >
-                {tr("write.reload")}
-              </button>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className="apac-button primary"
+                  onClick={() => prompt.answer?.(true)}
+                >
+                  {tr("write.details")}
+                </button>
+                <button
+                  type="button"
+                  className="apac-button"
+                  onClick={() => window.location.reload()}
+                >
+                  {tr("write.reload")}
+                </button>
+              </div>
             )
           )}
         </div>

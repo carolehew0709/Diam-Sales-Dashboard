@@ -13,6 +13,7 @@ export function supplierFeedback(route: string, source: string) {
   const unknown = label("write.supplierUnknown");
   const refresh = label("write.supplierRefresh");
   const partial = label("write.supplierPartial");
+  const draft = label("write.supplierDraft");
   let client = source.replaceAll("await fetch(", "await diamPortalRequest(");
   if (route === "/admin.js") {
     client = client
@@ -49,6 +50,12 @@ export function supplierFeedback(route: string, source: string) {
         " : e.message, true);",
     );
   }
+  // The client saves the form before its separate final submission.
+  // Keep a lost submission response distinct from an unsaved draft.
+  const interrupted =
+    route === "/form.js"
+      ? "(String(url).endsWith('/submit') ? " + draft + " : " + unknown + ")"
+      : unknown;
   // Preserve validation / authorization responses. Never replay a mutation.
   // The supplier service has a separate database and no Dashboard receipts.
   return (
@@ -61,11 +68,12 @@ async function diamPortalRequest(url, options) {
     if (res.status >= 500 || res.status === 408) throw Error();
     if (res.ok && res.status !== 204) {
       const result = await res.clone().json();
-      if (!result || typeof result !== "object") throw Error();
+      if (!result || typeof result !== "object" || Array.isArray(result)) throw Error();
+      if (url === "/api/apps" && options.method === "POST" && !result.app?.id) throw Error();
     }
     return res;
   } catch {
-    throw new Error(${unknown});
+    throw new Error(${interrupted});
   }
 }
 `

@@ -11,6 +11,7 @@ import {
   shipmentExportFeeColumns,
   shipmentExportFeeKeys,
   sumShipmentValues,
+  shipmentNumberFormatter,
   shipmentTerms,
   shipmentWays,
   type ShipmentColumn,
@@ -130,7 +131,9 @@ export function ShipmentRegisterForm({
   onClose: () => void;
   onSave: (input: ShipmentEntry) => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
+  const decimalLabel = shipmentNumberFormatter(locale);
+  const [editingNumber, setEditingNumber] = useState<ShipmentColumn>();
   const exportRegister = register === "international";
   const labels = exportRegister
     ? { create: "shipment.new", edit: "shipment.edit", detail: "shipment.details" } as const
@@ -308,6 +311,9 @@ export function ShipmentRegisterForm({
                       <small>{tr("shipment.carrierRule")}</small>
                     </label>
                   );
+                const value = computedValues[column] ?? "";
+                const numeric = kind === "number";
+                const calculated = exportRegister && column === "BJ" && computedTax !== null;
                 return (
                   <label className={styles.field} key={column}>
                     {label}
@@ -316,8 +322,10 @@ export function ShipmentRegisterForm({
                       inputMode={kind === "number" ? "decimal" : undefined}
                       maxLength={kind === "number" ? 26 : 250}
                       required={(column === "A" || (exportRegister && column === "E")) && (!initial?.source || !!initial.values[column])}
-                      value={computedValues[column] ?? ""}
-                      readOnly={exportRegister && column === "BJ" && computedTax !== null}
+                      value={numeric && value && editingNumber !== column ? decimalLabel(value) : value}
+                      readOnly={calculated}
+                      onFocus={numeric && !calculated ? () => setEditingNumber(column) : undefined}
+                      onBlur={numeric ? () => setEditingNumber(undefined) : undefined}
                       onChange={(event) => set(column, event.target.value)}
                     />
                   </label>
@@ -334,7 +342,7 @@ export function ShipmentRegisterForm({
             {shipmentExportFeeKeys.map((key) => (
               <label className={styles.field} data-total={key.startsWith("total") || undefined} key={key}>
                 {tr(`shipment.calculated.${key}`)}
-                <output>{sumShipmentValues([{ values: computedValues }], shipmentExportFeeColumns[key]) ?? "—"}</output>
+                <output>{decimalLabel(sumShipmentValues([{ values: computedValues }], shipmentExportFeeColumns[key]))}</output>
               </label>
             ))}
           </div>

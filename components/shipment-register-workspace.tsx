@@ -6,6 +6,7 @@ import {
   emptyShipmentFilters,
   type shipmentStatistics,
   shipmentCostKeys,
+  shipmentNumberFormatter,
   shipmentExportFeeColumns,
   shipmentExportFeeKeys,
   sumShipmentValues,
@@ -44,21 +45,12 @@ type WorkspaceData = {
 type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number };
 const endpoint = "/api/logistics-statistics";
 
-function numberLabel(value: string | null) {
-  if (value === null) return "—";
-  const [integer, decimals] = value.split(".");
-  return (
-    integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",") +
-    (decimals ? "." + decimals : "")
-  );
-}
-
 export default function ShipmentRegisterWorkspace({ register, tabs }: { register: ShipmentRegisterKind; tabs: ReactNode }) {
   const { tr, locale, display } = useI18n();
   const canExport = useContext(ExportAccess);
   const exportRegister = register === "international";
-  const money = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const moneyLabel = (value: string | null) => value === null ? "—" : money.format(Number(value));
+  const countLabel = new Intl.NumberFormat(locale).format;
+  const decimalLabel = shipmentNumberFormatter(locale);
   const fields = shipmentRegisterFields(register).filter(([column]) => column !== "E");
   const ledger = useRef<HTMLDivElement>(null);
   const title = exportRegister ? "domesticFreight.international"
@@ -168,7 +160,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
     </p>
   ) : data ? (
     <p className={styles.queryNotice} role="status">
-      {tr("shipment.queryResults", { count: numberLabel(String(data.statistics.count)) })}
+      {tr("shipment.queryResults", { count: countLabel(data.statistics.count) })}
     </p>
   ) : null;
 
@@ -260,18 +252,18 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
             ] as const).map(([key, label]) => (
               <div className={styles.metric} key={key}>
                 <span>{tr(label)}</span>
-                <strong>{numberLabel(data.statistics[key]?.toString() ?? null)}</strong>
+                <strong>{key === "count" ? countLabel(data.statistics.count) : decimalLabel(data.statistics[key])}</strong>
               </div>
             ))}
             {data.statistics.exportTotals ? (["totalRmb", "totalUsd"] as const).map((key) => (
               <div className={styles.feeMetric} key={key}>
                 <span>{tr(`shipment.calculated.${key}`)}</span>
-                <strong>{moneyLabel(data.statistics.exportTotals?.[key] ?? null)}</strong>
+                <strong>{decimalLabel(data.statistics.exportTotals?.[key] ?? null)}</strong>
               </div>
             )) : (
               <div className={styles.feeMetric}>
                 <span>{tr("shipment.courierTotal")}</span>
-                <strong>{moneyLabel(data.statistics.courierTotal)}</strong>
+                <strong>{decimalLabel(data.statistics.courierTotal)}</strong>
               </div>
             )}
           </section>
@@ -358,7 +350,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                 {data.statistics.ways.map(([way, count]) => (
                   <div key={way}>
                     <dt>{way}</dt>
-                    <dd>{numberLabel(String(count))}</dd>
+                    <dd>{countLabel(count)}</dd>
                   </div>
                 ))}
               </dl>
@@ -372,7 +364,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                   {data.statistics.destinations.map(([country, count]) => (
                     <div key={country}>
                       <dt>{country}</dt>
-                      <dd>{numberLabel(String(count))}</dd>
+                      <dd>{countLabel(count)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -386,7 +378,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                 {shipmentCostKeys(register).map((key) => (
                   <div key={key}>
                     <dt>{tr(`shipment.${key}`)}</dt>
-                    <dd>{numberLabel(data.statistics[key])}</dd>
+                    <dd>{decimalLabel(data.statistics[key])}</dd>
                   </div>
                 ))}
               </dl>
@@ -473,12 +465,13 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                                 >
                                   {record.values[column] || tr("shipment.noInvoice")}
                                 </button>
-                              ) : (column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}
+                              ) : kind === "number" ? decimalLabel(record.values[column])
+                                : (column === "K" ? record.ways.join(" / ") : record.values[column]) || "—"}
                             </td>
                           ))}
                           {exportRegister && <>
                             {shipmentExportFeeKeys.map((key) => (
-                              <td key={key} className={styles.tabular}>{numberLabel(sumShipmentValues([record], shipmentExportFeeColumns[key]))}</td>
+                              <td key={key} className={styles.tabular}>{decimalLabel(sumShipmentValues([record], shipmentExportFeeColumns[key]))}</td>
                             ))}
                             <td>{record.originCountry || "—"}</td>
                             <td>{source ? `${source.file} / ${source.sheet} / ${source.row}` : "—"}</td>

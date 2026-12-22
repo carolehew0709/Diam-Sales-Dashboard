@@ -10,6 +10,7 @@ import {
   shipmentRegisterFields,
   shipmentPorts,
   shipmentStatistics,
+  shipmentNumberFormatter,
   shipmentTerms,
 } from "../lib/shipment-register";
 import {
@@ -183,6 +184,20 @@ test("confirmed shipments can be edited or returned by a supervisor, then edited
   const returned = saveShipment(store, manager, { ...update, version: edited.version, action: "return" });
   assert.equal(returned.registration?.status, "returned");
   assert.equal(saveShipment(store, editor, { ...update, version: returned.version }).registration?.status, "returned");
+});
+
+test("logistics display rounds exact decimals only after aggregation", () => {
+  for (const locale of ["zh-CN", "en"]) {
+    const format = shipmentNumberFormatter(locale);
+    assert.equal(format("139779.206"), "139,779.21");
+    assert.equal(format("174345.195"), "174,345.20");
+    assert.equal(format("999999999999999.125"), "999,999,999,999,999.13");
+    assert.equal(format("-0.003"), "0.00");
+    assert.equal(format("0"), "0.00");
+    assert.equal(format(null), "—");
+    assert.equal(format(""), "—");
+    assert.equal(format("pending"), "pending");
+  }
 });
 
 test("history pages keep full filtered totals and cannot widen entity access", () => {

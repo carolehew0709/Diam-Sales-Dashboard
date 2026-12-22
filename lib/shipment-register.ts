@@ -339,6 +339,20 @@ export function shipmentCostKeys(register: ShipmentRegisterKind) {
 }
 
 export const shipmentDecimal = /^-?\d{1,15}(?:\.\d{1,9})?$/;
+export function shipmentNumberFormatter(locale: string) {
+  const formatter = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return (value: string | null | undefined) => {
+    if (!value) return "—";
+    if (!/^-?\d+(?:\.\d+)?$/.test(value)) return value;
+    // Give Intl the original decimal string, including for large amounts.
+    const label = formatter.format(value as `${number}`);
+    return label === "-0.00" ? "0.00" : label;
+  };
+}
+
 export function sumShipmentValues(
   records: readonly Pick<ShipmentRecord, "values">[],
   fields: readonly ShipmentColumn[],

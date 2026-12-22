@@ -253,9 +253,13 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
             aria-busy={loading}
             className={styles.exportMetrics}
           >
-            {(["count", "pieces", "volume"] as const).map((key) => (
+            {([
+              ["count", "shipment.count"],
+              ["chargeableWeight", "shipment.field.AE"],
+              ["volume", "shipment.volume"],
+            ] as const).map(([key, label]) => (
               <div className={styles.metric} key={key}>
-                <span>{tr(`shipment.${key}`)}</span>
+                <span>{tr(label)}</span>
                 <strong>{numberLabel(data.statistics[key]?.toString() ?? null)}</strong>
               </div>
             ))}

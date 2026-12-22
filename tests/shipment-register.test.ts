@@ -152,6 +152,7 @@ test("saves scoped registrations, rejects stale updates and counts each shipment
   assert.equal(totals.internationalFreight, "0.03");
   assert.equal(totals.destinationFreight, "71.99");
   assert.equal(shipmentStatistics([]).volume, null);
+  assert.equal(shipmentStatistics([]).chargeableWeight, null);
   assert.equal(
     filterShipments([saved], { ...emptyShipmentFilters, way: "BY TRUCK" })
       .length,
@@ -192,7 +193,10 @@ test("history pages keep full filtered totals and cannot widen entity access", (
     ways: ["BY AIR"],
     updatedAt: "2026-12-01T00:00:00Z",
     version: 1,
-    values: { A: "2026-11-24", E: String(index), H: index < 55 || index === 76 ? "Target" : "Other", AA: "0.1" },
+    values: {
+      A: "2026-11-24", E: String(index), H: index < 55 || index === 76 ? "Target" : "Other",
+      X: "100", AA: "0.1", AE: index === 0 ? undefined : "0.125",
+    },
   }));
   const query = new URLSearchParams({ from: "2026-11-01", way: "BY AIR", search: "target" });
   const first = shipmentHistoryPage(store, editor, query);
@@ -200,6 +204,8 @@ test("history pages keep full filtered totals and cannot widen entity access", (
   assert.equal(first.pageCount, 2);
   assert.equal(first.statistics.count, 55);
   assert.equal(first.statistics.volume, "5.5");
+  assert.equal(first.statistics.chargeableWeight, "6.75");
+  assert.equal(first.statistics.pieces, "5500");
   query.set("page", "99");
   const second = shipmentHistoryPage(store, editor, query);
   assert.equal(second.page, 2);
@@ -248,7 +254,7 @@ test("loading port uses an optional origin country while legacy text remains edi
 
 test("courier registers keep their own fields, currency statistics, and record scopes", async () => {
   const store = state();
-  const route = { A: "2026-12-04", L: "Suzhou", M: "Shanghai", Q: "000987" };
+  const route = { A: "2026-12-04", L: "Suzhou", M: "Shanghai", Q: "000987", AE: "0" };
   const local = saveShipment(store, editor, {
     ...entry, values: { ...route, AH: "000123", AI: "100.10", AJ: "6", AK: "6.01", AL: "106.11", BM: "999" },
   }, "domestic-courier");
@@ -273,6 +279,7 @@ test("courier registers keep their own fields, currency statistics, and record s
     const query = new URLSearchParams({ register, search: "000987" });
     const page = shipmentHistoryPage(store, editor, query);
     assert.deepEqual(page.records.map(({ id }) => id), [record.id]);
+    assert.equal(page.statistics.chargeableWeight, "0");
     assert.equal(page.statistics.courierTax, tax);
     assert.equal(page.statistics.courierTotal, total);
     assert.equal(page.statistics.localFreight, null);

@@ -393,6 +393,7 @@ export function shipmentStatistics(
     } : null,
     volume: sumShipmentValues(records, ["AA"]),
     pieces: sumShipmentValues(records, ["X"]),
+    chargeableWeight: sumShipmentValues(records, ["AE"]),
     destinations: [...destinationCounts].sort(
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"),
     ),

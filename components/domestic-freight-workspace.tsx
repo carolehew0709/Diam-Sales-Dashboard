@@ -10,7 +10,9 @@ import { freightError, freightRequest } from "./freight-http";
 import { useI18n } from "@/components/i18n-provider";
 import {
   domesticFreightCategories,
-  domesticFreightMonth,
+  domesticEntryMonth,
+  domesticStatement,
+  domesticSum,
   domesticFreightTotal,
   type DomesticFreightCategory,
   type DomesticFreightData,
@@ -40,6 +42,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [year, setYear] = useState<number>();
+  const [month, setMonth] = useState(0);
   const [category, setCategory] = useState<DomesticFreightCategory | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -50,15 +53,25 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   ])].sort((a, b) => b - a), [data]);
   const selectedYear = year ?? years[0];
   const exportQuery = new URLSearchParams({
-    locale, year: selectedYear?.toString() ?? "", category: category === "all" ? "" : category, search,
+    locale, month: month ? String(month) : "", year: selectedYear?.toString() ?? "", category: category === "all" ? "" : category, search,
   });
   const annual = useMemo(() => data?.sources.filter((source) => source.year === selectedYear) ?? [], [data, selectedYear]);
-  const manual = useMemo(() => data?.entries.filter((entry) => entry.year === selectedYear).reverse() ?? [], [data, selectedYear]);
+  const yearEntries = useMemo(() => data?.entries.filter((entry) => entry.year === selectedYear).reverse() ?? [], [data, selectedYear]);
+  const availableMonths = useMemo(() => months.filter((value) =>
+    annual.some((source) => source.summary.months.some((item) => item.month === value)) ||
+    yearEntries.some((entry) => domesticEntryMonth(entry) === value)), [annual, yearEntries]);
+  const sources = useMemo(() => month ? annual.map((source) => ({
+    ...source, rows: source.rows.filter((row) => row.statementMonth === month),
+  })) : annual, [annual, month]);
+  const manual = useMemo(() => month ? yearEntries.filter((entry) => domesticEntryMonth(entry) === month) : yearEntries,
+    [yearEntries, month]);
+  const unassigned = annual.reduce((count, source) => count + source.rows.filter((row) => !row.statementMonth).length, 0)
+    + yearEntries.filter((entry) => !domesticEntryMonth(entry)).length;
   const selectedRows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     const rows: ExpenseDetail[] = [
       ...manual.map((row) => ({ row })),
-      ...annual.flatMap((source) => source.rows.map((row) => ({ row, source }))),
+      ...sources.flatMap((source) => source.rows.map((row) => ({ row, source }))),
     ];
     return rows.filter(({ row, source }) =>
       (category === "all" || (source ? source.category : row.category) === category) &&
@@ -66,7 +79,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
         source ? undefined : row.registration?.ownerName, source ? undefined : row.registration?.ownerEmail]
         .some((value) => value?.toLocaleLowerCase().includes(query))),
     );
-  }, [annual, manual, category, search]);
+  }, [sources, manual, category, search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,7 +95,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
 
   useEffect(() => {
     if (ledger.current) ledger.current.scrollTop = 0;
-  }, [page, category, search, selectedYear]);
+  }, [page, category, search, selectedYear, month]);
 
   function openForm(entry: DomesticFreightEntry | "new") {
     setNotice(undefined);
@@ -104,6 +117,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
       });
       if (!("action" in input)) {
         setYear(entry.year);
+        if (month) setMonth(domesticEntryMonth(entry) ?? 0);
         setCategory("all");
         setSearch("");
         setPage(0);
@@ -121,13 +135,21 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
   const money = new Intl.NumberFormat(locale, { style: "currency", currency: "CNY", currencyDisplay: "narrowSymbol" });
   const monthFormat = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const amount = (cents?: number) => cents === undefined ? "—" : money.format(cents / 100);
-  const monthLabel = (month: number) => monthFormat.format(Date.UTC(2000, month - 1, 1));
+  const monthLabel = (month?: number) => month ? monthFormat.format(Date.UTC(2000, month - 1, 1)) : "—";
+  const expenseLabel = month ? tr("domesticFreight.period", { month: monthLabel(month) }) : tr("domesticFreight.annual");
+  const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const measurement = (value?: number) => value === undefined ? "—" : decimal.format(value);
+  const statements = (month ? [month] : months).map((value) => domesticStatement(annual, value));
   const categories = domesticFreightCategories.map((category) => {
-    const source = annual.find((item) => item.category === category);
+    const source = sources.find((item) => item.category === category);
     const entries = manual.filter((entry) => entry.category === category);
+    const field = category === "installation" ? "cubic" : category === "kye" ? "chargeableWeight" : undefined;
     return {
       category,
-      source,
+      measure: field && <span className={styles.measure}>
+        {tr(`domesticFreight.${field}`)}
+        <b>{measurement(domesticSum([...(source?.rows ?? []), ...entries].map((row) => row[field])))}</b>
+      </span>,
       count: (source?.rows.length ?? 0) + entries.length,
       cents: (source ? domesticFreightTotal(source) : 0) + entries.reduce((sum, entry) => sum + entry.cents, 0),
     };
@@ -154,10 +176,24 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
             {tr("domesticFreight.year")}
             <select value={selectedYear} onChange={(event) => {
               setYear(Number(event.target.value));
+              setMonth(0);
               setCategory("all");
               setPage(0);
             }}>
               {years.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+        )}
+        {!current && years.length > 0 && (
+          <label className={layout.field}>
+            {tr("domesticFreight.billingMonth")}
+            <select value={month} onChange={(event) => {
+              setMonth(Number(event.target.value));
+              setCategory("all");
+              setPage(0);
+            }}>
+              <option value={0}>{tr("domesticFreight.allMonths")}</option>
+              {availableMonths.map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}
             </select>
           </label>
         )}
@@ -190,49 +226,45 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
           onClose={() => { setCurrent(undefined); setSaveError(""); }}
           onSave={(input) => void save(input)}
         />
-      ) : !rowCount ? (
+      ) : !rowCount && !annual.length ? (
         <section className={layout.panel}>{tr("domesticFreight.empty")}</section>
       ) : (
         <>
-          <section className={styles.summary} aria-label={tr("domesticFreight.annual")}>
+          <section className={styles.summary} aria-label={expenseLabel}>
             <div className={styles.total}>
-              <span>{tr("domesticFreight.annual")} · RMB</span>
-              <strong>{amount(total)}</strong>
+              <span>{expenseLabel} · RMB</span>
+              <strong>{amount(rowCount ? total : undefined)}</strong>
               <span>{tr("domesticFreight.count", { count: number.format(rowCount) })}</span>
               <a className={layout.recordLink} href="#domestic-freight-details">{tr("logistics.viewDetails")}</a>
             </div>
             <div className={styles.categories}>
-              {categories.map(({ category, source, count, cents }) => (
+              {categories.map(({ category, measure, count, cents }) => (
                   <article className={layout.metric} key={category}>
                     <span>{categoryLabel(category)}</span>
                     <strong>{amount(count ? cents : undefined)}</strong>
                     <span>{count ? tr("domesticFreight.count", { count: number.format(count) }) : tr("domesticFreight.missing")}</span>
-                    {source && (
-                      <span>{tr("domesticFreight.coverage", {
-                        months: source.summary.months.map(({ month }) => monthLabel(month)).join(locale === "zh-CN" ? "、" : ", "),
-                      })}</span>
-                    )}
+                    {measure}
                   </article>
               ))}
             </div>
           </section>
+          {unassigned > 0 && <p className={styles.review}>{tr("domesticFreight.unassigned", { count: number.format(unassigned) })}</p>}
           {annual.length > 0 && <details className={layout.reviewPanel} open>
             <summary>{tr("domesticFreight.monthly")} · RMB <ChevronDown size={16} aria-hidden /></summary>
-            <p className={layout.muted}>{tr("domesticFreight.monthNote")} {manual.length > 0 && tr("domesticFreight.manualMonthNote")}</p>
+            <p className={layout.muted}>{tr("domesticFreight.monthNote")} {yearEntries.length > 0 && tr("domesticFreight.manualMonthNote")}</p>
             {hasDifference && <p className={styles.review}>{tr("domesticFreight.monthReview")}</p>}
             <div className={layout.tableWrap} tabIndex={0}>
               <table className={`${layout.table} ${styles.monthTable}`}>
                 <thead><tr>
                   <th scope="col">{tr("domesticFreight.month")}</th>
                   {domesticFreightCategories.map((value) => <th scope="col" key={value}>{categoryLabel(value)}</th>)}
+                  <th scope="col">{tr("domesticFreight.total")}</th>
                 </tr></thead>
                 <tbody>
-                  {months.map((month) => <tr key={month}>
+                  {statements.map(({ month, amounts, total }) => <tr key={month}>
                     <th scope="row">{monthLabel(month)}</th>
-                    {domesticFreightCategories.map((value) => {
-                      const source = annual.find((item) => item.category === value);
-                      return <td key={value}>{amount(source && domesticFreightMonth(source, month))}</td>;
-                    })}
+                    {amounts.map((value, index) => <td key={domesticFreightCategories[index]}>{amount(value)}</td>)}
+                    <td>{amount(total)}</td>
                   </tr>)}
                 </tbody>
               </table>
@@ -281,7 +313,7 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                     <th scope="col">{tr("domesticFreight.job")}</th>
                     <th scope="col">{tr("common.actions")}</th>
                     <th scope="col">{tr("logistics.registrationStatus")}</th>
-                    {(["year", "category", "date", "origin", "destination", "amount", "sourceRow"] as const).map((key) =>
+                    {(["year", "billingMonth", "category", "date", "origin", "destination", "amount", "cubic", "chargeableWeight", "sourceRow"] as const).map((key) =>
                       <th scope="col" key={key}>{tr(`domesticFreight.${key}`)}</th>,
                     )}
                   </tr></thead>
@@ -298,11 +330,14 @@ export default function DomesticFreightWorkspace({ tabs }: { tabs: ReactNode }) 
                         />}</td>
                         <td><span className={layout.status} data-status={source ? "imported" : row.registration?.status}>{tr(`logistics.status.${source ? "imported" : row.registration?.status ?? "unattributed"}`)}</span></td>
                         <td>{source ? source.year : row.year}</td>
+                        <td>{monthLabel(source ? row.statementMonth : domesticEntryMonth(row))}</td>
                         <td>{categoryLabel(source ? source.category : row.category)}</td>
                         <td>{row.date || "—"}</td>
                         <td>{row.origin || "—"}</td>
                         <td>{row.destination || "—"}</td>
                         <td className={layout.tabular}>{amount(row.cents)}</td>
+                        <td className={layout.tabular}>{measurement(row.cubic)}</td>
+                        <td className={layout.tabular}>{measurement(row.chargeableWeight)}</td>
                         <td>{source ? `${source.sheet}!AL${row.sourceRow}` : tr("domesticFreight.manual")}</td>
                       </tr>
                     ))}

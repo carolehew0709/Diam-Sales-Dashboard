@@ -27,6 +27,8 @@ export function DomesticFreightForm({
   const { tr } = useI18n();
   const [id] = useState(() => initial?.id ?? crypto.randomUUID());
   const [category, setCategory] = useState<DomesticFreightCategory | "">(initial?.category ?? "");
+  const field = category === "installation" ? "cubic" : category === "kye" ? "chargeableWeight" : undefined;
+  const [measure, setMeasure] = useState(String(initial?.cubic ?? initial?.chargeableWeight ?? ""));
   const [values, setValues] = useState(() => ({
     year: String(initial?.year ?? year),
     date: initial?.date ?? "",
@@ -39,7 +41,7 @@ export function DomesticFreightForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !category) return;
-    onSave({ ...values, id, version: initial?.version ?? 0, year: Number(values.year), category });
+    onSave({ ...values, ...(field && measure ? { [field]: Number(measure) } : {}), id, version: initial?.version ?? 0, year: Number(values.year), category });
   }
 
   return (
@@ -57,7 +59,7 @@ export function DomesticFreightForm({
           <div className={styles.formGrid}>
             <label className={styles.field}>
               {tr("domesticFreight.category")}
-              <select required value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
+              <select required value={category} onChange={(event) => { setCategory(event.target.value as typeof category); setMeasure(""); }}>
                 <option value="">{tr("domesticFreight.selectCategory")}</option>
                 {domesticFreightCategories.map((category) => (
                   <option value={category} key={category}>{tr(`domesticFreight.${category}`)}</option>
@@ -90,6 +92,11 @@ export function DomesticFreightForm({
               <input required inputMode="decimal" maxLength={16} value={values.amount}
                 onChange={(event) => setValues({ ...values, amount: event.target.value })} />
             </label>
+            {field && <label className={styles.field}>
+              {tr(`domesticFreight.${field}`)}
+              <input type="number" inputMode="decimal" min="0" step="any" value={measure}
+                onChange={(event) => setMeasure(event.target.value)} />
+            </label>}
           </div>
         </details>
       </fieldset>

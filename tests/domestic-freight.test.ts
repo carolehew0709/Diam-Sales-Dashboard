@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import XLSX from "xlsx";
-import { domesticFreightMonth, domesticFreightTotal } from "../lib/domestic-freight";
+import { domesticEntryMonth, domesticFreightMonth, domesticFreightTotal, domesticStatement, domesticSum } from "../lib/domestic-freight";
 import { analyzeDomesticFreight } from "../lib/domestic-freight-import";
 import { publishDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "../lib/domestic-freight-service";
 import { canAccessDepartment } from "../lib/permissions";
@@ -131,4 +131,75 @@ test("publishing requires publish access and replaces only the same category and
   assert.equal(state.domesticFreight?.length, 2);
   assert.equal(state.domesticFreight?.find((item) => item.year === 2026)?.sha256, replacement.sha256);
   assert.equal(state.domesticFreight?.find((item) => item.year === 2027)?.sha256, nextYear.sha256);
+});
+
+test("aligned AA and AE are scoped by carrier and billing months reconcile even with parking", () => {
+  function sample(installation: boolean) {
+    const book = XLSX.utils.book_new();
+    const detail = XLSX.utils.aoa_to_sheet([]);
+    for (const [address, value] of Object.entries({
+      AH2: "国内段 (RMB)", AL3: "总金额", AA2: "Cubic", AE2: "Chargeable weight (KGS)",
+      AA5: 2.34567, AE5: 3.78, AE6: 0, AL5: installation ? 110 : 100, AL6: -10, A5: "2025-12-20",
+    })) XLSX.utils.sheet_add_aoa(detail, [[value]], { origin: address });
+    XLSX.utils.book_append_sheet(book, detail, installation ? "26年汇总" : "Total");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+      ["MONTH", "笔数", "应付金额", "总运费", "停车费"], ["Jan", 1, 100, 100, 10],
+      ["Feb", 1, -10, -10, 0], ["总计", 2, 90, 90, 10],
+    ]), "Summary");
+    for (const [i, value] of [100, -10].entries()) {
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        [installation ? "总运费" : "应付金额", "停车费"], [value, i ? 0 : 10],
+      ]), installation ? `26年${i + 1}月` : String(i + 1));
+    }
+    return analyzeDomesticFreight(installation ? "2026年 国内安装运输已对齐.xlsx" : "2026年 跨越已对齐.xlsx",
+      XLSX.write(book, { type: "buffer", bookType: "xlsx" }), 2026, installation ? "installation" : "kye");
+  }
+  const a = sample(true), b = sample(false);
+  assert.deepEqual(a.rows.map((r) => [r.cubic, r.chargeableWeight, r.statementMonth]),
+    [[2.34567, undefined, 1], [undefined, undefined, 2]]);
+  assert.deepEqual(b.rows.map((r) => [r.cubic, r.chargeableWeight, r.statementMonth]),
+    [[undefined, 3.78, 1], [undefined, 0, 2]]);
+  assert.equal(domesticFreightTotal(a), 10000);
+  assert.deepEqual(domesticStatement([a, b], 1), { month: 1, amounts: [10000, undefined, 10000], total: 20000 });
+  assert.equal(domesticStatement([a, b], 2).total, -2000);
+  assert.equal(domesticStatement([a, b], 3).total, undefined);
+  assert.equal(domesticSum([0, undefined]), 0);
+});
+
+test("Lalamove statement boundaries must be unique and same-file enrichment preserves evidence", () => {
+  function split(first: number) {
+    const book = XLSX.read(fixture());
+    book.Sheets.Summary = XLSX.utils.aoa_to_sheet([
+      ["MONTH", "实付金额"], ["Jan", first], ["Feb", 120.37 - first], ["总计", 120.37],
+    ]);
+    return analyzeDomesticFreight(file, XLSX.write(book, { type: "buffer", bookType: "xlsx" }), 2026, "lalamove");
+  }
+  const source = split(123.45);
+  assert.deepEqual(source.rows.map((r) => r.statementMonth), [1, 2, 2]);
+  assert.equal(split(120.37).rows.some((r) => r.statementMonth), false);
+  const old = structuredClone(source);
+  for (const row of old.rows) delete row.statementMonth;
+  const state = { audit: [] } as unknown as Store;
+  const admin: User = { ...user, role: "region_admin" };
+  publishDomesticFreight(state, admin, [old]);
+  assert.equal(publishDomesticFreight(state, admin, [source])[0].changed, true);
+  assert.equal(publishDomesticFreight(state, admin, [source])[0].changed, false);
+  assert.equal(state.audit.length, 2);
+  source.rows[0].cents++;
+  assert.throws(() => publishDomesticFreight(state, admin, [source]), /detail changed/);
+});
+
+test("manual measurements are optional, category-specific and respect the reporting year", () => {
+  const input = {
+    id: "827f6aa7-8a63-401e-874f-494a4db2ecf1", version: 0, category: "installation", year: 2026,
+    date: "2026-11-09", job: "07", origin: "", destination: "", amount: "1.10", cubic: 1.2345, chargeableWeight: 50,
+  };
+  const state = { audit: [], users: [user] } as unknown as Store;
+  assert.throws(() => saveDomesticFreight(state, user, { ...input, cubic: -1 }), { status: 400 });
+  const entry = saveDomesticFreight(state, user, input);
+  assert.equal(entry.cubic, 1.2345);
+  assert.equal(entry.chargeableWeight, undefined);
+  assert.equal(domesticEntryMonth(entry), 11);
+  assert.equal(domesticEntryMonth({ ...entry, date: "2025-11-01" }), undefined);
+  assert.equal(domesticEntryMonth({ ...entry, date: "" }), undefined);
 });

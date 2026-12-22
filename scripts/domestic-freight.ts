@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { domesticFreightCategories, domesticFreightTotal } from "../lib/domestic-freight";
+import { domesticFreightCategories, domesticFreightTotal, domesticSum } from "../lib/domestic-freight";
 import { analyzeDomesticFreight } from "../lib/domestic-freight-import";
 
 async function main() {
@@ -17,6 +17,9 @@ async function main() {
     category: source.category, sheet: source.sheet, rows: source.rows.length,
     cents: domesticFreightTotal(source), summaryCents: source.summary.totalCents,
     parkingCents: source.summary.parkingCents, months: source.summary.months.map(({ month }) => month),
+    assignedMonths: source.rows.filter((row) => row.statementMonth).length,
+    cubic: domesticSum(source.rows.map((row) => row.cubic)),
+    chargeableWeight: domesticSum(source.rows.map((row) => row.chargeableWeight)),
     sha256: source.sha256,
   }));
   if (operation === "review") {

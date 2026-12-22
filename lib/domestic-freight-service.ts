@@ -67,7 +67,13 @@ export function saveDomesticFreight(state: Store, actor: User, input: unknown) {
   if (!amount) throw new ApiError(400, "domesticFreight.invalidAmount");
   const [, sign, whole, fraction = ""] = amount;
   const magnitude = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  const measurement = category === "installation" ? "cubic" : category === "kye" ? "chargeableWeight" : undefined;
+  const value = measurement ? body[measurement] : undefined;
+  if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value >= 1e12))
+    throw new ApiError(400, "domesticFreight.invalid");
   const fields = {
+    cubic: measurement === "cubic" ? value : undefined,
+    chargeableWeight: measurement === "chargeableWeight" ? value : undefined,
     year, category, date, cents: sign && magnitude ? -magnitude : magnitude,
     job: entryText(body.job), origin: entryText(body.origin), destination: entryText(body.destination),
   };
@@ -98,8 +104,28 @@ export function publishDomesticFreight(state: Store, actor: User, sources: Domes
   return sources.map((source) => {
     const index = published.findIndex(({ year, category }) => year === source.year && category === source.category);
     const previous = published[index];
-    if (previous?.sha256 === source.sha256)
-      return { category: source.category, changed: false, cents: domesticFreightTotal(previous) };
+    if (previous?.sha256 === source.sha256) {
+      // A reviewed re-import can add missing dimensions but cannot rewrite existing evidence.
+      let enriched = false;
+      if (previous.rows.length !== source.rows.length) throw new Error("Source row count changed");
+      const rows = previous.rows.map((row, i) => {
+        const incoming = source.rows[i];
+        const next = { ...row };
+        for (const field of ["sourceRow", "cents", "date", "job", "origin", "destination"] as const)
+          if (row[field] !== incoming[field]) throw new Error("Source detail changed");
+        for (const field of ["statementMonth", "cubic", "chargeableWeight"] as const) {
+          if (incoming[field] === undefined) continue;
+          if (row[field] !== undefined && row[field] !== incoming[field]) throw new Error("Source dimension changed");
+          if (row[field] === undefined) {
+            next[field] = incoming[field];
+            enriched = true;
+          }
+        }
+        return next;
+      });
+      if (!enriched) return { category: source.category, changed: false, cents: domesticFreightTotal(previous) };
+      source = { ...previous, rows };
+    }
     const entry = { ...source, publishedAt: now, publishedBy: actor.id };
     if (previous) published[index] = entry;
     else published.push(entry);

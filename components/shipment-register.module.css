@@ -224,6 +224,9 @@
 .groupValues > div {
   flex-wrap: wrap;
 }
+.groupValues > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .groupValues dt {
   color: var(--muted);
   font-size: 0.75rem;
@@ -354,14 +357,6 @@
 
 .breakdown {
   margin: 8px 0 0;
-}
-.destinationList {
-  max-height: 146px;
-  overflow-y: auto;
-}
-.destinationList:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
 }
 .breakdown div {
   display: grid;

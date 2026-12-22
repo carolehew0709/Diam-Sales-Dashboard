@@ -300,17 +300,50 @@ test("courier registers keep their own fields, currency statistics, and record s
     assert.equal(page.statistics.courierTax, tax);
     assert.equal(page.statistics.courierTotal, total);
     assert.equal(page.statistics.localFreight, null);
-    assert.equal(page.statistics.exportGroups, null);
+    const groups = page.statistics.exportGroups;
+    const expected = { count: 1, chargeableWeight: "0", volume: null, totalRmb: total, totalUsd: null };
+    assert.deepEqual(groups.destinations, [{ name: record.values.M, ...expected }]);
+    assert.deepEqual(groups.terms, [{ name: "", ...expected }]);
+    assert.deepEqual(groups.ways, [{ name: "BY AIR", ...expected }, { name: "BY TRUCK", ...expected }]);
     assert.equal(shipmentRegisterFields(register).at(-1)?.[0], lastColumn);
     assert.equal(shipmentRegisterFields(register).some(([column]) => String(column) === "R"), false);
     const bytes = await shipmentRegisterWorkbook(shipmentExportScope(store, editor, query), "zh-CN", register);
     const workbook = read(bytes);
     const details = workbook.Sheets[workbook.SheetNames[0]];
     const table = (await import("xlsx")).utils.sheet_to_json<(string | number)[]>(details, { header: 1 });
+    const summary = (await import("xlsx")).utils.sheet_to_json<unknown[]>(workbook.Sheets[workbook.SheetNames[1]], { header: 1, defval: null });
+    for (const label of ["出运方式", "到达城市", "贸易方式"]) {
+      assert.deepEqual(summary.find(([key]) => key === label), [label, "出运票数", "体积（m³）", "计费重量（kg）", "总金额（RMB）"]);
+    }
+    for (const key of ["BY TRUCK", "BY AIR", record.values.M, "未填写"])
+      assert.deepEqual(summary.find(([k]) => k === key), [key, 1, null, 0, Number(total)]);
     assert(table[0].includes("总金额（RMB）"));
     assert(table[0].includes("录入来源"));
     assert(table[1].includes("000987"));
     assert.equal(table[0].includes("增值税税率（%）"), register === "domestic-courier");
+  }
+});
+
+test("courier breakdowns follow filtered records across pages and use only the billed amount", () => {
+  for (const register of ["domestic-courier", "international-courier"] as const) {
+    const store = state();
+    const amounts = register === "domestic-courier" ? { AK: "999", AL: "0.125" } : { AK: "0.125" };
+    for (let i = 0; i < 53; i++) {
+      saveShipment(store, editor, {
+        ...entry, ways: [], values: {
+          A: "2026-08-01", Q: String(i), J: i === 0 ? "DAP" : "", M: i === 52 ? "Tokyo" : "Shanghai",
+          AA: i === 1 ? "0.009" : "", AE: "0.1", AI: "345", F: "456", ...amounts,
+        },
+      }, register);
+    }
+    const page = shipmentHistoryPage(store, editor, new URLSearchParams({ register, search: "Shanghai", page: "2" }));
+    assert.equal(page.records.length, 2);
+    const groups = page.statistics.exportGroups;
+    const aggregate = { count: 52, volume: "0.009", chargeableWeight: "5.2", totalRmb: "6.5", totalUsd: null };
+    assert.deepEqual(groups.ways, [{ name: "", ...aggregate }]);
+    assert.deepEqual(groups.destinations, [{ name: "Shanghai", ...aggregate }]);
+    assert.deepEqual(groups.terms.map(({ name, count }) => [name, count]), [["DAP", 1], ["", 51]]);
+    assert.equal(page.statistics.courierTotal, "6.5");
   }
 });
 

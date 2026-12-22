@@ -131,34 +131,26 @@ export async function shipmentRegisterWorkbook(
       summary.addRow([translate(locale, `shipment.calculated.${key}`), total === null ? null : excelNumber(total)]);
     }
   }
-  if (stats.exportGroups) {
-    summary.addRow([translate(locale, "shipment.field.AE"), stats.chargeableWeight === null ? null : excelNumber(stats.chargeableWeight)]);
-    shipmentGroupMetrics.forEach((_, index) => { summary.getColumn(index + 3).width = 25; });
-    for (const [key, label] of shipmentDimensions) {
-      summary.addRow([]);
-      summary.addRow([
-        translate(locale, label), translate(locale, "shipment.count"),
-        ...shipmentGroupMetrics.map(([, field]) => translate(locale, field)),
-      ]).font = { bold: true };
-      for (const group of stats.exportGroups[key]) {
-        const row = summary.addRow([
-          group.name || translate(locale, "shipment.unspecified"), group.count,
-          ...shipmentGroupMetrics.map(([metric]) => group[metric] === null ? null : excelNumber(group[metric])),
-        ]);
-        shipmentGroupMetrics.forEach((_, index) => { row.getCell(index + 3).numFmt = "#,##0.00"; });
-      }
-      if (key === "ways") {
-        const note = summary.addRow([translate(locale, "shipment.modeNote")]);
-        summary.mergeCells(note.number, 1, note.number, 6);
-      }
+  summary.addRow([translate(locale, "shipment.field.AE"), stats.chargeableWeight === null ? null : excelNumber(stats.chargeableWeight)]);
+  const metrics = shipmentGroupMetrics(register);
+  metrics.forEach((_, index) => { summary.getColumn(index + 3).width = 25; });
+  for (const [key, label] of shipmentDimensions(register)) {
+    summary.addRow([]);
+    summary.addRow([
+      translate(locale, label), translate(locale, "shipment.count"),
+      ...metrics.map(([, field]) => translate(locale, field)),
+    ]).font = { bold: true };
+    for (const group of stats.exportGroups[key]) {
+      const row = summary.addRow([
+        group.name || translate(locale, "shipment.unspecified"), group.count,
+        ...metrics.map(([metric]) => group[metric] === null ? null : excelNumber(group[metric])),
+      ]);
+      metrics.forEach((_, index) => { row.getCell(index + 3).numFmt = "#,##0.00"; });
     }
-  } else {
-    summary.addRow([]);
-    summary.addRow([translate(locale, "shipment.field.K")]).font = { bold: true };
-    summary.addRows(stats.ways);
-    summary.addRow([]);
-    summary.addRow([translate(locale, shipmentRegisterFieldLabel(register, "M"))]).font = { bold: true };
-    summary.addRows(stats.destinations);
+    if (key === "ways") {
+      const note = summary.addRow([translate(locale, "shipment.modeNote")]);
+      summary.mergeCells(note.number, 1, note.number, metrics.length + 2);
+    }
   }
   return book.xlsx.writeBuffer();
 }

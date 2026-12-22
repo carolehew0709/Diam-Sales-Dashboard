@@ -381,13 +381,15 @@ export function sumShipmentValues(
   );
 }
 
-export const shipmentDimensions = [
-  ["ways", "shipment.field.K"],
-  ["destinations", "shipment.field.M"],
-  ["terms", "shipment.tradeTerms"],
-] as const;
+export function shipmentDimensions(register: ShipmentRegisterKind) {
+  return [
+    ["ways", "shipment.field.K"],
+    ["destinations", shipmentRegisterFieldLabel(register, "M")],
+    ["terms", "shipment.tradeTerms"],
+  ] as const;
+}
 
-export const shipmentGroupMetrics = [
+const groupMetrics = [
   ["volume", "shipment.groupVolume"],
   ["chargeableWeight", "shipment.field.AE"],
   ["totalRmb", "shipment.groupRmb"],
@@ -401,7 +403,19 @@ function exportAmounts(records: readonly ShipmentRecord[]) {
   };
 }
 
-function shipmentGroups(records: readonly ShipmentRecord[], by: typeof shipmentDimensions[number][0]) {
+export function shipmentGroupMetrics(register: ShipmentRegisterKind) {
+  return register === "international" ? groupMetrics : groupMetrics.filter(([key]) => key !== "totalUsd");
+}
+
+function courierTotal(records: readonly ShipmentRecord[], register: ShipmentRegisterKind) {
+  return sumShipmentValues(records, [register === "domestic-courier" ? "AL" : "AK"]);
+}
+
+function shipmentGroups(
+  records: readonly ShipmentRecord[],
+  by: ReturnType<typeof shipmentDimensions>[number][0],
+  register: ShipmentRegisterKind,
+) {
   const groups = new Map<string, ShipmentRecord[]>();
   if (by === "ways") for (const way of shipmentWays) groups.set(way, []);
   for (const record of records) {
@@ -419,9 +433,13 @@ function shipmentGroups(records: readonly ShipmentRecord[], by: typeof shipmentD
     count: items.length,
     volume: sumShipmentValues(items, ["AA"]),
     chargeableWeight: sumShipmentValues(items, ["AE"]),
-    ...exportAmounts(items),
+    ...(register === "international" ? exportAmounts(items) : {
+      totalRmb: courierTotal(items, register),
+      totalUsd: null,
+    }),
   }));
-  if (by !== "ways") rows.sort((a, b) =>
+  if (by === "ways") return register === "international" ? rows : rows.filter(({ count }) => count > 0);
+  rows.sort((a, b) =>
     Number(!a.name) - Number(!b.name) || b.count - a.count || a.name.localeCompare(b.name, "en"));
   return rows;
 }
@@ -432,33 +450,22 @@ export function shipmentStatistics(
 ) {
   const exportRegister = register === "international";
   const domesticCourier = register === "domestic-courier";
-  const destinationCounts = new Map<string, number>();
-  const wayCounts = new Map<ShipmentWay, number>(
-    shipmentWays.map((way) => [way, 0]),
-  );
-  for (const { values, ways } of records) {
-    if (values.M)
-      destinationCounts.set(
-        values.M,
-        (destinationCounts.get(values.M) ?? 0) + 1,
-      );
-    for (const way of ways) wayCounts.set(way, (wayCounts.get(way) ?? 0) + 1);
-  }
+  const exportGroups = {
+    ways: shipmentGroups(records, "ways", register),
+    destinations: shipmentGroups(records, "destinations", register),
+    terms: shipmentGroups(records, "terms", register),
+  };
   return {
     count: records.length,
     exportTotals: exportRegister ? exportAmounts(records) : null,
-    exportGroups: exportRegister ? {
-      ways: shipmentGroups(records, "ways"),
-      destinations: shipmentGroups(records, "destinations"),
-      terms: shipmentGroups(records, "terms"),
-    } : null,
+    exportGroups,
     volume: sumShipmentValues(records, ["AA"]),
     pieces: sumShipmentValues(records, ["X"]),
     chargeableWeight: sumShipmentValues(records, ["AE"]),
-    destinations: [...destinationCounts].sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"),
-    ),
-    ways: [...wayCounts],
+    // Retain the original count-only API fields for existing clients.
+    destinations: exportGroups.destinations.filter(({ name }) => name).map(({ name, count }): [string, number] => [name, count]),
+    ways: shipmentWays.map((way): [ShipmentWay, number] =>
+      [way, exportGroups.ways.find(({ name }) => name === way)?.count ?? 0]),
     localFreight: exportRegister ? sumShipmentValues(records, freightCostColumns.localFreight) : null,
     internationalFreight: exportRegister ? sumShipmentValues(
       records,
@@ -475,6 +482,6 @@ export function shipmentStatistics(
     ) : null,
     courierAmount: exportRegister ? null : sumShipmentValues(records, ["AI"]),
     courierTax: exportRegister ? null : sumShipmentValues(records, [domesticCourier ? "AK" : "AJ"]),
-    courierTotal: exportRegister ? null : sumShipmentValues(records, [domesticCourier ? "AL" : "AK"]),
+    courierTotal: exportRegister ? null : courierTotal(records, register),
   };
 }

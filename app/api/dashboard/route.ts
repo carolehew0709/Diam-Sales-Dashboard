@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return {
       ok: true,
       data: getDashboardSnapshot(
-        await repository.read(),
+        await repository.read("sales"),
         user,
         filtersFrom(url),
         { includeHistory: url.searchParams.get("summary") !== "1" },

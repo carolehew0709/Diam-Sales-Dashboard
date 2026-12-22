@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       throw new ApiError(403, "common.noAccess");
     const teamRestricted = user.salesTeamPermissions !== undefined;
     if (teamRestricted && !wantsWorkflow) throw new ApiError(403, "common.noAccess");
-    const state = await storage.read();
+    const state = await storage.read("operations");
     const snapshot = canSeeDdc ? state.salesOperations : undefined;
     const publishable = storageStatus().writable && canPublish(user, ddc);
     const scopes: OperationsEntity[] = [];
@@ -212,7 +212,7 @@ export async function POST(request: Request) {
         throw new ApiError(409, "salesOps.importOlder");
     }
     if (review === null) {
-      const previous = (await storage.read()).salesOperations;
+      const previous = (await storage.read("operations")).salesOperations;
       checkPeriod(previous);
       const summarize = (snapshot: SalesOperationsSnapshot) => {
         const view = salesOperationsView(snapshot);

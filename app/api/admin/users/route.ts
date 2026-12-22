@@ -12,7 +12,7 @@ export async function GET() {
     const user = await currentUser();
     if (!canManageUsers(user))
       throw new ApiError(403, "Superadmin access required");
-    return { ok: true, actorId: user.id, users: (await storage.read()).users.map(publicUser) };
+    return { ok: true, actorId: user.id, users: (await storage.readUsers()).map(publicUser) };
   });
 }
 export async function POST(request: Request) {

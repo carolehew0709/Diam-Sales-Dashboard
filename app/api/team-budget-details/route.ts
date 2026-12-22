@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const filters = filtersFrom(url);
     if (filters.salesTeam === "all")
       throw new ApiError(400, "teamActual.detailUnavailable");
-    const state = await repository.read();
+    const state = await repository.read("sales");
     if (url.searchParams.get("revision") !== String(state.revision))
       throw new ApiError(409, "teamActual.detailRefresh");
     return { ok: true, data: teamBudgetDetails(state, user, filters) };

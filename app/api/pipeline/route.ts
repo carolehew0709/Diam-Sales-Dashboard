@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   return api(async () => {
     const user = await currentUser();
     if (!hasPipelineAccess(user)) throw new ApiError(403, "common.noAccess");
-    const state = await storage.read();
+    const state = await storage.read("pipeline");
     return {
       ok: true,
       data: pipelineForWeek(
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
       source.fingerprint === fingerprint &&
       source.parserVersion === pipelineParserVersion;
     if (commitment === null) {
-      const previous = ((await storage.read()).pipelineSnapshots ?? []).filter(
+      const previous = ((await storage.read("pipeline")).pipelineSnapshots ?? []).filter(
         inScope,
       );
       return {

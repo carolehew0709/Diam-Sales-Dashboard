@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     if (filters.team && !canViewEngineeringTeam(user, filters.team)) {
       throw new ApiError(403, "common.noAccess");
     }
-    const state = await storage.read();
+    const state = await storage.read("engineering");
     const snapshots = (state.engineeringSnapshots ?? []).filter(
       (snapshot) => canViewEngineeringTeam(user, snapshot.teamId),
     );

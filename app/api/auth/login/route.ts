@@ -18,10 +18,10 @@ export async function POST(request: Request) {
       b.password.length > 1024
     )
       throw new ApiError(400, "Email and password are required");
-    const state = await storage.read();
-    if (!state.users.length)
+    const users = await storage.readUsers();
+    if (!users.length)
       throw new ApiError(503, "Administrator login is not configured");
-    const user = state.users.find(
+    const user = users.find(
       (u) => u.email.toLowerCase() === b.email.toLowerCase() && !u.disabled,
     );
     if (!user || !verifyPassword(b.password, user.passwordHash))

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       (month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))
     )
       throw new ApiError(400, "commercial.customerTrendError");
-    const state = await repository.read();
+    const state = await repository.read("sales");
     const revision = url.searchParams.get("revision");
     if (revision !== null && revision !== String(state.revision))
       throw new ApiError(409, "commercial.customerTrendError");

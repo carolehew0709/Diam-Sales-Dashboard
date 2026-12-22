@@ -160,7 +160,7 @@ export async function POST(request: Request) {
     }
     if (!parsed)
       throw new ApiError(400, "Incomplete customer workbook template");
-    const state = await repository.read();
+    const state = await repository.read("sales");
     supplementMonthlyHistory(parsed.snapshots, state.snapshots);
     const fingerprint = await archiveWorkbook(bytes);
     if (parsed.teamActualData && form.get("weeks") !== null)

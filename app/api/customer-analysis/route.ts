@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return {
       ok: true,
       data: customerAnalysisView(
-        await repository.read(),
+        await repository.read("sales"),
         user,
         filtersFrom(url),
         url.searchParams.get("month"),

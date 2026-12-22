@@ -5,7 +5,7 @@ import { canEdit } from "@/lib/permissions";
 export async function GET(request: Request) {
   return api(async () => {
     const user = await currentUser(),
-      state = await repository.read(),
+      state = await repository.read("sales"),
       q =
         new URL(request.url).searchParams.get("q")?.trim().toLowerCase() ?? "";
     const allowed = (state.receivables ?? []).filter((r) =>

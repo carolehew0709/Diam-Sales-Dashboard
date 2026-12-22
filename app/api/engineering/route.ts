@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     );
     if (team !== null && (!isEngineeringTeamId(team) || !teams.includes(team)))
       throw new ApiError(403, "common.noAccess");
-    const state = await storage.read();
+    const state = await storage.read("engineering");
     return {
       ok: true,
       teams,

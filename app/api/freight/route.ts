@@ -15,7 +15,7 @@ export async function GET() {
     const user = await currentUser();
     requireFreightStaff(user);
     return {
-      ...listFreightQuotes(await storage.read(), user),
+      ...listFreightQuotes(await storage.read("freight"), user),
       writable: storageStatus().writable,
     };
   });

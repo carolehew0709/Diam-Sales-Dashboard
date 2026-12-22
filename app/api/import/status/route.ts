@@ -29,7 +29,7 @@ export async function GET(request: Request) {
         engineeringWorkbookMaxBytes,
       };
     }
-    const state = await repository.read();
+    const state = await repository.read("sales");
     const salesPeriods = entities
       .filter((entity) => canEdit(user, entity))
       .flatMap((entity) => {

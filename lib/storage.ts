@@ -57,8 +57,33 @@ function initial(): Store {
     audit: [],
   };
 }
+// Project only the fields a module needs. Listing the fields in SQL avoids
+// serializing and transferring unrelated workbooks or registration archives.
+const salesFields = [
+  "snapshots", "lines", "audit", "teamActualData", "monthlySalesCloses",
+  "monthlyTargets", "retainedTeamSource", "approvedTeamBudgets", "budgetVersions",
+  "correctionVersions", "customerAnalyses", "receivables", "receivablesUpdatedAt",
+] as const;
+const projections = {
+  sales: salesFields,
+  imports: [...salesFields, "engineeringSnapshots", "batches", "users"],
+  engineering: ["engineeringSnapshots"],
+  pipeline: ["pipelineSnapshots", "teamActualData"],
+  operations: ["salesOperations", "salesOperationsWorkflow", "salesOperationsInvoiceFollowUp", "teamActualData"],
+  freight: ["freightQuotes"],
+} as const satisfies Record<string, readonly (keyof Store)[]>;
+type Projection = keyof typeof projections;
+
+function selectState(scope?: Projection) {
+  if (!scope) return "SELECT payload FROM diam_dashboard_state WHERE id=1";
+  const fields = ["version", "revision", "dataUpdatedAt", ...projections[scope]];
+  const columns = fields.map((key) => '"' + key + '" jsonb').join(", ");
+  return "SELECT fields.* FROM diam_dashboard_state, " +
+    "LATERAL jsonb_to_record(payload) AS fields(" + columns + ") WHERE id=1";
+}
+
 export interface StorageAdapter {
-  read(): Promise<Store>;
+  read(scope?: Projection): Promise<Store>;
   readUsers(): Promise<User[]>;
   readShipmentRegister(): Promise<NonNullable<Store["shipmentRegister"]>>;
   readDomesticFreight(): Promise<DomesticFreightData>;
@@ -132,6 +157,10 @@ export const fileAdapter: StorageAdapter = {
 };
 let pool: Pool | undefined;
 let ready: Promise<unknown> | undefined;
+// Authentication must not queue behind large reads or the write lock.
+// Reuse account data only after PostgreSQL verifies the exact row version.
+let authPool: Pool | undefined;
+let accounts: { version: string; users: User[] } | undefined;
 async function database() {
   if (!pool)
     pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
@@ -179,18 +208,29 @@ export const postgresAdapter: StorageAdapter = {
     };
   },
   readUsers: async () => {
-    const db = await database();
-    const result = await db.query<{ users: User[] }>(
-      "SELECT payload -> 'users' AS users FROM diam_dashboard_state WHERE id=1",
+    await database();
+    authPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    const cached = accounts;
+    const result = await authPool.query<{ version: string; users: User[] | null }>(
+      "SELECT xmin::text AS version, CASE WHEN xmin::text = $1 THEN NULL ELSE payload -> 'users' END AS users FROM diam_dashboard_state WHERE id=1",
+      [cached?.version ?? ""],
     );
-    return result.rows[0]?.users ?? initial().users;
+    const row = result.rows[0];
+    if (!row) return initial().users;
+    if (cached && cached.version === row.version) return structuredClone(cached.users);
+    if (!row.users) throw new Error("Account data unavailable");
+    accounts = { version: row.version, users: row.users };
+    return structuredClone(row.users);
   },
-  read: async () => {
+  read: async (scope) => {
     const db = await database();
-    const result = await db.query(
-      "SELECT payload FROM diam_dashboard_state WHERE id=1",
-    );
-    return ensureGovernance(result.rows[0]?.payload ?? initial());
+    const result = await db.query(selectState(scope));
+    const row = result.rows[0];
+    if (!row) return ensureGovernance(initial());
+    if (!scope) return ensureGovernance(row.payload);
+    return ensureGovernance(Object.fromEntries(
+      Object.entries(row).filter(([, value]) => value !== null),
+    ) as Store);
   },
   hasEngineeringPhoto: async (teamId, rowId, photoId) => {
     const db = await database();

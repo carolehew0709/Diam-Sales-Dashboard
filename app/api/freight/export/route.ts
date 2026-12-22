@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     )
       throw new ApiError(400, "freight.invalidInput");
     const { inquiry, revision } = confirmedFreightQuote(
-      await storage.read(),
+      await storage.read("freight"),
       user,
       id,
     );

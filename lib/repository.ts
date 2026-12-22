@@ -29,8 +29,8 @@ export const repository = {
       });
       return batch;
     }),
-  read: async () => {
-    const state = await storage.read();
+  read: async (scope: "imports" | "sales" = "imports") => {
+    const state = await storage.read(scope);
     return {
       ...state,
       customerAnalyses: state.customerAnalyses ?? customerAnalyses,

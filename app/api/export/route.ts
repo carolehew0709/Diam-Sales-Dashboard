@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       throw new ApiError(403, "common.noAccess");
     const filters = filtersFrom(new URL(request.url));
     const rawState = reportingState(
-      policyState(teamReportingState(reportingPeriod(await repository.read(),filters.week), filters), filters.salesType),
+      policyState(teamReportingState(reportingPeriod(await repository.read("sales"),filters.week), filters), filters.salesType),
       filters.salesType,
     );
     const state = {

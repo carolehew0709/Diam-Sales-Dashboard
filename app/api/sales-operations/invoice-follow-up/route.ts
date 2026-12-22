@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     };
 
     if (review === null) {
-      const previous = (await storage.read()).salesOperationsInvoiceFollowUp;
+      const previous = (await storage.read("operations")).salesOperationsInvoiceFollowUp;
       checkPeriod(previous);
       return {
         ok: true,

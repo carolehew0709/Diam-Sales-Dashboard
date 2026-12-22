@@ -19,7 +19,7 @@ export async function GET() {
     if (!freightGuestEnabled())
       throw new ApiError(403, "freight.guestDisabled");
     const credential = await freightGuestCredential();
-    const state = await storage.read();
+    const state = await storage.read("freight");
     return {
       quote: freightGuestView(
         state,
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         !/^[A-Za-z0-9_-]{43}$/.test(input.code)
       )
         throw new ApiError(401, "freight.inviteInvalid");
-      const state = await storage.read();
+      const state = await storage.read("freight");
       const assignment = activeFreightInvite(state, hashInvite(input.code));
       await startFreightGuestSession(assignment);
       return { quote: freightGuestView(state, assignment) };

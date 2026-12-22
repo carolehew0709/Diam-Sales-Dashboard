@@ -69,7 +69,7 @@ const projections = {
   imports: [...salesFields, "engineeringSnapshots", "batches", "users"],
   engineering: ["engineeringSnapshots"],
   pipeline: ["pipelineSnapshots", "teamActualData"],
-  operations: ["salesOperations", "salesOperationsWorkflow", "salesOperationsInvoiceFollowUp", "teamActualData"],
+  operations: ["salesOperations", "salesOperationsWorkflow", "salesOperationsInvoiceFollowUp", "teamActualData", "receivables", "batches"],
   freight: ["freightQuotes"],
 } as const satisfies Record<string, readonly (keyof Store)[]>;
 type Projection = keyof typeof projections;
@@ -78,7 +78,14 @@ function selectState(scope?: Projection) {
   if (!scope) return "SELECT payload FROM diam_dashboard_state WHERE id=1";
   const fields = ["version", "revision", "dataUpdatedAt", ...projections[scope]];
   const columns = fields.map((key) => '"' + key + '" jsonb').join(", ");
-  return "SELECT fields.* FROM diam_dashboard_state, " +
+  // Workflow AR cards use both current invoices and published aging history.
+  // Avoid delivering unrelated Excel batches (including photos) to Node.
+  const selection = scope === "operations" ? fields.map(key =>
+    key === "batches"
+      ? `jsonb_path_query_array(fields.batches, '$[*] ? (@.receivablesKind == "aging" && @.status == "published")') AS batches`
+      : 'fields."' + key + '"'
+  ).join(", ") : "fields.*";
+  return "SELECT " + selection + " FROM diam_dashboard_state, " +
     "LATERAL jsonb_to_record(payload) AS fields(" + columns + ") WHERE id=1";
 }
 

@@ -32,6 +32,15 @@ try {
     const result = await response.json();
     assert.equal(result.storage.kind, 'postgres');
     assert.equal(result.storage.writable, true);
+    if (kind === 'ADMIN') {
+      for (const basis of ['dehk', 'ddc']) {
+        const workflow = await request('/api/sales-operations?basis=' + basis + '&view=workflow', { headers: { cookie } });
+        assert.equal(workflow.status, 200, 'ERP workflow failed for ' + basis);
+        const body = await workflow.json();
+        assert.equal(body.ok, true);
+        if (body.workflow) assert.ok(body.workflow.arBalances, 'ERP workflow missing AR history');
+      }
+    }
     if (kind === 'INDIA') {
       assert.deepEqual(result.data.entities.map(e => e.id), ['ddi']);
       assert.ok(result.data.rows.every(row => row.entity.id === 'ddi'));

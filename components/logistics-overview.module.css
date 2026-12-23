@@ -1,4 +1,4 @@
-.controls { align-items: flex-end; }
+.controls > button { align-self: flex-end; }
 .controls :is(button, select) { height: 42px; }
 .cards {
   display: grid;

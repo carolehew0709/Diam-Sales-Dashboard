@@ -521,7 +521,7 @@
   font-size: 0.72rem;
   font-weight: 650;
 }
-.status[data-status="confirmed"] {
+.status[data-status="approved"] {
   color: #215a45;
   background: var(--green-soft);
 }
@@ -709,4 +709,57 @@
   .metric span, .feeMetric span {
     font-size: 0.72rem;
   }
+}
+
+.status[data-status="submitted"] {
+  background: var(--gold-soft);
+  color: var(--ink);
+}
+.owner { margin-inline-start: 6px; color: var(--muted); }
+.returnNote {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 230px;
+}
+.detailsDialog {
+  width: min(96vw, 1780px);
+  max-width: 96vw;
+  max-height: 93dvh;
+  padding: 0;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.detailsDialog::backdrop { background: rgb(20 18 12 / 48%); }
+.dialogBar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.dialogBar strong { margin-right: auto; }
+.dialogBar label { font-size: .85rem; }
+.dialogBar select, .rowActions input {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--panel-soft);
+}
+.detailsDialog .ledgerPanel { border: 0; box-shadow: none; }
+.detailsDialog .registerScroll { max-height: 55dvh; }
+.detailsDialog > p { margin: 10px 18px; }
+@media (max-width: 600px) {
+  .dialogBar { padding: 8px 10px; }
+  .dialogBar label { order: 3; flex-basis: 100%; }
 }

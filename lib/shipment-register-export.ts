@@ -1,4 +1,4 @@
-import { registrationOwner } from "./logistics-registration";
+import { registrationOwner, registrationStage } from "./logistics-registration";
 import { entities } from "./entities";
 import { translate, type Locale } from "./i18n";
 import {
@@ -83,7 +83,7 @@ export async function shipmentRegisterWorkbook(
         record.source ? Object.entries(record.source.evidence).map(([column, value]) => `${column} = ${value}`).join("\n") : null,
       ] : []),
       record.registration ? registrationOwner(record.registration) : record.source?.file ?? null,
-      translate(locale, `logistics.status.${record.registration?.status ?? (record.source ? "imported" : "unattributed")}`),
+      translate(locale, `logistics.status.${registrationStage(record)}`),
     ]);
     if (!exportRegister) continue;
     const firstTotal = header.cellCount - shipmentExportFeeKeys.length + 1;

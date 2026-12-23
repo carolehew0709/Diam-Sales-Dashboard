@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Download, Package, PackageOpen, PlaneTakeoff, Truck } from "lucide-react";
+import { LayoutDashboard, Download, Package, PackageOpen, PlaneTakeoff, Truck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useI18n } from "@/components/i18n-provider";
 import { entities } from "@/lib/entities";
@@ -12,10 +12,12 @@ import type { User } from "@/lib/types";
 import layout from "./shipment-register.module.css";
 import styles from "./domestic-freight-workspace.module.css";
 
+const Overview = dynamic(() => import("./logistics-overview"));
 const DomesticFreight = dynamic(() => import("./domestic-freight-workspace"));
 const ShipmentRegister = dynamic(() => import("./shipment-register-workspace"));
 const ddc = entities.find((entity) => entity.id === "ddc")!;
 const sections = [
+  { id: "overview", label: "logistics.overview", icon: LayoutDashboard },
   { id: "international", label: "domesticFreight.international", icon: PlaneTakeoff },
   { id: "domestic", label: "domesticFreight.title", icon: Truck },
   { id: "international-courier", label: "logistics.internationalCourier", icon: PackageOpen },
@@ -35,7 +37,7 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
         <Link
           key={id}
           className={styles.tab}
-          href={id === "international" ? base : `${base}?scope=${id}`}
+          href={id === "overview" ? base : `${base}?scope=${id}`}
           aria-current={section.id === id ? "page" : undefined}
           scroll={false}
         >
@@ -45,6 +47,7 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
       ))}
     </nav>
   );
+  if (section.id === "overview") return <Overview tabs={tabs} />;
   if (section.id === "domestic") return <DomesticFreight tabs={tabs} />;
   if (section.id !== "international-import") return <ShipmentRegister key={section.id} register={section.id} tabs={tabs} />;
   return (

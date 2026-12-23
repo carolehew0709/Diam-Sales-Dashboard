@@ -1,15 +1,18 @@
 import { api, writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { canEditDomesticFreight, canReviewDomesticFreight, requireDomesticFreightAccess, saveDomesticFreight } from "@/lib/domestic-freight-service";
+import { visibleRegistration } from "@/lib/logistics-registration";
 import { storage, storageStatus } from "@/lib/storage";
 
 export async function GET() {
   return api(async () => {
     const user = await currentUser();
     requireDomesticFreightAccess(user);
+    const { sources, entries } = await storage.readDomesticFreight();
+    const review = canReviewDomesticFreight(user);
     return {
-      ...await storage.readDomesticFreight(),
+      sources, entries: entries.filter((entry) => visibleRegistration(entry, user.id, review)),
       writable: storageStatus().writable && canEditDomesticFreight(user),
-      review: storageStatus().writable && canReviewDomesticFreight(user),
+      review: storageStatus().writable && review,
       actorId: user.id,
     };
   });

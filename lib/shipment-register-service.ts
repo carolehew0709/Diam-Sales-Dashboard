@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
-import { newRegistration, registrationPermissions, restoreRegistrationOwners } from "./logistics-registration";
-import { updateRegistration } from "./logistics-registration-service";
+import { registrationPermissions, registrationStage, restoreRegistrationOwners, visibleRegistration } from "./logistics-registration";
+import { savedRegistration, updateRegistration } from "./logistics-registration-service";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import {
@@ -75,11 +75,13 @@ export function shipmentWorkspace(
 ) {
   requireShipmentAccess(user);
   const scope = entities.filter((entity) => canView(user, entity));
+  const reviewers = new Set<string>(scope.filter((entity) => canPublish(user, entity)).map(({ id }) => id));
   const permitted = new Set<string>(scope.map((entity) => entity.id));
   return {
     records: filterShipments(
       (state.shipmentRegister ?? []).filter((record) =>
-        permitted.has(record.entityId) && (record.register ?? "international") === register,
+        permitted.has(record.entityId) && (record.register ?? "international") === register &&
+        visibleRegistration(record, user.id, reviewers.has(record.entityId)),
       ),
       filters,
     ).sort(
@@ -124,6 +126,7 @@ export function saveShipment(
   if (body.action !== undefined) {
     if (!previous) throw new ApiError(404, "shipment.notFound");
     const changed = updateRegistration(previous, body, actor, state.audit, "shipment");
+    changed.updatedAt = new Date().toISOString();
     records[index] = changed;
     return changed;
   }
@@ -189,7 +192,7 @@ export function saveShipment(
     ...(originCountry ? { originCountry } : {}),
     values,
     ways,
-    registration: previous ? previous.registration : newRegistration(user),
+    registration: savedRegistration(previous, user, actor, body.intent),
     ...(previous?.source ? { source: previous.source } : {}),
     version: (previous?.version ?? 0) + 1,
     updatedAt: now,
@@ -202,6 +205,9 @@ export function saveShipment(
     actor: user.id,
     action: previous ? "shipment.update" : "shipment.create",
     subject: record.id,
+  });
+  if (body.intent) state.audit.push({
+    id: randomUUID(), at: now, actor: user.id, action: `shipment.${body.intent}`, subject: record.id,
   });
   return record;
 }
@@ -317,12 +323,15 @@ export function shipmentHistoryPage(
     throw new ApiError(400, "shipment.invalid");
   const register = shipmentRegisterKind(query);
   const { records, entities } = shipmentWorkspace(state, user, shipmentQueryFilters(query), register);
-  const pageCount = Math.max(1, Math.ceil(records.length / historyPageSize));
+  const stage = query.get("stage");
+  const details = stage ? records.filter((record) => registrationStage(record) === stage) : records;
+  const pageCount = Math.max(1, Math.ceil(details.length / historyPageSize));
   const page = Math.min(requestedPage, pageCount);
   const offset = (page - 1) * historyPageSize;
   return {
     entities,
-    records: records.slice(offset, offset + historyPageSize),
+    records: details.slice(offset, offset + historyPageSize),
+    detailCount: details.length,
     statistics: shipmentStatistics(records, register),
     page,
     pageCount,
@@ -335,5 +344,7 @@ export function shipmentExportScope(
   user: User,
   query: URLSearchParams,
 ) {
-  return shipmentWorkspace(state, user, shipmentQueryFilters(query), shipmentRegisterKind(query)).records;
+  const stage = query.get("stage");
+  return shipmentWorkspace(state, user, shipmentQueryFilters(query), shipmentRegisterKind(query)).records
+    .filter((record) => !stage || registrationStage(record) === stage);
 }

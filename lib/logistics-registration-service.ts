@@ -1,7 +1,42 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
-import { registrationPermissions, type LogisticsActor, type RegistrationRecord } from "./logistics-registration";
+import {
+  newRegistration, registrationPermissions, type LogisticsActor, type LogisticsRegistration, type RegistrationRecord,
+} from "./logistics-registration";
 import type { AuditEvent, User } from "./types";
+
+function review(registration: LogisticsRegistration, actor: LogisticsActor, action: unknown, note?: unknown): LogisticsRegistration {
+  if (action !== "submit" && action !== "approve" && action !== "return")
+    throw new ApiError(400, "shipment.invalid");
+  if (!registrationPermissions(registration, actor)[action])
+    throw new ApiError(403, "logistics.registrationRestricted");
+  const { ownerId, ownerName, ownerEmail } = registration;
+  const owner = { ownerId, ownerName, ownerEmail };
+  if (action === "submit") return { ...owner, status: "submitted" };
+  const decision = { reviewedBy: actor.id, reviewedAt: new Date().toISOString() };
+  if (action === "approve") return { ...owner, status: "approved", ...decision };
+  if (note !== undefined && (typeof note !== "string" || note.length > 500))
+    throw new ApiError(400, "shipment.invalid");
+  return { ...owner, status: "returned", ...decision, returnNote: note?.trim() };
+}
+
+// Saving changes and submitting or approving them is a single versioned write.
+export function savedRegistration(
+  previous: RegistrationRecord | undefined, user: User, actor: LogisticsActor, intent: unknown,
+): LogisticsRegistration {
+  const prior = previous?.registration;
+  if (previous && !registrationPermissions(prior, actor).edit)
+    throw new ApiError(403, "logistics.registrationRestricted");
+  let registration = prior ?? newRegistration(user);
+  if (previous && (!prior || prior.status === "approved")) {
+    // Editing a published row invalidates the earlier approval.
+    registration = { ...registration, status: "submitted", reviewedAt: undefined, reviewedBy: undefined };
+  }
+  if (intent === undefined) return registration;
+  if (intent !== "submit" && intent !== "approve") throw new ApiError(400, "shipment.invalid");
+  if (intent === "approve" && !previous) throw new ApiError(403, "logistics.registrationRestricted");
+  return review(registration, actor, intent);
+}
 
 export function updateRegistration<T extends RegistrationRecord>(
   record: T,
@@ -11,17 +46,11 @@ export function updateRegistration<T extends RegistrationRecord>(
   actionPrefix: string,
 ): T {
   if (record.version !== body.version) throw new ApiError(409, "shipment.conflict");
-  const action = body.action;
-  if (action !== "confirm" && action !== "return") throw new ApiError(400, "shipment.invalid");
-  if (!record.registration || !registrationPermissions(record.registration, actor)[action])
-    throw new ApiError(403, "logistics.registrationRestricted");
-
-  const at = new Date().toISOString();
-  const next: T = {
-    ...record,
-    version: record.version + 1,
-    registration: { ...record.registration, status: action === "confirm" ? "confirmed" : "returned" },
-  };
-  audit.push({ id: randomUUID(), at, actor: actor.id, action: `${actionPrefix}.${action}`, subject: record.id });
-  return next;
+  if (!record.registration) throw new ApiError(403, "logistics.registrationRestricted");
+  const action = body.action === "confirm" ? "submit" : body.action;
+  const registration = review(record.registration, actor, action, body.note);
+  audit.push({
+    id: randomUUID(), at: new Date().toISOString(), actor: actor.id, action: `${actionPrefix}.${action}`, subject: record.id,
+  });
+  return { ...record, version: record.version + 1, registration };
 }

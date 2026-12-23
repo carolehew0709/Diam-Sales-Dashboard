@@ -29,18 +29,47 @@ export type LogisticsRegistration = {
   ownerId: string;
   ownerName: string;
   ownerEmail?: string;
-  status: "draft" | "confirmed" | "returned";
+  status: "draft" | "confirmed" | "submitted" | "approved" | "returned";
+  reviewedBy?: string;
+  reviewedAt?: string;
+  returnNote?: string;
 };
 
 export type LogisticsActor = { id: string; edit: boolean; review: boolean };
 
+export const registrationStages = ["draft", "submitted", "returned", "approved", "imported"] as const;
+export type RegistrationStage = typeof registrationStages[number];
+export type ReviewAction = "submit" | "approve" | "return";
+export type ReviewInput = { id: string; version: number; action: ReviewAction; note?: string };
+export type SaveIntent = { intent?: "submit" | "approve" };
+
+export function registrationStage(record: Pick<RegistrationRecord, "registration" | "source">) {
+  const status = record.registration?.status;
+  // Legacy confirmation was performed by the operator, never by a reviewer.
+  return status === "confirmed" ? "submitted" : status ?? (record.source ? "imported" : "unattributed");
+}
+
+export function isReported(record: Pick<RegistrationRecord, "registration" | "source">) {
+  const stage = registrationStage(record);
+  return stage === "approved" || stage === "imported";
+}
+
+export function visibleRegistration(record: RegistrationRecord, id: string, review: boolean) {
+  return isReported(record) || record.registration?.ownerId === id ||
+    (review && registrationStage(record) !== "draft");
+}
+
 export function registrationPermissions(registration: LogisticsRegistration | undefined, actor: LogisticsActor) {
   const owns = registration?.ownerId === actor.id;
-  const confirmed = registration?.status === "confirmed";
+  const stage = registrationStage({ registration });
+  const pending = stage === "submitted";
+  const editable = owns && (stage === "draft" || stage === "returned");
+  const reviewer = actor.edit && actor.review;
   return {
-    edit: actor.edit && (actor.review || (owns && !confirmed)),
-    confirm: actor.edit && owns && !confirmed,
-    return: actor.review && confirmed,
+    edit: actor.edit && (editable || (reviewer && (pending || !registration || stage === "approved"))),
+    submit: actor.edit && editable,
+    approve: reviewer && pending,
+    return: reviewer && pending,
   };
 }
 

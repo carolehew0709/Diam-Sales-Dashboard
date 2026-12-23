@@ -2,7 +2,7 @@ import { api, ApiError, currentUser } from "@/lib/auth";
 import { domesticEntryMonth, domesticFreightCategories, type DomesticFreightCategory } from "@/lib/domestic-freight";
 import { requireDomesticFreightAccess } from "@/lib/domestic-freight-service";
 import { isLocale, translate } from "@/lib/i18n";
-import { registrationOwner } from "@/lib/logistics-registration";
+import { registrationOwner, registrationStage } from "@/lib/logistics-registration";
 import { storage } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     const year = params.get("year") ?? "";
     const month = params.get("month") ?? "";
     const category = params.get("category") ?? "";
+    const stage = params.get("stage");
     const search = (params.get("search") ?? "").trim().toLocaleLowerCase();
     if ((year && !/^20\d{2}$/.test(year)) ||
         (month && !/^(?:[1-9]|1[0-2])$/.test(month)) ||
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
     for (const entry of entries) {
       const registration = entry.registration;
       if (!registration || registration.ownerId !== user.id ||
+          (stage && registrationStage(entry) !== stage) ||
           (month && domesticEntryMonth(entry) !== Number(month)) ||
           (year && entry.year !== Number(year)) || (category && entry.category !== category) ||
           (search && ![entry.job, entry.date, entry.origin, entry.destination, registration.ownerName, registration.ownerEmail]
@@ -53,7 +55,7 @@ export async function GET(request: Request) {
         entry.year, translate(locale, `domesticFreight.${entry.category}`),
         entry.date ? new Date(entry.date + "T00:00:00Z") : null,
         entry.job, entry.origin, entry.destination, entry.cents / 100, registrationOwner(registration),
-        translate(locale, `logistics.status.${registration.status}`),
+        translate(locale, `logistics.status.${registrationStage(entry)}`),
         entry.cubic ?? null, entry.chargeableWeight ?? null,
       ]);
     }

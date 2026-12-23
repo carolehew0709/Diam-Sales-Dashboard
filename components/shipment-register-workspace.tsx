@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, Download, FilePlus2, RefreshCw, RotateCcw } from "lucide-react";
 import {
@@ -20,9 +21,9 @@ import {
   type ShipmentRecord,
 } from "@/lib/shipment-register";
 import { isMessageKey } from "@/lib/i18n";
-import { registrationPermissions } from "@/lib/logistics-registration";
+import { registrationPermissions, type ReviewInput } from "@/lib/logistics-registration";
 import { LogisticsPagination } from "./logistics-pagination";
-import { LogisticsRegistrationActions } from "./logistics-registration-actions";
+import { LogisticsRegistrationActions, LogisticsDetails, RegistrationStatus } from "./logistics-registration-actions";
 import { ExportAccess } from "./export-access";
 import { freightError, freightRequest } from "./freight-http";
 import { useI18n } from "./i18n-provider";
@@ -41,10 +42,11 @@ type WorkspaceData = {
   statistics: ReturnType<typeof shipmentStatistics>;
   page: number;
   pageCount: number;
+  detailCount: number;
   pageSize: number;
 };
 
-type HistoryQuery = { filters: ShipmentFilters; page: number; delay?: number; afterSave?: boolean };
+type HistoryQuery = { stage?: string; filters: ShipmentFilters; page: number; delay?: number; afterSave?: boolean };
 const endpoint = "/api/logistics-statistics";
 
 export default function ShipmentRegisterWorkspace({ register, tabs }: { register: ShipmentRegisterKind; tabs: ReactNode }) {
@@ -58,7 +60,13 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
   const title = exportRegister ? "domesticFreight.international"
     : register === "domestic-courier" ? "logistics.domesticCourier" : "logistics.internationalCourier";
   const registerLabel = exportRegister ? "shipment.register" : "shipment.courier.register";
-  const [query, setQuery] = useState<HistoryQuery>({ filters: emptyShipmentFilters, page: 1 });
+  const params = useSearchParams();
+  const [details, setDetails] = useState(params.get("details") === "1");
+  const [query, setQuery] = useState<HistoryQuery>(() => {
+    const year = params.get("year");
+    const dates = year && /^20\d{2}$/.test(year) ? { from: year + "-01-01", to: year + "-12-31" } : {};
+    return { filters: { ...emptyShipmentFilters, ...dates }, page: 1, stage: params.get("stage") ?? "" };
+  });
   const [loaded, setLoaded] = useState<{ query: HistoryQuery; data: WorkspaceData }>();
   const [failure, setFailure] = useState<{ query: HistoryQuery; message: string }>();
   const [slowQuery, setSlowQuery] = useState<HistoryQuery>();
@@ -75,11 +83,11 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
   const stale = loaded?.query !== query;
   const loading = stale && !queryError;
   const exportUrl =
-    endpoint + "/export?" + new URLSearchParams({ ...filters, locale, register });
+    endpoint + "/export?" + new URLSearchParams({ ...filters, locale, register, stage: query.stage ?? "" });
 
   useEffect(() => {
     const controller = new AbortController();
-    const search = new URLSearchParams({ ...query.filters, page: String(query.page), register });
+    const search = new URLSearchParams({ ...query.filters, page: String(query.page), register, stage: query.stage ?? "" });
     const slow = setTimeout(() => setSlowQuery(query), 2000);
     const timeout = setTimeout(() => {
       controller.abort();
@@ -122,15 +130,16 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
     setQuery({ ...query, delay: 0 });
   }
 
-  async function save(input: ShipmentEntry | { id: string; entityId: string; version: number; action: "confirm" | "return" }) {
+  async function save(input: ShipmentEntry | (ReviewInput & { entityId: string })) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await freightRequest<unknown>(endpoint + "?" + new URLSearchParams({ register }), input);
       setCurrent(undefined);
-      setQuery((previous) => ({ filters: previous.filters, page: "action" in input ? previous.page : 1, afterSave: true }));
-      setNotice("action" in input ? `logistics.change.${input.action}` : "shipment.saved");
+      setQuery((previous) => ({ filters: previous.filters, stage: previous.stage, page: "action" in input ? previous.page : 1, afterSave: true }));
+      const action = "action" in input ? input.action : input.intent;
+      setNotice(action ? `logistics.change.${action}` : "logistics.saved");
     } catch (reason) {
       setError(freightError(reason));
     } finally {
@@ -336,11 +345,9 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                     <RotateCcw size={14} aria-hidden /> {tr("logistics.clearFilters")}
                   </button>
                 )}
-                {data.records.length > 0 && (
-                  <a className={styles.recordLink} href="#logistics-register-details">
-                    <ArrowDown size={14} aria-hidden /> {tr("logistics.viewDetails")}
-                  </a>
-                )}
+                <button type="button" className={styles.secondary} onClick={() => setDetails(true)}>
+                  {tr("logistics.viewDetails")}
+                </button>
               </div>
             </div>
           </section>
@@ -359,6 +366,13 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
               </dl>
             </section>
           </section>
+          {details && <LogisticsDetails title={tr(title)} stage={query.stage ?? ""}
+            onStage={(stage) => setQuery({ filters, page: 1, stage })}
+            onClose={() => { setDetails(false); if (query.stage) setQuery({ filters, page: 1 }); }}>
+            {busy && <p role="status">{tr("logistics.processing")}</p>}
+            {error && <p className={styles.error} role="alert">{formError}</p>}
+            {notice && isMessageKey(notice) && <p className={styles.success} role="status">{tr(notice)}</p>}
+            {stale && queryStatus}
           <section className={`${styles.panel} ${styles.ledgerPanel}`} id="logistics-register-details" aria-busy={loading}>
             <div className={styles.bar}>
               <h2>{tr(registerLabel)}</h2>
@@ -413,10 +427,9 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                     {data.records.map((record) => {
                       const entity = data.entities.find(({ id }) => id === record.entityId);
                       const source = record.source;
-                      const status = record.registration?.status ?? (source ? "imported" : "unattributed");
                       return (
                         <tr key={record.id}>
-                          <td>{(record.values.E || exportRegister) ? (
+                          <td>{(record.values.E || exportRegister || !record.values.Q) ? (
                             <button type="button" className={styles.recordLink} disabled={busy || stale} onClick={() => showRecord(record)}>
                               {record.values.E || tr("shipment.noInvoice")}
                             </button>
@@ -427,7 +440,7 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
                             disabled={busy || stale}
                             onChange={(input) => void save({ ...input, entityId: record.entityId })}
                           /></td>
-                          <td><span className={styles.status} data-status={status}>{tr(`logistics.status.${status}`)}</span></td>
+                          <td><RegistrationStatus record={record} /></td>
                           <td>{entity?.code ?? record.entityId}</td>
                           {fields.map(([column, , kind]) => (
                             <td key={column} className={kind === "number" ? styles.tabular : undefined}>
@@ -462,10 +475,11 @@ export default function ShipmentRegisterWorkspace({ register, tabs }: { register
               <p className={styles.muted}>{tr(exportRegister ? "shipment.empty" : "shipment.courier.empty")}</p>
             )}
             <LogisticsPagination page={data.page} pageCount={data.pageCount} pageSize={data.pageSize}
-              count={data.statistics.count} disabled={stale}
-              onPageChange={(page) => setQuery({ filters, page })}
+              count={data.detailCount} disabled={stale}
+              onPageChange={(page) => setQuery({ filters, page, stage: query.stage })}
             />
           </section>
+          </LogisticsDetails>}
         </>
       )}
     </main>

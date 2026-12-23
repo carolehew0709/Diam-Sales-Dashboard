@@ -73,6 +73,7 @@ const projections = {
   operations: ["salesOperations", "salesOperationsWorkflow", "salesOperationsInvoiceFollowUp", "teamActualData", "receivables", "batches"],
   freight: ["freightQuotes"],
   admin: [],
+  logisticsOverview: ["shipmentRegister", "domesticFreight", "domesticFreightEntries"],
   domestic: ["domesticFreightEntries"],
   shipment: ["shipmentRegister"],
   execution: ["salesOperations", "teamActualData"],
@@ -80,7 +81,7 @@ const projections = {
 } as const satisfies Record<string, readonly (keyof Store)[]>;
 type Projection = keyof typeof projections;
 
-type WriteScope = Exclude<Projection, "sales" | "engineering" | "operations">;
+type WriteScope = Exclude<Projection, "logisticsOverview" | "sales" | "engineering" | "operations">;
 function writeFields(scope: WriteScope) {
   return [...new Set(["version", "revision", "dataUpdatedAt", ...projections[scope], "users", "audit", "writeReceipts"])] as (keyof Store)[];
 }

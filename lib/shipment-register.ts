@@ -1,4 +1,4 @@
-import type { LogisticsRegistration } from "./logistics-registration";
+import { isReported, type LogisticsRegistration } from "./logistics-registration";
 import type { MessageKey } from "./i18n";
 import portIndex from "@/data/shipment-ports.json";
 import { freightIncoterms } from "./freight-quote";
@@ -396,7 +396,7 @@ const groupMetrics = [
   ["totalUsd", "shipment.groupUsd"],
 ] as const;
 
-function exportAmounts(records: readonly ShipmentRecord[]) {
+export function exportAmounts(records: readonly ShipmentRecord[]) {
   return {
     totalRmb: sumShipmentValues(records, shipmentExportFeeColumns.totalRmb),
     totalUsd: sumShipmentValues(records, shipmentExportFeeColumns.totalUsd),
@@ -407,7 +407,7 @@ export function shipmentGroupMetrics(register: ShipmentRegisterKind) {
   return register === "international" ? groupMetrics : groupMetrics.filter(([key]) => key !== "totalUsd");
 }
 
-function courierTotal(records: readonly ShipmentRecord[], register: ShipmentRegisterKind) {
+export function courierTotal(records: readonly ShipmentRecord[], register: ShipmentRegisterKind) {
   return sumShipmentValues(records, [register === "domestic-courier" ? "AL" : "AK"]);
 }
 
@@ -445,9 +445,10 @@ function shipmentGroups(
 }
 
 export function shipmentStatistics(
-  records: readonly ShipmentRecord[],
+  entries: readonly ShipmentRecord[],
   register: ShipmentRegisterKind = "international",
 ) {
+  const records = entries.filter(isReported);
   const exportRegister = register === "international";
   const domesticCourier = register === "domestic-courier";
   const exportGroups = {

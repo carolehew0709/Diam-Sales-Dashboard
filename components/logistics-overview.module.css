@@ -1,0 +1,59 @@
+.controls { align-items: flex-end; }
+.controls :is(button, select) { height: 42px; }
+.cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cards > section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: none;
+}
+.cards > section:first-child {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+.cards strong {
+  font-size: clamp(1.2rem, 2.15vw, 1.95rem);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.cards small {
+  font-size: .76rem;
+  color: var(--muted);
+}
+.cards span {
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: .86rem;
+}
+.tasks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.tasks a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: .9rem;
+}
+.tasks a:hover { background: var(--gold-soft); }
+.tasks b { color: var(--gold-strong); }
+.overviewTable { margin-top: 14px; font-variant-numeric: tabular-nums; }
+.overviewTable tr > :not(:first-child) { text-align: right; }
+.overviewTable a { text-decoration: none; }
+@media (max-width: 800px) {
+  .cards { grid-template-columns: 1fr; }
+  .tasks a { flex: 1 1 auto; justify-content: space-between; flex-wrap: wrap; }
+}

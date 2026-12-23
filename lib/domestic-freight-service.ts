@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "./auth";
 import { domesticFreightCategories, domesticFreightTotal, type DomesticFreightCategory, type DomesticFreightEntry, type DomesticFreightSource } from "./domestic-freight";
-import { newRegistration, registrationPermissions, restoreRegistrationOwners } from "./logistics-registration";
-import { updateRegistration } from "./logistics-registration-service";
+import { registrationPermissions, restoreRegistrationOwners } from "./logistics-registration";
+import { savedRegistration, updateRegistration } from "./logistics-registration-service";
 import { entities } from "./entities";
 import { canAccessModule, canEdit, canPublish, canView } from "./permissions";
 import type { Store, User } from "./types";
@@ -77,7 +77,7 @@ export function saveDomesticFreight(state: Store, actor: User, input: unknown) {
     year, category, date, cents: sign && magnitude ? -magnitude : magnitude,
     job: entryText(body.job), origin: entryText(body.origin), destination: entryText(body.destination),
   };
-  if (previous?.version === version + 1 &&
+  if (body.intent === undefined && previous?.version === version + 1 &&
       Object.entries(fields).every(([key, value]) => previous[key as keyof typeof fields] === value))
     return previous;
   if ((previous?.version ?? 0) !== version)
@@ -85,13 +85,16 @@ export function saveDomesticFreight(state: Store, actor: User, input: unknown) {
 
   const entry: DomesticFreightEntry = {
     ...fields, id, version: version + 1,
-    registration: previous ? previous.registration : newRegistration(actor),
+    registration: savedRegistration(previous, actor, permissions, body.intent),
   };
   if (previous) entries[index] = entry;
   else entries.push(entry);
   state.audit.push({
     id: randomUUID(), at: new Date().toISOString(), actor: actor.id,
     action: previous ? "domestic-freight.update" : "domestic-freight.create", subject: id,
+  });
+  if (body.intent) state.audit.push({
+    id: randomUUID(), at: new Date().toISOString(), actor: actor.id, action: `domestic-freight.${body.intent}`, subject: id,
   });
   return entry;
 }

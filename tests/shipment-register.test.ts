@@ -140,7 +140,8 @@ test("saves scoped registrations, rejects stale updates and counts each shipment
   );
   assert.equal(store.audit.length, 2);
 
-  const totals = shipmentStatistics(store.shipmentRegister!);
+  assert.equal(shipmentStatistics(store.shipmentRegister!).count, 0);
+  const totals = shipmentStatistics([{ ...next, registration: { ...next.registration!, status: "approved" } }]);
   assert.equal(totals.count, 1);
   assert.deepEqual(totals.ways, [
     ["BY AIR", 1],
@@ -175,11 +176,11 @@ test("confirmed shipments can be edited or returned by a supervisor, then edited
   assert.throws(() => saveShipment(store, colleague, update), { status: 403 });
   assert.throws(() => saveShipment(store, colleague, { ...update, action: "confirm" }), { status: 403 });
   const confirmed = saveShipment(store, editor, { ...update, action: "confirm" });
-  assert.equal(confirmed.registration?.status, "confirmed");
+  assert.equal(confirmed.registration?.status, "submitted");
   assert.throws(() => saveShipment(store, editor, { ...update, version: confirmed.version }), { status: 403 });
   assert.throws(() => saveShipment(store, editor, { ...update, version: confirmed.version, action: "return" }), { status: 403 });
   const edited = saveShipment(store, manager, { ...update, version: confirmed.version });
-  assert.equal(edited.registration?.status, "confirmed");
+  assert.equal(edited.registration?.status, "submitted");
   assert.equal(edited.registration?.ownerId, editor.id);
   const returned = saveShipment(store, manager, { ...update, version: edited.version, action: "return" });
   assert.equal(returned.registration?.status, "returned");
@@ -206,6 +207,7 @@ test("history pages keep full filtered totals and cannot widen entity access", (
     id: String(index).padStart(3, "0"),
     entityId: index === 76 ? "ddi" : "ddc",
     ways: ["BY AIR"],
+    registration: { ownerId: editor.id, ownerName: editor.name, status: "approved" },
     updatedAt: "2026-12-01T00:00:00Z",
     version: 1,
     values: {
@@ -294,6 +296,11 @@ test("courier registers keep their own fields, currency statistics, and record s
     ["international-courier", intl, "9.1", "89.1", "AK"],
   ] as const) {
     const query = new URLSearchParams({ register, search: "000987" });
+    assert.equal(shipmentHistoryPage(store, editor, query).statistics.count, 0);
+    const pending = saveShipment(store, editor, { entityId: "ddc", id: record.id, version: 1, action: "submit" }, register);
+    saveShipment(store, { ...editor, id: "manager", role: "superadmin" }, {
+      entityId: "ddc", id: pending.id, version: pending.version, action: "approve",
+    }, register);
     const page = shipmentHistoryPage(store, editor, query);
     assert.deepEqual(page.records.map(({ id }) => id), [record.id]);
     assert.equal(page.statistics.chargeableWeight, "0");
@@ -336,6 +343,7 @@ test("courier breakdowns follow filtered records across pages and use only the b
         },
       }, register);
     }
+    for (const record of store.shipmentRegister!) record.registration!.status = "approved";
     const page = shipmentHistoryPage(store, editor, new URLSearchParams({ register, search: "Shanghai", page: "2" }));
     assert.equal(page.records.length, 2);
     const groups = page.statistics.exportGroups;
@@ -349,6 +357,7 @@ test("courier breakdowns follow filtered records across pages and use only the b
 
 test("international groups retain precision, original currencies, unknowns and multimodal participation", () => {
   const saved = saveShipment(state(), editor, entry);
+  saved.registration!.status = "approved";
   const stats = shipmentStatistics([
     { ...saved, values: { ...saved.values, J: "DAP", AE: "0", F: "990000" } },
     { ...saved, ways: ["BY AIR"], values: { J: "DAP", M: "France", AA: "0.000000001", AE: "1.25", AU: "-0.20", AW: "1.48" } },
@@ -375,6 +384,7 @@ test("Excel preserves identifiers, both selected ways, date cells, exact values 
     originCountry: "China",
     values: { ...values, L: "Shanghai", AF: "=SOURCE" },
   });
+  record.registration!.status = "approved";
   const bytes = await shipmentRegisterWorkbook([record], "zh-CN");
   const book = read(bytes, { cellDates: true });
   assert.equal(book.SheetNames.length, 2);

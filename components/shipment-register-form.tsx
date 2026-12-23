@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Save, X } from "lucide-react";
+import { formIntent, RegistrationButtons } from "./logistics-registration-actions";
+import type { SaveIntent } from "@/lib/logistics-registration";
+import { X } from "lucide-react";
 import {
   portsForCountry,
   shipmentCountries,
@@ -28,7 +30,7 @@ export type ShipmentEntry = Pick<
   ShipmentRecord,
   "entityId" | "originCountry" | "values" | "ways"
 > &
-  Partial<Pick<ShipmentRecord, "id" | "version">>;
+  Partial<Pick<ShipmentRecord, "id" | "version">> & SaveIntent;
 const customPortValue = "__other__";
 
 function ShipmentPortFields({
@@ -166,7 +168,7 @@ export function ShipmentRegisterForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (readOnly) return;
-    onSave({
+    onSave({ ...formIntent(event),
       id: initial?.id,
       version: initial?.version,
       entityId,
@@ -216,6 +218,7 @@ export function ShipmentRegisterForm({
           </div>
         </details>
       )}
+      {initial?.registration?.returnNote && <p className={styles.muted}>{tr("logistics.returnNote")} · {initial.registration.returnNote}</p>}
       <fieldset disabled={busy || readOnly} className={styles.entrySections}>
         {shipmentRegisterSections(register).map(({ label: sectionLabel, fields }, index) => (
           <details
@@ -351,10 +354,7 @@ export function ShipmentRegisterForm({
       {!readOnly && (
         <div className={styles.entryFooter}>
           <small>{tr(exportRegister ? "shipment.required" : "shipment.courier.required")}</small>
-          <button className={styles.primary} disabled={busy}>
-            <Save size={16} />
-            {tr("shipment.save")}
-          </button>
+          <RegistrationButtons initial={initial} busy={busy} />
         </div>
       )}
     </form>

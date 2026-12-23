@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Save, X } from "lucide-react";
+import { formIntent, RegistrationButtons } from "./logistics-registration-actions";
+import type { SaveIntent } from "@/lib/logistics-registration";
+import { X } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import {
   domesticFreightCategories,
@@ -22,7 +24,7 @@ export function DomesticFreightForm({
   year: number;
   busy: boolean;
   onClose: () => void;
-  onSave: (values: DomesticFreightInput) => void;
+  onSave: (values: DomesticFreightInput & SaveIntent) => void;
 }) {
   const { tr } = useI18n();
   const [id] = useState(() => initial?.id ?? crypto.randomUUID());
@@ -41,7 +43,7 @@ export function DomesticFreightForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !category) return;
-    onSave({ ...values, ...(field && measure ? { [field]: Number(measure) } : {}), id, version: initial?.version ?? 0, year: Number(values.year), category });
+    onSave({ ...formIntent(event), ...values, ...(field && measure ? { [field]: Number(measure) } : {}), id, version: initial?.version ?? 0, year: Number(values.year), category });
   }
 
   return (
@@ -53,6 +55,7 @@ export function DomesticFreightForm({
           {tr("common.cancel")}
         </button>
       </div>
+      {initial?.registration?.returnNote && <p className={styles.muted}>{tr("logistics.returnNote")} · {initial.registration.returnNote}</p>}
       <fieldset disabled={busy} className={styles.entrySections}>
         <details className={styles.group} open>
           <summary>{tr("shipment.section.identity")}</summary>
@@ -101,10 +104,7 @@ export function DomesticFreightForm({
         </details>
       </fieldset>
       <div className={styles.entryFooter}>
-        <button className={styles.primary} disabled={busy}>
-          <Save size={16} aria-hidden />
-          {tr(busy ? "domesticFreight.saving" : "shipment.save")}
-        </button>
+        <RegistrationButtons initial={initial} busy={busy} />
       </div>
     </form>
   );

@@ -1,6 +1,11 @@
 "use client";
 import { useState, useEffect, type ReactNode } from "react";
-import type { Analysis, Stats } from "@/lib/operations-analysis";
+import { OperationsCharts } from "./operations-charts";
+import {
+  periodShare,
+  type Analysis,
+  type Stats,
+} from "@/lib/operations-analysis";
 import { isMessageKey, type MessageKey } from "@/lib/i18n";
 import { useI18n } from "./i18n-provider";
 import common from "./commercial.module.css";
@@ -129,9 +134,10 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             freight = d.report === "freight",
             hk = d.report === "transitDEHK";
           const base = hk ? "EUR" : "RMB",
-            currency = freight ? base : "k" + base;
+            currency = freight ? base : label(hk ? "wanEUR" : "wanRMB");
+          const divisor = freight ? 1 : 10000;
           const amount = (v: number | null) =>
-            fmt(v == null ? null : v / (freight ? 1 : 1000));
+            fmt(v == null ? null : v / divisor);
           const current = d.series.find((m) => m.month === selected);
           const prior = d.series.find((m) => m.month === selected - 1)?.stats;
           const title = freight ? label("cost") : hk ? "DEHK" : "DDC";
@@ -142,13 +148,6 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               </p>
             );
           const s = current.stats;
-          const max = Math.max(
-            1,
-            ...d.series.flatMap((m) => [
-              m.stats.value ?? 0,
-              m.stats.billed ?? 0,
-            ]),
-          );
           const metric = (key: string, val: string, note?: string) => (
             <div>
               <span>{label(key)}</span>
@@ -199,13 +198,26 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                 label("previous"),
                 label("change"),
               ],
-              rows.map((r) => [
-                translate(r.label),
-                ...cells(r.stats),
-                share(r.stats.value, total.value),
-                amount(r.previous),
-                mom(r.stats.value, r.previous),
-              ]),
+              [
+                ...rows.map((r) => [
+                  translate(r.label),
+                  ...cells(r.stats),
+                  share(r.stats.value, total.value),
+                  amount(r.previous),
+                  mom(r.stats.value, r.previous),
+                ]),
+                ...(freight
+                  ? [
+                      [
+                        label("grand"),
+                        ...cells(total),
+                        share(total.value, total.value),
+                        amount(prior?.value ?? null),
+                        mom(total.value, prior?.value),
+                      ],
+                    ]
+                  : []),
+              ],
             );
           const flags = [10, 11, 12, 13, 44];
           return (
@@ -225,25 +237,45 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               ) : (
                 <>
                   <div className={css.cards}>
-                    {metric(
-                      freight ? "cost" : "amount",
-                      amount(s.value),
-                      label("change") + " " + mom(s.value, prior?.value),
-                    )}
                     {freight ? (
                       <>
                         {metric(
+                          "cost",
+                          amount(s.value),
+                          label("periodShare") +
+                            " " +
+                            pct(periodShare(d, "value", s.value)),
+                        )}
+                        {metric(
                           "invoice",
                           amount(s.billed),
-                          label("change") + " " + mom(s.billed, prior?.billed),
+                          label("periodShare") +
+                            " " +
+                            pct(periodShare(d, "billed", s.billed)),
                         )}
-                        {metric("ratio", pct(s.coverage))}
-                        {metric("gap", amount(s.delta))}
-                        {metric("records", fmt(s.count))}
-                        {metric("average", fmt(s.unit))}
+                        {metric(
+                          "ratio",
+                          pct(s.coverage),
+                          label("invoice") + " ÷ " + label("cost"),
+                        )}
+                        {metric("gap", amount(s.delta), currency)}
                       </>
                     ) : (
                       <>
+                        {metric(
+                          stock ? "stockValue" : "transitValue",
+                          amount(s.value),
+                          currency + " · " + fmt(s.value) + " " + base,
+                        )}
+                        {metric(
+                          "change",
+                          mom(s.value, prior?.value),
+                          label("priorMonth") +
+                            " · " +
+                            amount(prior?.value ?? null) +
+                            " " +
+                            currency,
+                        )}
                         {metric(
                           "qty",
                           fmt(s.quantity),
@@ -251,25 +283,19 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                             " " +
                             mom(s.quantity, prior?.quantity),
                         )}
-                        {metric("avg", fmt(s.unit), base)}
+                        {stock && metric("skus", fmt(s.skus), "SKU")}
                         {metric(
-                          "age",
-                          fmt(s.age),
+                          stock ? "over180" : "over90",
+                          share(s.risk, s.value),
                           stock
-                            ? rate(older) + " · " + share(s.older, s.value)
-                            : rate(risk) + " · " + share(s.risk, s.value),
-                        )}
-                        {metric(
-                          "risk",
-                          share(stock ? s.risk : s.older, s.value),
-                          amount(stock ? s.risk : s.older) + " " + currency,
-                        )}
-                        {metric(
-                          stock ? "rows" : hk ? "invoiceCount" : "docs",
-                          fmt(stock ? s.count : s.docs),
-                          hk
-                            ? label("rows") + " " + fmt(s.count)
-                            : "SKU · " + fmt(s.skus),
+                            ? rate(365) +
+                                " · " +
+                                amount(s.older) +
+                                " " +
+                                currency +
+                                " · " +
+                                share(s.older, s.value)
+                            : label("age") + " · " + fmt(s.age),
                         )}
                       </>
                     )}
@@ -280,7 +306,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                       {label("11")} {s.noQty}
                     </p>
                   )}
-                  {team && (
+                  {d.selectedTeam && (
                     <p>
                       {label("full")} · {amount(current.total.value)} {currency}{" "}
                       · {label("teamShare")}{" "}
@@ -289,121 +315,85 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   )}
                 </>
               )}
-              <div className={css.split}>
-                <article>
-                  <h3>
-                    {label("trend")} · {currency}
-                  </h3>
-                  <p>
-                    {label("trendHint")}
-                    {freight
-                      ? " · " + label("cost") + " / " + label("invoice")
-                      : ""}
-                  </p>
-                  <div className={css.bars}>
-                    {d.series.map((m) => (
-                      <button
-                        key={m.month}
-                        aria-pressed={selected === m.month}
-                        onClick={() => setMonth(m.month)}
-                      >
-                        <b>
-                          {amount(m.stats.value)}
-                          {freight && <em>{amount(m.stats.billed)}</em>}
-                        </b>
-                        <span>
-                          <i
-                            style={{
-                              height: (100 * (m.stats.value ?? 0)) / max + "%",
-                            }}
-                          />
-                          {freight && (
-                            <i
-                              style={{
-                                height:
-                                  (100 * (m.stats.billed ?? 0)) / max + "%",
-                              }}
-                            />
-                          )}
-                        </span>
-                        {String(m.month).padStart(2, "0")}
-                      </button>
-                    ))}
-                  </div>
-                </article>
-                {!freight && (
-                  <article>
-                    <h3>{label("aging")}</h3>
-                    {table(
-                      ["days", "amount", "share"].map(label),
-                      current.bands.map((b, i) => [
-                        (stock
-                          ? ["0–90", "91–180", "181–270", "271–365", ">365"]
-                          : [
-                              "0–30",
-                              "31–60",
-                              "61–90",
-                              "91–180",
-                              "181–365",
-                              ">365",
-                            ])[i],
-                        amount(b.value),
-                        share(b.value, s.value),
-                      ]),
-                    )}
-                  </article>
-                )}
-              </div>
-              <details>
-                <summary>
-                  {label("trend")} · {label("rows")}
-                </summary>
-                {table(
-                  [
-                    tr("common.month"),
-                    ...headers,
-                    label("change"),
-                    label("rows"),
-                  ],
-                  d.series.map((m) => [
-                    m.month,
-                    ...cells(m.stats),
-                    mom(
-                      m.stats.value,
-                      d.series.find((a) => a.month === m.month - 1)?.stats
-                        .value,
-                    ),
-                    m.stats.count,
-                  ]),
-                )}
-              </details>
+              <OperationsCharts
+                d={d}
+                current={current}
+                unit={currency}
+                divisor={divisor}
+                label={label}
+                translate={translate}
+                choose={setMonth}
+              />
+              {!freight && (
+                <details>
+                  <summary>
+                    {label("trend")} · {label("rows")}
+                  </summary>
+                  {table(
+                    [
+                      tr("common.month"),
+                      ...headers,
+                      label("change"),
+                      label("rows"),
+                    ],
+                    d.series.map((m) => [
+                      m.month,
+                      ...cells(m.stats),
+                      mom(
+                        m.stats.value,
+                        d.series.find((a) => a.month === m.month - 1)?.stats
+                          .value,
+                      ),
+                      m.stats.count,
+                    ]),
+                  )}
+                </details>
+              )}
               <article>
                 <h3>{label("compare")}</h3>
-                <p>{label("scope")}</p>
-                {ranked(tr("team.label"), current.teams, current.total)}
+                <p>
+                  {d.selectedTeam ? translate(d.selectedTeam) : label("scope")}
+                </p>
+                {ranked(tr("team.label"), current.teams, s)}
               </article>
-              <article>
-                <h3>
-                  {label(freight ? "category" : stock ? "brand" : "brandTop")}
-                </h3>
-                {ranked(
-                  label(freight ? "category" : "brand"),
-                  stock || freight
-                    ? current.brands
-                    : current.brands.slice(0, 15),
-                  s,
-                )}
-              </article>
-              {freight && (
+              {freight ? (
                 <details open>
                   <summary>{label("matrix")}</summary>
                   {table(
-                    [label("category"), ...d.teams.map(translate)],
-                    current.matrix.map((r) => [
-                      translate(r.label),
-                      ...r.values.map(amount),
-                    ]),
+                    [
+                      label("category"),
+                      ...(d.selectedTeam
+                        ? [translate(d.selectedTeam)]
+                        : d.teams.map(translate)),
+                      label("grand"),
+                    ],
+                    [
+                      ...current.matrix.map((r) => [
+                        translate(r.label),
+                        ...r.values.map(amount),
+                        amount(
+                          current.brands.find((b) => b.label === r.label)?.stats
+                            .value ?? null,
+                        ),
+                      ]),
+                      [
+                        label("grand"),
+                        ...(d.selectedTeam ? [d.selectedTeam] : d.teams).map(
+                          (t) =>
+                            amount(
+                              current.teams.find((r) => r.label === t)?.stats
+                                .value ?? null,
+                            ),
+                        ),
+                        amount(s.value),
+                      ],
+                    ],
                   )}
+                </details>
+              ) : (
+                <details>
+                  <summary>{label("brand")}</summary>
+                  {ranked(label("brand"), current.brands, s)}
                 </details>
               )}
               {stock && (

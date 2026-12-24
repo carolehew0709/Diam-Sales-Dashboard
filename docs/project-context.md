@@ -337,3 +337,10 @@ Run these against isolated data. After a successful upstream write, cut the resp
 | Freight quotations | Check a new inquiry, invitation, guest login, draft, submission, return, resubmission, confirmation, replacement link and revocation. No duplicate participant or unrequested link rotation. |
 | Supplier portal | Simulate successful creation and deletion followed by an unavailable list. Check the distinct unconfirmed, saved draft and partial scoring messages using synthetic responses. |
 | Before commit or without evidence | Verify that a rejected request preserves its validation message. A disconnected submission with no proof must keep form inputs and allow checking again, without automatic resubmission. |
+
+
+### Operations analysis charts (December 2026)
+
+Freight compares the selected business month's actual and billed RMB. Each share uses its matching measure over all published months for the same authorized team scope. Team comparisons and the category matrix use the selected team or all authorized teams, with totals calculated from the underlying rows.
+
+Finished goods and transit show monthly balances through the selected month. Plot stock and transit in ten thousands of the source currency with quantities on a separate axis. Split positive and negative aging values at zero. Stock uses the amount over 180 days and transit uses the amount over 90 days, divided by the selected monthly value. Stock shows the ten highest brands and transit the eight highest, with remaining amounts grouped under Others. Keep DDC and DEHK separate.

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  composition,
+  periodShare,
   allowedReports,
   analyzeReport,
   summary,
@@ -60,4 +62,47 @@ test("Distinct documents, weighted age, missing source and freight gap", () => {
   assert.equal(summary([{ ...row, value: null }], false).value, null);
   assert.equal(summary([{ ...row, billed: 0 }], false).coverage, 0);
   assert.equal(summary([{ ...row, billed: 120 }], false).delta, -20);
+});
+
+test("Freight matrix, comparison and period shares follow the selected team", () => {
+  const rows = [
+    { ...row, billed: 60 },
+    { ...row, team: "B", value: 70, billed: 10 },
+    { ...row, month: 10, value: 300, billed: 90 },
+  ];
+  const d = analyzeReport(
+    "freight",
+    { year: 2026, file: "example", sheet: "sheet", source: "test", rows },
+    {} as User,
+    row.team,
+  );
+  assert.deepEqual(d.series[0].matrix[0].values, [100]);
+  assert.deepEqual(
+    d.series[0].teams.map((t) => t.label),
+    [row.team],
+  );
+  assert.equal(periodShare(d, "value", 100), 0.25);
+  assert.equal(periodShare(d, "billed", 60), 0.4);
+  assert.equal(d.series[0].stats.delta, 40);
+});
+test("Top brands retain the full denominator and transit risk starts after day 90", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    ...row,
+    brand: String(i),
+    value: i + 1,
+    days: i === 0 ? 90 : 91,
+    band: i === 0 ? 2 : 3,
+  }));
+  const d = analyzeReport(
+    "transitDDC",
+    { year: 2026, file: "example", sheet: "sheet", source: "test", rows },
+    {} as User,
+    "",
+  );
+  const month = d.series[0];
+  assert.equal(month.stats.risk, 77);
+  assert.equal(month.stats.older, 0);
+  assert.equal(composition(month, 8).length, 9);
+  assert.equal(composition(month, 10).at(-1)?.value, 3);
+  assert.equal(composition(month, 10)[0].share, 12 / 78);
 });

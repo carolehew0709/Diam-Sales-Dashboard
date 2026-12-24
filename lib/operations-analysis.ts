@@ -130,7 +130,7 @@ export function analyzeReport(
         month,
         total: measure(all),
         stats: measure(current),
-        teams: rank(all, prior, "team"),
+        teams: rank(current, slice(prior), "team"),
         brands: rank(current, slice(prior), "brand"),
         bands: freight
           ? []
@@ -149,7 +149,7 @@ export function analyzeReport(
         matrix: freight
           ? [...group(current, "brand")].map(([label, part]) => ({
               label,
-              values: teams.map((t) =>
+              values: (team ? [team] : teams).map((t) =>
                 sum(
                   part.filter((r) => r.team === t),
                   "value",
@@ -159,6 +159,33 @@ export function analyzeReport(
           : [],
       };
     });
-  return { report, ...meta, teams, series };
+  return { report, ...meta, teams, selectedTeam: team, series };
 }
 export type Analysis = ReturnType<typeof analyzeReport>;
+
+export function composition(month: Analysis["series"][number], limit: number) {
+  const groups = month.brands.filter((r) => r.stats.value !== null);
+  const parts = groups
+    .slice(0, limit)
+    .map((r) => ({ name: r.label, value: r.stats.value! }));
+  if (groups.length > limit)
+    parts.push({
+      name: "",
+      value: groups.slice(limit).reduce((s, r) => s + r.stats.value!, 0),
+    });
+  return parts.map((p) => ({
+    ...p,
+    share: month.stats.value ? p.value / month.stats.value : null,
+  }));
+}
+export function periodShare(
+  report: Analysis,
+  key: "value" | "billed",
+  amount: number | null,
+) {
+  const values = report.series
+    .map((m) => m.stats[key])
+    .filter((n): n is number => n !== null);
+  const total = values.reduce((a, b) => a + b, 0);
+  return amount !== null && total ? amount / total : null;
+}

@@ -109,19 +109,19 @@
   gap: 6px;
 }
 .cards > div {
-  border-top: 3px solid #3671e6;
+  border-top: 3px solid #a77a35;
 }
 .cards > div:nth-child(2) {
-  border-color: #7954cf;
+  border-color: #718699;
 }
 .cards > div:nth-child(3) {
-  border-color: #00a2ac;
+  border-color: #6c8c7e;
 }
 .cards > div:nth-child(4) {
-  border-color: #21996f;
+  border-color: #b6a283;
 }
 .cards > div:last-child {
-  border-color: #df5150;
+  border-color: #a66552;
 }
 @media (max-width: 1100px) {
   .charts {

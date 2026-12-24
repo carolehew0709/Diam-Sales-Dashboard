@@ -5,19 +5,13 @@ import { integerAxis } from "@/lib/chart-axis";
 import { composition, operationsThousands as money, type Analysis } from "@/lib/operations-analysis";
 import { useI18n } from "./i18n-provider";
 import css from "./operations-analysis.module.css";
-const colors = [
-  "#3068fb",
-  "#39b9fa",
-  "#22b962",
-  "#ff9905",
-  "#fa6982",
-  "#e44652",
-  "#146784",
-  "#fb793c",
-  "#8799b8",
-  "#7039c5",
-  "#cbd5e2",
+const brandColors = [
+  "#bd9557", "#262b29", "#9aada5", "#d0bd93", "#49697c",
+  "#c39880", "#526d64", "#b6a283", "#766254", "#a4b6c4",
 ];
+const agingColors = ["#526d64", "#9aada5", "#d0bd93", "#b6a283", "#876339", "#984e42"];
+const darkFills = new Set(["#262b29", "#49697c", "#526d64", "#766254", "#876339", "#984e42"]);
+const labelInk = (fill: string) => darkFills.has(fill) ? "#fffefa" : "#191914";
 type Kind = "freight" | "trend" | "age" | "risk" | "pie";
 type Value = number | null;
 export function OperationsCharts({
@@ -119,19 +113,9 @@ export function OperationsCharts({
                 angle = (offset + proportion / 2) * Math.PI * 2 - Math.PI / 2;
               const start = offset;
               offset += proportion;
-              const color = freight
-                ? [
-                    "#156686",
-                    "#e87730",
-                    "#186e2c",
-                    "#05a9cc",
-                    "#ac418e",
-                    "#90bc18",
-                    "#483a85",
-                  ][i % 7]
-                : name === label("others")
-                  ? "#cbd5e2"
-                  : colors[i % colors.length];
+              const color = !freight && name === label("others")
+                ? "#ded9ce"
+                : brandColors[i % brandColors.length];
               const y = H / 2 + (i - (parts.length - 1) / 2) * 29;
               return (
                 <ChartMark
@@ -169,7 +153,7 @@ export function OperationsCharts({
                       y={197 + 92 * Math.sin(angle)}
                       textAnchor="middle"
                       fontSize={14}
-                      fill={i === 0 || i === 5 || i === 6 ? "white" : "#17202b"}
+                      fill={labelInk(color)}
                     >
                       {num(proportion * 100)}%
                     </text>
@@ -208,16 +192,16 @@ export function OperationsCharts({
           ? [...(stock ? [label("stockRisk")] : []), label("share")]
           : [label("amount"), label("qty")];
     const palette = compare
-      ? ["#166686", "#e8782d"]
+      ? ["#d0bd93", "#718699"]
       : age
         ? stock
-          ? [colors[0], colors[1], colors[3], colors[4], colors[5]]
-          : colors
+          ? [...agingColors.slice(0, 3), ...agingColors.slice(4)]
+          : agingColors
         : risk
           ? stock
-            ? [colors[5], "#7859ed"]
-            : ["#7859ed"]
-          : [colors[0], "#f2a013"];
+            ? ["#c39880", "#804237"]
+            : ["#804237"]
+          : ["#d0bd93", "#526d64"];
     const points = (
       compare ? [current] : d.series.filter((m) => m.month <= current.month)
     ).map((m) => {
@@ -302,7 +286,7 @@ export function OperationsCharts({
           const py = onlyLine ? ly(t / 100) : y(t);
           return (
             <g key={t}>
-              <line x1={80} x2={580} y1={py} y2={py} stroke="#deddd7" />
+              <line x1={80} x2={580} y1={py} y2={py} stroke="#e5e0d6" />
               {!onlyLine && (
                 <text x={73} y={py + 5} textAnchor="end" fontSize={14}>
                   {num(t)}
@@ -361,7 +345,7 @@ export function OperationsCharts({
                         y={age ? top + height / 2 + 5 : labelY}
                         fontSize={compare ? 18 : 14}
                         textAnchor="middle"
-                        fill={age && j === 0 ? "white" : "#232321"}
+                        fill={age ? labelInk(palette[j]) : "#262b29"}
                       >
                         {num(v)}
                       </text>
@@ -414,7 +398,7 @@ export function OperationsCharts({
                   cx={x(i)}
                   cy={ly(p.line)}
                   r={5}
-                  fill={risk ? lineColor : "#c85140"}
+                  fill={lineColor}
                 />
                 {risk && (
                   <text
@@ -422,7 +406,7 @@ export function OperationsCharts({
                     y={ly(p.line) - 10}
                     textAnchor="middle"
                     fontSize={points.length > 6 ? 12 : 15}
-                    fill="#5139a2"
+                    fill="#4c251f"
                   >
                     {num(p.line * 100, points.length > 6 ? 1 : 2)}%
                   </text>

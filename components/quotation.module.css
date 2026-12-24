@@ -123,6 +123,19 @@
 .total span, .total small { color: var(--muted); font-size: 11px; }
 .total strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .editor { min-width: 0; scroll-margin-top: calc(var(--dashboard-header-height) + 16px); }
+.draftPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 16px;
+}
+.draftPanel label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.draftPanel :is(input, select) { width: 100%; }
+.draftPanel p { grid-column: 1 / -1; margin: 0; }
+.draftActions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 740px) {
+  .draftPanel { grid-template-columns: minmax(0, 1fr); }
+}
 .sourcePanel { margin-bottom: 14px; }
 .sourceCount { display: block; margin-top: 5px; color: var(--muted); }
 .sourceRow {

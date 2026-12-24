@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { read, utils } from "xlsx";
 import { buildQuotationPartsWorkbook, buildQuotationWorkbook } from "../lib/quotation-export";
-import { quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
+import { inferPartClassification, quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
 import {
   calculateCosts,
   costSheetLayout,
@@ -15,6 +15,17 @@ import {
   type QuoteLine,
 } from "../lib/quotation-workbook";
 import { createEmptyCostSheet } from "../lib/quotation-template";
+
+test("part classification follows recognized materials and preserves manual choices", () => {
+  assert.deepEqual(inferPartClassification("Stainless steel clip （网购）", undefined), { category: "stainless-steel" });
+  assert.deepEqual(inferPartClassification("Gold frame with PVD plating", "SUS 304"), { category: "stainless-steel" });
+  assert.deepEqual(inferPartClassification("进口亚克力", null), { category: "plastic", detail: "imported" });
+  assert.equal(inferPartClassification("Insert", ""), undefined);
+  const blank = createEmptyCostSheet();
+  const inputs = { C7: "Stainless steel clip", D7: "Stainless steel clip", E7: "Stainless steel clip" };
+  const parts = quotationParts(blank, inputs, undefined, new Map(), { D: { category: "small-hardware" }, E: null });
+  assert.deepEqual(parts.map(({ classification }) => classification?.category), ["stainless-steel", "small-hardware", undefined]);
+});
 
 test("part classification export keeps quote lines, stable codes and source subtotals", async () => {
   assert.equal(quotationPartCategories.length, 25);

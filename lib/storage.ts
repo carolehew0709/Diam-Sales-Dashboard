@@ -193,7 +193,7 @@ function createPool(max: number) {
   db.on("error", () => console.warn("Idle PostgreSQL connection closed"));
   return db;
 }
-async function database() {
+export async function database() {
   pool ??= createPool(5);
   if (!ready)
     ready = pool.query(

@@ -7,6 +7,7 @@ import type { MessageKey } from "@/lib/i18n";
 import {
   quotationPartCategories,
   quotationPartDetails,
+  resolvePartClassification,
   type PartClassification,
   type PartClassifications,
   type QuotationPartCategory,
@@ -152,7 +153,7 @@ export function QuotationCostEditor({
   updateStandards: (standards: CostInputs) => void;
   edits: CostSheetEdits;
   classifications: PartClassifications;
-  updateClassification: (column: string, value: PartClassification | undefined) => void;
+  updateClassification: (column: string, value: PartClassification | null | undefined) => void;
   currency: string;
   exchange: string;
   markup: string;
@@ -215,9 +216,11 @@ export function QuotationCostEditor({
     }),
   );
   const activeColumn = selectedColumn ?? usedColumns[0] ?? "C";
-  const classification = classifications[activeColumn];
+  const classificationFor = (column: string) =>
+    resolvePartClassification(classifications[column], readValue(column + "7"), readValue(column + "11"));
+  const classification = classificationFor(activeColumn);
   const detailOptions = classification && quotationPartDetails[classification.category];
-  const missingCategories = usedColumns.filter((column) => !classifications[column]);
+  const missingCategories = usedColumns.filter((column) => !classificationFor(column));
   const nextUnclassified = missingCategories.find((column) =>
     partColumns.indexOf(column) > partColumns.indexOf(activeColumn),
   ) ?? missingCategories[0];
@@ -492,10 +495,11 @@ export function QuotationCostEditor({
                 <label className={styles.costField}>
                   <span className={styles.fieldHeading}>{tr("quote.partCategory")}</span>
                   <select
+                    aria-label={tr("quote.partCategory")}
                     value={classification?.category ?? ""}
                     onChange={(event) => {
                       const category = event.target.value as QuotationPartCategory | "";
-                      updateClassification(activeColumn, category ? { category } : undefined);
+                      updateClassification(activeColumn, category ? { category } : null);
                     }}
                   >
                     <option value="">{tr("quote.partUnclassified")}</option>
@@ -503,7 +507,15 @@ export function QuotationCostEditor({
                       <option key={category} value={category}>{tr(`quote.category.${category}`)}</option>
                     ))}
                   </select>
+                  {classification && classifications[activeColumn] === undefined && (
+                    <small>{tr("quote.autoClassified")}</small>
+                  )}
                 </label>
+                {classifications[activeColumn] !== undefined && (
+                  <button type="button" className={styles.textButton} onClick={() => updateClassification(activeColumn, undefined)}>
+                    {tr("quote.restoreAutoCategory")}
+                  </button>
+                )}
                 {classification && detailOptions && (
                   <label className={styles.costField}>
                     <span className={styles.fieldHeading}>

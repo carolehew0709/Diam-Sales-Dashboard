@@ -1,10 +1,11 @@
 "use client";
 
-import { useContext, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ExportAccess } from "./export-access";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
+import { quotationCurrencies, quotationWorkbookLimit, type QuotationCurrency, type QuotationDraft, type QuotationDraftState, type QuotationDraftSummary } from "@/lib/quotation-drafts";
 import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
 import {
   quoteAmountsFromCost, quoteCostSources, quotePriceFactor, quoteSourceCosts, readCostSheets,
@@ -17,8 +18,6 @@ import commercial from "./commercial.module.css";
 
 const columns = ["item", "description", "picture", "size", "quantity", "cost", "unit", "amount"] as const;
 const quoteColumns = [...columns.slice(0, 6), "priceFactor", "unit", "amount"] as const;
-const currencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
-type Currency = (typeof currencies)[number];
 type QuoteResult = {
   line: QuoteLine; sources: ReturnType<typeof quoteSourceCosts>;
   cost?: number; unit?: number | null; cents?: number | null; error?: string;
@@ -28,6 +27,16 @@ const emptyClassifications: PartClassifications = {};
 const blank = (id: number, sheet: string): QuoteLine => ({
   id, sheet, source: "D69", costUnits: "1", item: "", description: "", picture: null, size: "", quantity: "", inputs: {},
 });
+
+const draftEndpoint = "/api/quotation/drafts";
+function serializeDraft({ fileName, lines, edits, classifications, markup, currency, exchange }: QuotationDraftState) {
+  return JSON.stringify({ fileName, lines, edits, classifications, markup, currency, exchange });
+}
+
+async function workbookSheets(bytes: ArrayBuffer | Uint8Array) {
+  const { read } = await import("xlsx");
+  return readCostSheets(read(bytes, { cellFormula: true, cellHTML: false, cellText: false }));
+}
 
 async function readPicture(file: File) {
   const bitmap = await createImageBitmap(file);
@@ -62,9 +71,81 @@ export default function QuotationApp() {
   const [edits, setEdits] = useState<CostSheetEdits>(() => new Map());
   const [classifications, setClassifications] = useState<ReadonlyMap<string | number, PartClassifications>>(() => new Map());
   const [markup, setMarkup] = useState("");
-  const [currency, setCurrency] = useState<Currency>("EUR");
+  const [currency, setCurrency] = useState<QuotationCurrency>("EUR");
   const [exchange, setExchange] = useState("");
+  const [drafts, setDrafts] = useState<QuotationDraftSummary[]>([]);
+  const [draft, setDraft] = useState<QuotationDraftSummary | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftAction, setDraftAction] = useState<"opening" | "saving" | null>("opening");
+  const [draftWritable, setDraftWritable] = useState(true);
+  const [saved, setSaved] = useState<{ title: string; state: string } | null>(null);
+  const pendingWorkbook = useRef<File | null>(null);
+  const draftId = useRef<string | null>(null);
   const editor = useRef<HTMLDivElement>(null);
+
+  const serialized = useMemo(() => serializeDraft({
+    fileName, lines, edits: [...edits], classifications: [...classifications], markup, currency, exchange,
+  }), [fileName, lines, edits, classifications, markup, currency, exchange]);
+  const pristine = useRef(serialized);
+  const dirty = saved
+    ? saved.title !== draftTitle.trim() || saved.state !== serialized
+    : Boolean(draftTitle.trim() || serialized !== pristine.current);
+
+  const restoreDraft = useCallback(async (id: string, signal?: AbortSignal) => {
+    const timeout = AbortSignal.timeout(20000);
+    const response = await fetch(`${draftEndpoint}?id=${encodeURIComponent(id)}`, {
+      cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) throw new Error("Draft unavailable");
+    const { draft: record } = await response.json() as { draft: QuotationDraft };
+    const state = record.state;
+    if (state.fileName && !record.workbook) throw new Error("Missing workbook");
+    const found = record.workbook
+      ? await workbookSheets(Uint8Array.from(atob(record.workbook), (character) => character.charCodeAt(0)))
+      : [createEmptyCostSheet()];
+    if (!found.length) throw new Error("Missing workbook");
+    if (signal?.aborted) return;
+    const { id: storedId, title, revision, updatedAt } = record;
+    setDraft({ id: storedId, title, revision, updatedAt });
+    setDraftTitle(title);
+    setSaved({ title, state: serializeDraft(state) });
+    draftId.current = storedId;
+    pendingWorkbook.current = null;
+    setSheets(found);
+    setFileName(state.fileName);
+    setLines(state.lines);
+    setEdits(new Map(state.edits));
+    setClassifications(new Map(state.classifications));
+    setMarkup(state.markup);
+    setCurrency(state.currency);
+    setExchange(state.exchange);
+    setActiveId(state.lines[0]?.id ?? 0);
+    setActiveSourceIndex(0);
+    nextId.current = Math.max(nextId.current, ...state.lines.map((line) => line.id + 1));
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        const response = await fetch(draftEndpoint, {
+          cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+        });
+        if (!response.ok) throw new Error("Draft list unavailable");
+        const { drafts: available, writable } = await response.json() as { drafts: QuotationDraftSummary[]; writable: boolean };
+        if (signal.aborted) return;
+        setDrafts(available);
+        setDraftWritable(writable);
+        if (available[0]) await restoreDraft(available[0].id, signal);
+      } catch {
+        if (!signal.aborted) setNotice("quote.draftOpenError");
+      } finally {
+        if (!signal.aborted) setDraftAction(null);
+      }
+    })();
+    return () => controller.abort();
+  }, [restoreDraft]);
 
   const sheetByName = useMemo(() => new Map(sheets.map((sheet) => [sheet.name, sheet])), [sheets]);
   const active = lines.find((line) => line.id === activeId);
@@ -129,28 +210,113 @@ export default function QuotationApp() {
     setEdits((previous) => new Map(previous).set(name, { ...previous.get(name), ...patch }));
   }
 
-  function updateClassification(column: string, value: PartClassification | undefined) {
+  function updateClassification(column: string, value: PartClassification | null | undefined) {
     if (activeClassificationKey === undefined) return;
     setClassifications((previous) => {
       const forSheet = { ...previous.get(activeClassificationKey) };
-      if (value) forSheet[column] = value;
+      if (value !== undefined) forSheet[column] = value;
       else delete forSheet[column];
       return new Map(previous).set(activeClassificationKey, forSheet);
     });
   }
 
+  function guardUnsaved() {
+    return !dirty || window.confirm(tr("quote.draftDiscard"));
+  }
+
+  function beginNewDraft() {
+    if (!guardUnsaved()) return;
+    const initialSheet = createEmptyCostSheet();
+    const first = blank(nextId.current++, initialSheet.name);
+    setDraft(null);
+    setDraftTitle("");
+    setSaved(null);
+    draftId.current = null;
+    pendingWorkbook.current = null;
+    setFileName("");
+    setSheets([initialSheet]);
+    setLines([first]);
+    setEdits(new Map());
+    setClassifications(new Map());
+    setMarkup("");
+    setCurrency("EUR");
+    setExchange("");
+    setActiveId(first.id);
+    setActiveSourceIndex(0);
+    setNotice(undefined);
+    pristine.current = serializeDraft({ fileName: "", lines: [first], edits: [], classifications: [], markup: "", currency: "EUR", exchange: "" });
+  }
+
+  async function openDraft(id: string) {
+    if (!guardUnsaved()) return;
+    setDraftAction("opening");
+    setNotice(undefined);
+    try {
+      await restoreDraft(id);
+    } catch {
+      setNotice("quote.draftOpenError");
+    } finally {
+      setDraftAction(null);
+    }
+  }
+
+  async function saveDraft() {
+    if (draftAction || busy || !draftWritable) return;
+    if (pendingWorkbook.current && pendingWorkbook.current.size > quotationWorkbookLimit) {
+      setNotice("quote.draftTooLarge");
+      return;
+    }
+    setDraftAction("saving");
+    setNotice(undefined);
+    const title = (draftTitle.trim() || lines.find((line) => line.item.trim())?.item.trim() || fileName || tr("quote.untitledDraft")).slice(0, 200);
+    draftId.current ??= crypto.randomUUID();
+    const form = new FormData();
+    form.set("id", draftId.current);
+    form.set("title", title);
+    form.set("revision", String(draft?.revision ?? 0));
+    form.set("state", serialized);
+    if (pendingWorkbook.current) form.set("workbook", pendingWorkbook.current);
+    try {
+      const response = await fetch(draftEndpoint, { method: "POST", body: form, signal: AbortSignal.timeout(45000) });
+      if (response.status === 409) {
+        setNotice("quote.draftConflict");
+        return;
+      }
+      if (response.status === 413) {
+        setNotice("quote.draftTooLarge");
+        return;
+      }
+      if (!response.ok) throw new Error("Save failed");
+      const result = await response.json() as { draft: QuotationDraftSummary };
+      setDraft(result.draft);
+      setDraftTitle(title);
+      setSaved({ title, state: serialized });
+      pendingWorkbook.current = null;
+      setDrafts((previous) => [result.draft, ...previous.filter(({ id }) => id !== result.draft.id)]);
+    } catch {
+      setNotice("quote.draftSaveError");
+    } finally {
+      setDraftAction(null);
+    }
+  }
+
   async function loadWorkbook(file: File) {
+    if (draftAction || !guardUnsaved()) return;
     setBusy(true);
     setNotice(undefined);
     try {
-      const [{ read }, bytes] = await Promise.all([import("xlsx"), file.arrayBuffer()]);
-      const found = readCostSheets(read(bytes, { cellFormula: true, cellHTML: false, cellText: false }));
+      const found = await workbookSheets(await file.arrayBuffer());
       if (!found.length) {
         setNotice("quote.noSheets");
         return;
       }
       setSheets(found);
       setFileName(file.name);
+      setDraft(null);
+      setDraftTitle(file.name.replace(/\.xls[mx]$/i, ""));
+      setSaved(null);
+      draftId.current = null;
+      pendingWorkbook.current = file;
       setEdits(new Map());
       setClassifications(new Map());
       const first = blank(nextId.current++, found[0].name);
@@ -273,7 +439,31 @@ export default function QuotationApp() {
         {busy && <span role="status">{tr("quote.reading")}</span>}
       </header>
       {notice && <p className={styles.error} role="alert">{tr(notice)}</p>}
+      {draftAction === "opening" ? <p role="status">{tr("quote.draftsOpening")}</p> : (
         <>
+          <section className={`${styles.panel} ${styles.draftPanel}`} aria-label={tr("quote.savedDrafts")}>
+            <label>
+              {tr("quote.savedDrafts")}
+              <select aria-label={tr("quote.savedDrafts")} value={draft?.id ?? ""} disabled={busy || !!draftAction} onChange={(event) => {
+                if (event.target.value) void openDraft(event.target.value);
+              }}>
+                <option value="">{tr("quote.newDraft")}</option>
+                {drafts.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            </label>
+            <label>
+              {tr("quote.draftTitle")}
+              <input maxLength={200} value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)} disabled={!!draftAction} />
+            </label>
+            <div className={styles.draftActions}>
+              <button type="button" className="apac-button" onClick={beginNewDraft} disabled={busy || !!draftAction}>{tr("quote.newDraft")}</button>
+              <button type="button" className="apac-button primary" onClick={() => void saveDraft()}
+                disabled={busy || !!draftAction || !draftWritable}>{tr(draftAction === "saving" ? "quote.draftSaving" : "quote.saveDraft")}</button>
+            </div>
+            <p className={styles.note} role="status">
+              {tr(!draftWritable ? "quote.draftsUnavailable" : dirty ? "quote.draftUnsaved" : draft ? "quote.draftSaved" : "quote.draftSaveHint")}
+            </p>
+          </section>
           <section className={styles.panel} aria-labelledby="quote-lines">
             <div className={styles.sectionHeading}>
               <div>
@@ -285,8 +475,8 @@ export default function QuotationApp() {
                   <input type="number" step="any" min="0" value={markup} onChange={(event) => setMarkup(event.target.value)} />
                 </label>
                 <label>{tr("quote.currency")}
-                  <select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
-                    {currencies.map((name) => <option key={name}>{name}</option>)}
+                  <select value={currency} onChange={(event) => setCurrency(event.target.value as QuotationCurrency)}>
+                    {quotationCurrencies.map((name) => <option key={name}>{name}</option>)}
                   </select>
                 </label>
                 {currency !== "EUR" && <label>{tr("quote.exchange", { currency })}
@@ -444,6 +634,7 @@ export default function QuotationApp() {
             />}
           </div>
         </>
+      )}
     </div>
   );
 }

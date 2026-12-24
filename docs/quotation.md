@@ -6,8 +6,17 @@ Add a part quantity and enter its costs or process times. Active processes need
 their standard rates, including an explicitly permitted zero rate.
 The **Import Excel** button sits immediately before the account menu in the top
 bar. Importing an existing costing workbook starts a quotation using its saved
-inputs, formulas and standards. The browser retains form fields and selected
-images for the current page session. Download the quote to keep a copy.
+inputs, formulas and standards. Use **Save quotation** to keep the imported
+workbook, items, images, cost edits, classifications and pricing in your
+account. The most recently saved quotation opens on entry. Switch between
+projects with **Saved quotations**, or use **New quotation** to begin a
+separate draft. The store checks the draft revision before updating a quote
+edited in another session.
+
+Saved quotations are private to the owner account. The AWS database stores
+them in `diam_quotation_drafts`, separate from dashboard data. Local
+development stores them beside the dashboard data file. Existing users can
+save quotations when their account has access to the Quotation module.
 
 The reader recognizes costing sheets with `PART NAME` in A7, `PART QUANTITY`
 in A10 and a formula in D69. The editor displays business inputs and formula
@@ -26,7 +35,10 @@ The composition panel labels monetary costs in EUR and work time in minutes.
 For example, EUR 16.3388955780907 at 1.2818 becomes SGD 20.943196351996658.
 Labour included in that source total is not added again.
 
-Select a category next to each part name in the cost form. Plastic products
+The cost form and classification export use recognizable material or part
+terms, such as “Stainless steel clip” for Stainless steel. A manual choice
+overrides automatic classification and can also leave a part unclassified.
+Use **Use automatic category** to restore that behavior. Plastic products
 and fabric can also record domestic or imported origin. 3D-printed parts can
 record plastic or metal. Parts may stay unclassified. Choose Other for a
 part reviewed as outside the named categories.

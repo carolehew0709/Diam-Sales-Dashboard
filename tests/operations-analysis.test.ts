@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  operationsThousands,
   composition,
   periodShare,
   allowedReports,
@@ -105,4 +106,11 @@ test("Top brands retain the full denominator and transit risk starts after day 9
   assert.equal(composition(month, 8).length, 9);
   assert.equal(composition(month, 10).at(-1)?.value, 3);
   assert.equal(composition(month, 10)[0].share, 12 / 78);
+});
+
+test("operations display scales source currency once and preserves absent amounts", () => {
+  assert.equal(operationsThousands(1234567.89)?.toFixed(2), "1234.57");
+  assert.equal(operationsThousands(-75), -0.075);
+  assert.equal(operationsThousands(0), 0);
+  assert.equal(operationsThousands(null), null);
 });

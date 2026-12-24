@@ -1,4 +1,5 @@
 "use client";
+import { operationsThousands } from "@/lib/operations-analysis";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   breakdown,
@@ -104,7 +105,7 @@ export function Rebate() {
         : monthLabel(months[0].label) +
           " – " +
           monthLabel(months[months.length - 1].label));
-  const context = [period, entity || entities.join(" + "), team, "EUR"]
+  const context = [period, entity || entities.join(" + "), team, "kEUR"]
     .filter(Boolean)
     .join(" · ");
   const warning = total.missing
@@ -117,6 +118,7 @@ export function Rebate() {
           minimumFractionDigits: digits,
           maximumFractionDigits: digits,
         });
+  const money = (v: number | null) => fmt(operationsThousands(v));
   const percent = (v: number | null) => (v === null ? "—" : fmt(100 * v) + "%");
   const rate = (v: number | null) => (
     <span
@@ -186,8 +188,8 @@ export function Rebate() {
             groupLabel(key),
             ...(["customer", "brand"].includes(key) ? [t("group")] : []),
             ...(key === "customer" ? [groupLabel("brand")] : []),
-            t("sales") + " (€)",
-            t("value") + " (€)",
+            t("sales") + " (kEUR)",
+            t("value") + " (kEUR)",
             t("rate"),
             t("share"),
             t("salesShare"),
@@ -197,8 +199,8 @@ export function Rebate() {
             r.label,
             ...(["customer", "brand"].includes(key) ? [r.groups] : []),
             ...(key === "customer" ? [r.brand] : []),
-            fmt(r.sales),
-            <b key="v">{fmt(r.value)}</b>,
+            money(r.sales),
+            <b key="v">{money(r.value)}</b>,
             rate(r.rate),
             percent(ratio(r.value, total.value)),
             percent(ratio(r.sales, total.sales)),
@@ -235,15 +237,15 @@ export function Rebate() {
         exportTable={{
           columns: [
             { label: groupLabel(key) },
-            { label: t("sales") + " (€)" },
-            { label: t("value") + " (€)" },
+            { label: t("sales") + " (kEUR)" },
+            { label: t("value") + " (kEUR)" },
             { label: t("rate"), format: "0.00%" },
             { label: t("share"), format: "0.00%" },
           ],
           rows: items.map((r) => [
             label(r),
-            r.sales,
-            r.value,
+            operationsThousands(r.sales),
+            operationsThousands(r.value),
             r.rate,
             ratio(r.value, total.value),
           ]),
@@ -252,7 +254,7 @@ export function Rebate() {
         {items.map((r, i) => {
           const amount = score(r);
           const size = Math.abs(amount ?? 0) / max;
-          const text = measure === "value" ? fmt(amount, 0) : percent(amount);
+          const text = measure === "value" ? money(amount) : percent(amount);
           const y = i * 35 + 6;
           const x = step * (i + 0.5);
           return (
@@ -262,8 +264,8 @@ export function Rebate() {
               data={{
                 title: label(r),
                 rows: [
-                  { label: t("sales"), value: fmt(r.sales) + " EUR" },
-                  { label: t("value"), value: fmt(r.value) + " EUR" },
+                  { label: t("sales"), value: money(r.sales) + " kEUR" },
+                  { label: t("value"), value: money(r.value) + " kEUR" },
                   { label: t("rate"), value: percent(r.rate) },
                   {
                     label: t("share"),
@@ -355,8 +357,8 @@ export function Rebate() {
           ],
           breakdown(all, key).map((r) => [
             r.label,
-            ...values.map((v) => fmt(v.get(r.label) ?? null)),
-            fmt(r.value),
+            ...values.map((v) => money(v.get(r.label) ?? null)),
+            money(r.value),
           ]),
         )}
       </details>
@@ -437,15 +439,15 @@ export function Rebate() {
         </nav>
         <div className={layout.report}>
           <div className={layout.cards}>
-            {metric(t("value"), fmt(total.value, 0), "EUR")}
-            {metric(t("sales"), fmt(total.sales, 0), "EUR")}
+            {metric(t("value"), money(total.value), "kEUR")}
+            {metric(t("sales"), money(total.sales), "kEUR")}
             {metric(t("rate"), percent(total.rate))}
             {monthly ? (
               <>
                 {metric(
                   t("mom"),
                   percent(selected.change),
-                  t("compare") + " · " + fmt(previous?.value ?? null),
+                  t("compare") + " · " + money(previous?.value ?? null),
                 )}
                 {metric(t("salesMom"), percent(selected.salesChange))}
               </>
@@ -469,7 +471,7 @@ export function Rebate() {
               <span>
                 {t("peak")}{" "}
                 <b>
-                  {monthLabel(peak.label)} · €{fmt(peak.value, 0)}
+                  {monthLabel(peak.label)} · {money(peak.value)} kEUR
                 </b>
               </span>
               {highest && (
@@ -555,8 +557,8 @@ export function Rebate() {
               {table(
                 [
                   groupLabel("month"),
-                  t("sales") + " (€)",
-                  t("value") + " (€)",
+                  t("sales") + " (kEUR)",
+                  t("value") + " (kEUR)",
                   t("rate"),
                   t("mom"),
                   t("salesMom"),
@@ -571,8 +573,8 @@ export function Rebate() {
                   >
                     {monthLabel(m.label)}
                   </button>,
-                  fmt(m.sales),
-                  fmt(m.value),
+                  money(m.sales),
+                  money(m.value),
                   rate(m.rate),
                   percent(m.change),
                   percent(m.salesChange),

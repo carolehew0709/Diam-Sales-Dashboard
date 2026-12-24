@@ -341,9 +341,9 @@ Run these against isolated data. After a successful upstream write, cut the resp
 
 ### Operations analysis charts (December 2026)
 
-Freight compares the selected business month's actual and billed RMB. Each share uses its matching measure over all published months for the same authorized team scope. Team comparisons and the category matrix use the selected team or all authorized teams, with totals calculated from the underlying rows.
+Freight compares the selected business month's actual and billed freight in kRMB. Rebate amounts use kEUR. Scale monetary displays, including unit prices and chart data, once from native amounts. Each share uses its matching measure over all published months for the same authorized team scope. Team comparisons and the category matrix use the selected team or all authorized teams, with totals calculated from the underlying rows.
 
-Finished goods and transit show monthly balances through the selected month. Plot stock and transit in ten thousands of the source currency with quantities on a separate axis. Split positive and negative aging values at zero. Stock uses the amount over 180 days and transit uses the amount over 90 days, divided by the selected monthly value. Stock shows the ten highest brands and transit the eight highest, with remaining amounts grouped under Others. Keep DDC and DEHK separate.
+Finished goods and transit show monthly balances through the selected month. Plot stock and transit in thousands of the source currency (DDC kRMB, DEHK kEUR) with quantities on a separate axis. Split positive and negative aging values at zero. Stock uses the amount over 180 days and transit uses the amount over 90 days, divided by the selected monthly value. Stock shows the ten highest brands and transit the eight highest, with remaining amounts grouped under Others. Keep DDC and DEHK separate.
 
 The Goods on the Way Entity selector lists only API-authorized reports. Switching panels retains compatible month and team choices. All Entities shows separate panels.
 

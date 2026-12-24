@@ -2,7 +2,7 @@
 import { GraphicCard } from "./graphic-card";
 import { ChartMark } from "./chart-interaction";
 import { integerAxis } from "@/lib/chart-axis";
-import { composition, type Analysis } from "@/lib/operations-analysis";
+import { composition, operationsThousands as money, type Analysis } from "@/lib/operations-analysis";
 import { useI18n } from "./i18n-provider";
 import css from "./operations-analysis.module.css";
 const colors = [
@@ -24,7 +24,6 @@ export function OperationsCharts({
   d,
   current,
   unit,
-  divisor,
   label,
   translate,
   choose,
@@ -32,7 +31,6 @@ export function OperationsCharts({
   d: Analysis;
   current: Analysis["series"][number];
   unit: string;
-  divisor: number;
   label: (key: string) => string;
   translate: (key: string) => string;
   choose: (month: number) => void;
@@ -49,7 +47,6 @@ export function OperationsCharts({
     v == null
       ? "—"
       : v.toLocaleString(locale, { maximumFractionDigits: digits });
-  const money = (v: Value) => (v === null ? null : v / divisor);
   const source = d.file + " · " + d.sheet;
   const context = [
     freight ? "DDC + DEHK" : hk ? "DEHK" : "DDC",
@@ -227,7 +224,7 @@ export function OperationsCharts({
       const s = m.stats,
         ratio = s.value && s.risk != null ? s.risk / s.value : null;
       const bars = compare
-        ? [s.value, s.billed]
+        ? [money(s.value), money(s.billed)]
         : age
           ? m.bands.map((b) => money(b.value))
           : risk

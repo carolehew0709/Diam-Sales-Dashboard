@@ -189,3 +189,7 @@ export function periodShare(
   const total = values.reduce((a, b) => a + b, 0);
   return amount !== null && total ? amount / total : null;
 }
+
+export function operationsThousands(value: number | null) {
+  return value === null ? null : value / 1000;
+}

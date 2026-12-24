@@ -1,4 +1,5 @@
 "use client";
+import { operationsThousands } from "@/lib/operations-analysis";
 import { useState, useEffect, type ReactNode } from "react";
 import { OperationsCharts } from "./operations-charts";
 import {
@@ -161,11 +162,9 @@ export function OperationsAnalysis({ section }: { section: Section }) {
           const stock = d.report === "stock",
             freight = d.report === "freight",
             hk = d.report === "transitDEHK";
-          const base = hk ? "EUR" : "RMB",
-            currency = freight ? base : label(hk ? "wanEUR" : "wanRMB");
-          const divisor = freight ? 1 : 10000;
+          const currency = hk ? "kEUR" : "kRMB";
           const amount = (v: number | null) =>
-            fmt(v == null ? null : v / divisor);
+            fmt(operationsThousands(v));
           const current = d.series.find((m) => m.month === selected);
           const prior = d.series.find((m) => m.month === selected - 1)?.stats;
           const title = freight ? label("cost") : hk ? "DEHK" : "DDC";
@@ -203,12 +202,12 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   amount(a.billed),
                   amount(a.delta),
                   pct(a.coverage),
-                  fmt(a.unit),
+                  operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
                 ]
               : [
                   amount(a.value),
                   fmt(a.quantity),
-                  fmt(a.unit),
+                  operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
                   fmt(a.age),
                   share(a.risk, a.value),
                   share(a.older, a.value),
@@ -257,7 +256,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                 <span>
                   {freight
                     ? label("costUnit")
-                    : tr("opsAnalysis.unit", { currency, base })}
+                    : tr("opsAnalysis.unit", { currency })}
                 </span>
               </header>
               {s.count === 0 ? (
@@ -293,7 +292,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                         {metric(
                           stock ? "stockValue" : "transitValue",
                           amount(s.value),
-                          currency + " · " + fmt(s.value) + " " + base,
+                          currency,
                         )}
                         {metric(
                           "change",
@@ -347,7 +346,6 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                 d={d}
                 current={current}
                 unit={currency}
-                divisor={divisor}
                 label={label}
                 translate={translate}
                 choose={setMonth}

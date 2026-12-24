@@ -35,8 +35,10 @@ The composition panel labels monetary costs in EUR and work time in minutes.
 For example, EUR 16.3388955780907 at 1.2818 becomes SGD 20.943196351996658.
 Labour included in that source total is not added again.
 
-The cost form and classification export use recognizable material or part
-terms, such as “Stainless steel clip” for Stainless steel. A manual choice
+The cost form and classification export recognize all 25 category labels
+in English and Chinese, plus common material or part terms such as “SUS304”
+or “不锈钢”. Unmatched descriptions stay unclassified. An explicit “Other”
+or “其他” chooses Other. A manual choice
 overrides automatic classification and can also leave a part unclassified.
 Use **Use automatic category** to restore that behavior. Plastic products
 and fabric can also record domestic or imported origin. 3D-printed parts can

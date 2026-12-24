@@ -30,43 +30,48 @@ export type PartClassifications = Partial<Record<string, PartClassification | nu
 
 // Use explicit terms first. A finish on a named material does not change its category.
 const categoryTerms: [QuotationPartCategory, RegExp][] = [
-  ["3d-printing", /\b3\s*d[- ]*print(?:ing|ed)?\b|3d打印/],
-  ["stainless-steel", /\bstainless[\s-]*steel\b|\bsus\s*(?:201|304|316|430)\b|\bs\s*\/\s*s\b|不锈钢/],
-  ["aluminum-extrusion", /\balumini?um\s+(?:extrusion|profile)s?\b|铝型材|铝挤型/],
-  ["die-casting", /\bdie[- ]cast(?:ing)?\b|压铸/],
-  ["rails", /\b(?:drawer slides?|guide rails?|slide rails?)\b|滑轨|导轨/],
-  ["injection-molded", /\binjection[- ]mould(?:ed|ing)?\b|\binjection[- ]mold(?:ed|ing)?\b|注塑/],
-  ["vacuum-formed", /\bvacuum[- ]form(?:ed|ing)?\b|吸塑/],
-  ["plastic-extrusion", /\b(?:extruded plastic|plastic extrusion)\b|塑料挤出/],
-  ["packaging", /\b(?:cartons?|cardboard|carboard|packaging|pallets?|bubble wrap)\b|纸箱|卡纸板|包装|包材|托盘/],
-  ["display", /\b(?:lcd|oled|display screen|touchscreen)\b|显示屏|液晶屏/],
-  ["electronics", /\b(?:led strips?|led modules?|pcb|power supply|power adapter|transformer|wiring harness)\b|灯带|电源适配器|变压器|电子件/],
-  ["graphics", /\b(?:graphics?|visual print|printed graphics?)\b|喷绘画面|印刷画面|图片\/画面/],
-  ["plastic", /\b(?:acrylic|pmma|polycarbonate|plastic)\b|亚克力|有机玻璃|塑料/],
-  ["wood", /\b(?:mdf|plywood|wood|timber|wooden)\b|木板|实木|胶合板|中纤板/],
-  ["fabric", /\b(?:fabric|textile|cloth|felt)\b|布料|纺织|毛毡/],
+  ["3d-printing", /\b3[\s-]*d[\s-]*print(?:ing|ed|s)?\b|3\s*d\s*打印|三维打印/],
+  ["stainless-steel", /\bstainless[\s-]*steel\b|\b(?:sus|ss)[\s-]*(?:201|304l?|316l?|430)\b|\bs\s*\/\s*s\b|不锈钢|不銹鋼/],
+  ["aluminum-extrusion", /\b(?:alumini?um[\s-]+(?:extrusions?|profiles?)|extruded[\s-]+alumini?um)\b|铝型材|铝挤型|挤压铝/],
+  ["die-casting", /\bdie[\s-]*cast(?:ing|ings)?\b|压铸/],
+  ["rails", /\b(?:drawer slides?|guide rails?|slide rails?|linear rails?)\b|滑轨|导轨/],
+  ["injection-molded", /\binjection[\s-]+mou?ld(?:ed|ing)?\b|注塑|射出成型/],
+  ["vacuum-formed", /\bvacuum[\s-]+form(?:ed|ing)?\b|吸塑|真空成型/],
+  ["plastic-extrusion", /\b(?:extruded[\s-]+(?:plastics?|acrylic|pmma|pvc)|plastic[\s-]+extrusions?)\b|塑[料胶]挤出/],
+  ["packaging", /\b(?:cartons?|cardboard|carboard|packaging|packing materials?|pallets?|bubble wrap)\b|纸箱|卡纸板|包装|包材|托盘/],
+  ["display", /\b(?:lcd|oled|led screens?|display screens?|touch[\s-]*screens?)\b|显示屏|液晶屏|触摸屏/],
+  ["electronics", /\b(?:electronic components?|electronics|led strips?|led modules?|pcbs?|circuit boards?|power supply|power adapter|transformer|wiring harness)\b|灯带|电源适配器|变压器|电子件|电子元件|电路板/],
+  ["graphics", /\b(?:images?|graphics?|visual prints?|printed graphics?)\b|图片|画面|喷绘/],
+  ["plastic", /\b(?:acrylic|pmma|polycarbonate|plastic|abs|pvc|petg)\b|亚克力|有机玻璃|塑料|塑胶/],
+  ["wood", /\b(?:mdf|plywood|wood|timber|wooden|particleboard)\b|木头|木材|木板|实木|胶合板|中纤板/],
+  ["fabric", /\b(?:fabrics?|textiles?|cloth|felt)\b|布料|织物|纺织|毛毡/],
   ["ceramics", /\b(?:ceramics?|porcelain)\b|陶瓷/],
   ["marble", /\bmarble\b|大理石/],
   ["glass-mirror", /\b(?:glass|mirrors?)\b|玻璃|镜子/],
-  ["paper", /\b(?:paper stock|paper sheet|paper leaflet)\b|纸质品|纸质说明书/],
-  ["small-hardware", /\b(?:screws?|rivets?|washers?|bolts?|hinges?)\b|螺丝|铆钉|合页|小五金/],
-  ["ironwork", /\b(?:carbon steel|mild steel|iron|steel)\b|铁件|冷轧钢|碳钢/],
-  ["labor", /\b(?:labour|labor|assembly labour|assembly labor)\b|人工费|工时费/],
-  ["surface-treatment", /\b(?:powder coating|electroplating|anodizing|surface treatment)\b|表面处理|电镀|阳极氧化/],
-  ["testing", /\b(?:testing fee|test fee|certification fee)\b|测试费|检测费/],
+  ["paper", /\b(?:paper products?|paper stock|paper sheets?|paper leaflets?)\b|纸质品|纸制品|纸质说明书/],
+  ["small-hardware", /\b(?:small hardware|fasteners?|screws?|rivets?|washers?|bolts?|hinges?)\b|螺丝|螺钉|螺栓|垫圈|铆钉|合页|小五金/],
+  ["ironwork", /\b(?:ironwork|carbon steel|mild steel|iron|steel)\b|铁件|铁制品|冷轧钢|碳钢/],
+  ["labor", /\b(?:labour|labor)\b|人工|工时费/],
+  ["surface-treatment", /\b(?:powder coating|electroplating|anodi[sz](?:ing|ed)|surface treatment|pvd plating)\b|表面处理|电镀|阳极氧化/],
+  ["testing", /\b(?:testing fees?|test fees?|certification fees?)\b|测试费|检测费/],
 ];
 
+const explicitOther = /^(?:others?|misc(?:ellaneous)?\.?|其他|其它)(?:\s*\((?:不被归类|unclassified)\))?$/;
+
 export function inferPartClassification(name: unknown, material: unknown): PartClassification | undefined {
-  const terms = [name, material].filter((value): value is string => typeof value === "string").join(" ").toLowerCase();
+  const fields = [name, material]
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.normalize("NFKC").replace(/[\u2010-\u2015\u2212_]/g, "-").trim().toLowerCase());
+  const terms = fields.join(" ");
   const category = categoryTerms.find(([, pattern]) => pattern.test(terms))?.[0];
-  if (!category) return;
+  if (!category) return fields.some((value) => explicitOther.test(value)) ? { category: "other" } : undefined;
   if (category === "3d-printing") {
-    const plastic = /\b(?:plastic|resin|polymer)\b|塑料|树脂/.test(terms);
-    const metal = /\b(?:metal|steel|aluminium|aluminum)\b|金属|不锈钢/.test(terms);
+    const plastic = /\b(?:plastic|resin|polymer|pla|abs|nylon)\b|塑料|塑胶|树脂|尼龙/.test(terms);
+    const metal = /\b(?:metal|steel|alumini?um)\b|金属|不锈钢|铝合金/.test(terms);
     if (plastic !== metal) return { category, detail: plastic ? "plastic" : "metal" };
   }
   if (category === "plastic" || category === "fabric") {
-    const domestic = /\bdomestic\b|国产|国内/.test(terms);
+    const domestic = /\b(?:domestic|locally sourced)\b|国产|国内/.test(terms);
     const imported = /\bimported\b|进口/.test(terms);
     if (domestic !== imported) return { category, detail: domestic ? "domestic" : "imported" };
   }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { read, utils } from "xlsx";
+import en from "../locales/en.json";
+import zh from "../locales/zh-CN.json";
 import { buildQuotationPartsWorkbook, buildQuotationWorkbook } from "../lib/quotation-export";
 import { inferPartClassification, quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
 import {
@@ -25,6 +27,23 @@ test("part classification follows recognized materials and preserves manual choi
   const inputs = { C7: "Stainless steel clip", D7: "Stainless steel clip", E7: "Stainless steel clip" };
   const parts = quotationParts(blank, inputs, undefined, new Map(), { D: { category: "small-hardware" }, E: null });
   assert.deepEqual(parts.map(({ classification }) => classification?.category), ["stainless-steel", "small-hardware", undefined]);
+});
+
+test("the classifier recognizes every category label in English and Chinese", () => {
+  for (const category of quotationPartCategories) {
+    const key = `quote.category.${category}` as const;
+    assert.equal(inferPartClassification(en[key], "")?.category, category, en[key]);
+    assert.equal(inferPartClassification(zh[key], "")?.category, category, zh[key]);
+  }
+  assert.deepEqual(inferPartClassification("Stainless‑steel clip", ""), { category: "stainless-steel" });
+  assert.deepEqual(inferPartClassification("钢夹", "ＳＵＳ３０４"), { category: "stainless-steel" });
+  assert.deepEqual(inferPartClassification("Locally sourced acrylic", ""), { category: "plastic", detail: "domestic" });
+  assert.deepEqual(inferPartClassification("进口织物", ""), { category: "fabric", detail: "imported" });
+  assert.deepEqual(inferPartClassification("3D-printed nylon", ""), { category: "3d-printing", detail: "plastic" });
+  assert.deepEqual(inferPartClassification("３Ｄ 打印 金属", ""), { category: "3d-printing", detail: "metal" });
+  assert.deepEqual(inferPartClassification("Other stainless steel clip", ""), { category: "stainless-steel" });
+  assert.equal(inferPartClassification("Display stand", ""), undefined);
+  assert.equal(inferPartClassification("Insert", ""), undefined);
 });
 
 test("part classification export keeps quote lines, stable codes and source subtotals", async () => {

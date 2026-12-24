@@ -6,6 +6,7 @@ import {
 } from "./engineering-access";
 import { ensureGovernance } from "./governance";
 import { database, storage } from "./storage";
+import { moduleFrom, moduleProbe } from "./module-storage";
 import { ReportCache } from "./report-cache";
 import type { Store, User } from "./types";
 import customerSeed from "@/data/customer-analysis.json";
@@ -45,7 +46,12 @@ const history = (invoices: (source: string) => string) => `(
 
 // SQL identifiers are fixed here. The caller cannot pass a field, path or
 // entity list. Source-team aliases still use the canonical application rules.
-export function reportQuery(report: Report, user: User, team?: string | null) {
+export function reportQuery(
+  report: Report,
+  user: User,
+  team?: string | null,
+  modular = false,
+) {
   const ids = entities.filter((e) => canView(user, e)).map((e) => e.id);
   const restricted = user.salesTeamPermissions !== undefined;
   const china =
@@ -169,8 +175,11 @@ export function reportQuery(report: Report, user: User, team?: string | null) {
   const output = [...columns]
     .map(([key, expr]) => `'${key}', ${expr}`)
     .join(", ");
+  const source = modular
+    ? moduleFrom([...columns.keys()], true)
+    : `diam_dashboard_state d, LATERAL jsonb_to_record(d.payload) AS f(${fields})`;
   const text = `SELECT ${rowVersion} AS version, json_build_object(${output})::text AS body
-    FROM diam_dashboard_state d, LATERAL jsonb_to_record(d.payload) AS f(${fields}) WHERE d.id=1`;
+    FROM ${source} WHERE d.id=1`;
   return { text, values };
 }
 
@@ -206,11 +215,11 @@ export async function readReport(
     state = await storage.read();
   } else {
     const db = await database();
-    const query = reportQuery(report, user, team);
-    const result = await db.query<{ version: string }>(
-      `SELECT ${rowVersion} AS version FROM diam_dashboard_state d WHERE d.id=1`,
+    const result = await db.query<{ version: string; modular: boolean }>(
+      `SELECT ${rowVersion} AS version, ${moduleProbe} AS modular FROM diam_dashboard_state d WHERE d.id=1`,
     );
     if (!result.rows.length) return storage.read();
+    const query = reportQuery(report, user, team, result.rows[0].modular);
     const raw = await cache.read(
       JSON.stringify(query),
       result.rows[0].version,

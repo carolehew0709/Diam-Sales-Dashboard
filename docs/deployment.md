@@ -16,6 +16,16 @@ Set DATABASE_URL to a PostgreSQL connection string with the provider's required 
 
 AWS RDS PostgreSQL and Alibaba Cloud PostgreSQL can use this adapter without frontend changes. Add provider-specific networking and certificate configuration when the database is selected. Backups, retention, least-privilege credentials and normalized tables should be configured as part of that deployment.
 
+### Split an initialized PostgreSQL dashboard into modules
+
+Deploy the compatible application first. For a default single-owner public schema, run `psql -X -v ON_ERROR_STOP=1 -f scripts/dashboard-modules.sql` once using the existing secure connection settings. The migration and the application both acquire advisory transaction lock 7312601. It compares the complete reassembled JSONB with the original inside the transaction before swapping names. A timeout or mismatch aborts the cutover. Keep an independent database backup according to the deployment retention policy.
+
+- `diam_dashboard_modules` stores one independently readable JSONB row per top-level field, grouped by module. Unknown fields stay intact. Import batches remain authoritative. Their generated aging history contains only published aging batches, in source order.
+- `diam_dashboard_heads` holds the lock and cache version row. All updates go through `diam_dashboard_apply`, including the audit and write receipts, so unchanged field values keep their physical rows. Direct module edits would bypass cache invalidation. Existing team, entity, workflow and permission checks still apply.
+- `diam_dashboard_state` becomes a compatibility view for full reads and legacy UPDATE statements. Full reads still assemble all fields. Use the adapter for writes. The view has no unique index for INSERT ON CONFLICT. Existing supplier and quotation tables are independent.
+- Verify each role's reports, then compare `pg_database_size(current_database())`, `pg_total_relation_size('diam_dashboard_modules')` and `pg_total_relation_size('diam_dashboard_backup_v1')`. The retained original table consumes disk space. Use the RDS FreeStorageSpace metric for actual volume headroom.
+- To revert, drain traffic and run `psql -X -v ON_ERROR_STOP=1 -f scripts/dashboard-modules-rollback.sql`. This reconstructs and verifies the latest state including intervening updates, retains the original backup and archives the module tables. Inspect and preserve the archives before any later re-migration. The application detects the schema without a feature flag.
+
 Without DATABASE_URL, local Node persists to DIAM_DATA_PATH (default `.local/dashboard-store.json`). Vercel intentionally rejects persistent mutations and serves only the authenticated configured baseline. No successful publication is reported without durable storage.
 
 ## AWS EC2 and private RDS

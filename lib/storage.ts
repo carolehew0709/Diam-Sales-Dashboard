@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
+import { hasModules, moduleFrom, moduleValue } from "./module-storage";
 import source from "@/data/apac-dashboard.json";
 import { entities } from "./entities";
 import { configuredIndiaEditor } from "./india-account";
@@ -90,9 +91,13 @@ function projectedStore(row: Record<string, unknown>) {
     Object.entries(row).filter(([, value]) => value !== null),
   ) as Store);
 }
-function selectState(scope?: Projection, lock = false) {
+function selectState(scope?: Projection, lock = false, modular = false) {
   if (!scope) return "SELECT payload FROM diam_dashboard_state WHERE id=1";
   const fields = lock ? writeFields(scope as WriteScope) : ["version", "revision", "dataUpdatedAt", ...projections[scope]];
+  if (modular) {
+    return "SELECT f.* FROM " + moduleFrom(fields as (keyof Store)[], scope === "operations") +
+      " WHERE d.id=1" + (lock ? " FOR UPDATE OF d" : "");
+  }
   const columns = fields.map((key) => '"' + key + '" jsonb').join(", ");
   // Workflow AR cards use both current invoices and published aging history.
   // Avoid delivering unrelated Excel batches (including photos) to Node.
@@ -205,13 +210,22 @@ export async function database() {
   await ready;
   return pool;
 }
+async function sourceFor(db: Pool) {
+  const modular = await hasModules(db);
+  return {
+    table: modular ? "diam_dashboard_heads d" : "diam_dashboard_state d",
+    field: (key: keyof Store) => modular ? moduleValue(key) : `(d.payload -> '${key}')`,
+  };
+}
+
 async function recoverPostgresRegistrationOwners<T extends RegistrationRecord>(records: T[], action: string) {
   if (records.every(({ registration, source }) => registration || source)) return records;
   const db = await database();
+  const { table, field } = await sourceFor(db);
   const [audit, users] = await Promise.all([
     db.query<Pick<Store["audit"][number], "subject" | "actor" | "action">>(
       `SELECT item->>'subject' AS subject, item->>'actor' AS actor, item->>'action' AS action
-       FROM diam_dashboard_state, jsonb_array_elements(payload->'audit') AS item
+       FROM ${table}, jsonb_array_elements(${field("audit")}) AS item
        WHERE id=1 AND item->>'action'=$1`,
       [action],
     ),
@@ -223,17 +237,19 @@ async function recoverPostgresRegistrationOwners<T extends RegistrationRecord>(r
 export const postgresAdapter: StorageAdapter = {
   readShipmentRegister: async () => {
     const db = await database();
+    const { table, field } = await sourceFor(db);
     const result = await db.query<{ records: Store["shipmentRegister"] }>(
-      "SELECT payload -> 'shipmentRegister' AS records FROM diam_dashboard_state WHERE id=1",
+      `SELECT ${field("shipmentRegister")} AS records FROM ${table} WHERE id=1`,
     );
     return recoverPostgresRegistrationOwners(result.rows[0]?.records ?? [], "shipment.create");
   },
   readDomesticFreight: async () => {
     const db = await database();
+    const { table, field } = await sourceFor(db);
     const result = await db.query<Partial<DomesticFreightData>>(
-      `SELECT payload -> 'domesticFreight' AS sources,
-              payload -> 'domesticFreightEntries' AS entries
-       FROM diam_dashboard_state WHERE id=1`,
+      `SELECT ${field("domesticFreight")} AS sources,
+              ${field("domesticFreightEntries")} AS entries
+       FROM ${table} WHERE id=1`,
     );
     const data = result.rows[0];
     return {
@@ -244,8 +260,9 @@ export const postgresAdapter: StorageAdapter = {
   readUsers: async () => {
     authPool ??= createPool(2);
     const cached = accounts;
+    const { table, field } = await sourceFor(authPool);
     const result = await authPool.query<{ version: string; users: User[] | null }>(
-      "SELECT xmin::text AS version, CASE WHEN xmin::text = $1 THEN NULL ELSE payload -> 'users' END AS users FROM diam_dashboard_state WHERE id=1",
+      `SELECT d.xmin::text AS version, CASE WHEN d.xmin::text = $1 THEN NULL ELSE ${field("users")} END AS users FROM ${table} WHERE id=1`,
       [cached?.version ?? ""],
     ).catch(async (error) => {
       if (error.code !== "42P01") throw error;
@@ -261,7 +278,7 @@ export const postgresAdapter: StorageAdapter = {
   },
   read: async (scope) => {
     const db = await database();
-    const result = await db.query(selectState(scope));
+    const result = await db.query(selectState(scope, false, !!scope && await hasModules(db)));
     const row = result.rows[0];
     if (!row) return ensureGovernance(initial());
     if (!scope) return ensureGovernance(row.payload);
@@ -273,8 +290,9 @@ export const postgresAdapter: StorageAdapter = {
     const reference = [
       { teamId, rows: [{ id: rowId, photos: [{ id: photoId }] }] },
     ];
+    const { table, field } = await sourceFor(db);
     const result = await db.query<{ present: boolean | null }>(
-      "SELECT (payload -> 'engineeringSnapshots') @> $1::jsonb AS present FROM diam_dashboard_state WHERE id=1",
+      `SELECT ${field("engineeringSnapshots")} @> $1::jsonb AS present FROM ${table} WHERE id=1`,
       [JSON.stringify(reference)],
     );
     return result.rows[0]?.present === true;
@@ -285,13 +303,18 @@ export const postgresAdapter: StorageAdapter = {
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(7312601)");
+      const modular = await hasModules(client);
       const result = await client.query(
-        scope ? selectState(scope, true) : "SELECT payload FROM diam_dashboard_state WHERE id=1 FOR UPDATE",
+        scope ? selectState(scope, true, modular) : "SELECT payload FROM diam_dashboard_state WHERE id=1 FOR UPDATE",
       );
       const row = result.rows[0];
       const state = row && scope ? projectedStore(row) : ensureGovernance(row?.payload ?? initial());
       const value = await trackedUpdate(state, update);
-      if (row && scope) {
+      if (modular) {
+        const fields = row && scope ? writeFields(scope) : null;
+        const patch = fields ? Object.fromEntries(fields.map(key => [key, state[key]])) : state;
+        await client.query("SELECT diam_dashboard_apply(1,$1::text[],$2::jsonb)", [fields, JSON.stringify(patch)]);
+      } else if (row && scope) {
         // Replace exactly the selected top-level fields, preserving unrelated modules,
         // nested nulls, unknown fields and any changes committed before the lock.
         const fields = writeFields(scope);
@@ -331,8 +354,9 @@ export const storageStatus = () => ({
 export async function readOperationsAnalysis(): Promise<Store["operationsAnalysis"]> {
   if (!process.env.DATABASE_URL) return (await storage.read()).operationsAnalysis;
   const db = await database();
+  const { table, field } = await sourceFor(db);
   const result = await db.query(
-    "SELECT payload -> 'operationsAnalysis' AS analysis FROM diam_dashboard_state WHERE id=1",
+    `SELECT ${field("operationsAnalysis")} AS analysis FROM ${table} WHERE id=1`,
   );
   return result.rows[0]?.analysis;
 }
@@ -341,10 +365,11 @@ export async function findReceipt(key: string) {
   let receipts: WriteReceipt[] | undefined;
   if (process.env.DATABASE_URL) {
     const db = await database();
+    const { table, field } = await sourceFor(db);
     const result = await db.query<{ receipts: WriteReceipt[] }>(
-      "SELECT payload -> 'writeReceipts' AS receipts FROM diam_dashboard_state WHERE id=1",
+      `SELECT ${field("writeReceipts")} AS receipts FROM ${table} WHERE id=1`,
     );
-    receipts = result.rows[0]?.receipts;
+    receipts = result.rows[0]?.receipts ?? [];
   } else {
     // Atomic file replacement lets a status check safely see the last commit
     // even while a large import is being processed.

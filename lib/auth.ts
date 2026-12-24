@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual, scryptSync } from "node:crypto";
+import { promisify } from "node:util";
+import { scrypt, createHmac, timingSafeEqual, scryptSync } from "node:crypto";
 import { DuplicateWrite, withReceipt } from "./write-receipt";
 import { cookies } from "next/headers";
 import { storage } from "./storage";
@@ -18,6 +19,14 @@ export function verifyPassword(password: string, encoded?: string) {
   if (!salt || !hash) return false;
   const expected = Buffer.from(hash, "hex");
   const actual = scryptSync(password, salt, 64);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+const derive = promisify(scrypt);
+export async function verifyLoginPassword(password: string, encoded?: string) {
+  const [salt, hash] = encoded?.split(":") ?? [];
+  if (!salt || !hash) return false;
+  const expected = Buffer.from(hash, "hex");
+  const actual = await derive(password, salt, 64) as Buffer;
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 function secret() {

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { integerAxis } from "@/lib/chart-axis";
 import { GraphicCard } from "./graphic-card";
 import { ComboPlot } from "./graphic-plots";
 import { useI18n } from "./i18n-provider";
@@ -56,6 +57,11 @@ function MonthlyDetailChart({
           />
         ),
   );
+  const sharedAxis = integerAxis(monthlyDetailYears(source.details).flatMap(year=>{
+    const filters={...selection,year};
+    const annual=monthlyFinanceDetails(source.details,filters);
+    return annual ? annual.points.flatMap(p=>annual.actualThroughMonth===null?[p.target,p.cumulativeTarget]:[p.actual,p.cumulativeActual]) : monthlyDetailPoints(source.details,filters).flatMap(p=>[p.monthly,p.ytd]);
+  }));
   const finance = monthlyFinanceDetails(source.details, selection);
   const through = finance
     ? finance.actualThroughMonth
@@ -247,7 +253,7 @@ function MonthlyDetailChart({
             </div>
           }
         >
-          <ComboPlot
+          <ComboPlot axis={sharedAxis}
             points={points}
             monthlyLabel={monthlyLabel}
             ytdLabel={ytdLabel}
@@ -307,7 +313,7 @@ function MonthlyDetailChart({
           ]),
         }}
       >
-        <ComboPlot
+        <ComboPlot axis={sharedAxis}
           points={points.map((p, i) => ({
             ...p,
             label: display(months[i]),
@@ -323,6 +329,7 @@ function MonthlyDetailChart({
 }
 
 type MonthlyWorkspaceProps = {
+  independent?: boolean;
   data: Dashboard;
   team: string;
   customer: string;
@@ -349,7 +356,7 @@ export function TeamCustomerMonthlyDisclosure({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        {defaultOpen
+        {defaultOpen && !props.independent
           ? tr("monthlyDetail.teamBudgetDisclosure", {
               year: props.data.filters.year,
             })
@@ -361,12 +368,14 @@ export function TeamCustomerMonthlyDisclosure({
 }
 
 function TeamCustomerMonthlySales({
+  independent,
   data,
   team,
   customer,
 }: MonthlyWorkspaceProps) {
   const { tr } = useI18n();
-  const query = customerAnalysisQuery(data.filters, "");
+  const [financeYear]=useState(data.filters.year);
+  const query = customerAnalysisQuery(independent ? {...data.filters, year:financeYear, region:"China",bu:"all",entity:"all",salesType:"all"} : data.filters, "");
   const [response, setResponse] = useState<{
     key: string;
     view?: View;
@@ -407,8 +416,8 @@ function TeamCustomerMonthlySales({
             : monthlyDetailCustomer(source.details, effectiveTeam, customer),
         year: years.includes(selection.year)
           ? selection.year
-          : years.includes(data.filters.year)
-            ? data.filters.year
+          : years.includes(independent ? financeYear : data.filters.year)
+            ? (independent ? financeYear : data.filters.year)
             : source.year,
       }
     : selection;

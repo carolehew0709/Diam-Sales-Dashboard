@@ -179,3 +179,9 @@ Monthly & cumulative performance uses one integer Y-axis per chart and fiscal ye
 ### Monthly Sales Target
 
 Select **Monthly Sales Target** in the import center to review the next-year target columns of the China breakdown workbook. The annual Target and January–December amounts must reconcile with customer detail, category controls and the grand total. The adjacent Budget column is separate. The publication replaces only the China target for the selected fiscal year and preserves original workbook evidence. Executive Overview and its exports show the monthly and cumulative series in China All Entities and All sales for accounts with all three China Entities. No Entity, sales-type or customer-level allocation is derived from the aggregate.
+
+## Executive weekly invoicing and customer detail
+
+Sales Performance uses the published invoice follow-up summary for the selected year, independently of sales reporting week. Only complete DDC and DEHK access, unrestricted by team, with All Entities and All sales in China/APAC can see it. Weekly bars compare approved invoices to the full monthly forecast. Pending amounts never enter this rate. Only the available report week is populated. This does not change the Operations follow-up calculation.
+
+Customer Mix uses the selected source month. Key customer YTD comes from the customer contribution sheet. Other categories use their leaf records through the comparable cutoff. Category forecast stays at category level. The team finance detail uses its own China filters and a common axis across its actual and target years. The Pipeline salesperson route now groups by sales team with a local salesperson selector.

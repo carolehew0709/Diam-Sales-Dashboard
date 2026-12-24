@@ -1,3 +1,4 @@
+import { splitPannyTeam } from "./team-names";
 import { entities } from "./entities";
 import { canView } from "./permissions";
 import { orderCustomerKey } from "./sales-teams";
@@ -49,7 +50,7 @@ export function customerMonthlyView(
           month: source.month,
           year: source.year,
           sourceFile: source.sourceFile,
-          details: source.monthlyDetails!,
+          details: {...source.monthlyDetails!,rows:source.monthlyDetails!.rows.map(r=>({...r,team:splitPannyTeam(r.team)}))},
         }
       : null,
   };

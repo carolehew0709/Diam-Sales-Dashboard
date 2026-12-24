@@ -12,7 +12,7 @@ import {
 } from "./graphic-plots";
 import { actualSalesForYear, formatK, months, percent, selectedSalesScenario, type Dashboard } from "@/lib/dashboard";
 import type { ChartTable } from "@/lib/chart-workbook-types";
-import { memo, useRef } from "react";
+import { memo, useRef, useState } from "react";
 import { useWorkbookGroup } from "./use-workbook-group";
 import { ChartMark } from "./chart-interaction";
 import { chartAmount, salesNumber } from "@/lib/chart-tooltip";
@@ -25,19 +25,22 @@ import {
 
 export const SalesGraphics = memo(function SalesGraphics({
   data,
-  exportOnly = false,
+  exportOnly = false, initialTeam="",
 }: {
   data: Dashboard;
-  exportOnly?: boolean;
+  exportOnly?: boolean; initialTeam?:string;
 }) {
   const { tr, display, locale } = useI18n();
+  const [entity,choose]=useState("");
+  const [team,setTeam]=useState(initialTeam);
   const root = useRef<HTMLElement>(null);
   useWorkbookGroup(
     root,
-    exportOnly ? null : () => <SalesGraphics data={data} exportOnly />,
+    exportOnly ? null : () => <SalesGraphics data={data} initialTeam={team} exportOnly />,
   );
   const t = data.totals;
   const exploreRows = exploreBusinessUnitRows(data.regionRows, data.filters);
+  const chosen=exploreRows.find(r=>r.entity.id===entity)??exploreRows[0];
   const week =
     data.weeks.map((w) => `W${w}`).join(" / ") || tr("snapshot.none");
   const context = `${tr("graphics.weekly", { week })} · ${data.filters.year} · ${display(data.filters.region)} · ${data.filters.bu === "all" ? tr("filters.allBU") : data.filters.bu} · ${data.filters.salesType === "all" ? tr("filters.allSales") : display(data.filters.salesType)} · ${data.filters.salesTeam === "all" || !data.filters.salesTeam ? tr("team.all") : data.filters.salesTeam} · ${data.filters.customer && data.filters.customer !== "all" ? data.filters.customer + " · " : ""}kEUR`;
@@ -117,8 +120,11 @@ export const SalesGraphics = memo(function SalesGraphics({
           <summary>
             {tr("graphics.entityCharts")}
           </summary>
-          <div className="graphics-grid">
-            {exploreRows.map((row) => (
+          {!exportOnly && <div className="segmented" role="group" aria-label={tr("graphics.entityCharts")} style={{display:"flex",width:"fit-content",maxWidth:"100%",flexWrap:"wrap",margin:"12px 0"}}>
+            {exploreRows.map(r=><button key={r.entity.id} type="button" className={chosen===r?"is-active":""} aria-pressed={chosen===r} onClick={()=>choose(r.entity.id)}>{r.entity.code}</button>)}
+          </div>}
+          <div className="graphics-grid" style={{gridTemplateColumns:"minmax(0,1fr)"}}>
+            {(exportOnly?exploreRows:[chosen]).map((row) => (
               <SalesMonthlyGraphic
                 key={row.entity.id}
                 data={data}
@@ -221,7 +227,7 @@ export const SalesGraphics = memo(function SalesGraphics({
           )}
         </GraphicCard>
 
-        <MonthlySalesAttainment data={data} />
+        <MonthlySalesAttainment data={data} team={team} setTeam={setTeam} />
       </div>
 
     </section>

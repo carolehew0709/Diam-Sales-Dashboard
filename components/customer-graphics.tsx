@@ -156,6 +156,11 @@ function CustomerGraphicsView({
   const view = current?.data,
     analysis = view?.analysis;
   const isOverview = variant === "overview";
+  const [mix,setMix]=useState("");
+  useEffect(()=>setMix(""),[analysis?.month]);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const selectedMix=analysis?.mix?.find(row=>row.name===mix);
+  useEffect(()=>{if(selectedMix) dialog.current?.showModal()},[selectedMix]);
   const monthLabel = (m: string) =>
     new Intl.DateTimeFormat(locale === "zh-CN" ? "zh-CN" : "en", {
       year: "numeric",
@@ -509,6 +514,7 @@ function CustomerGraphicsView({
                         return (
                           <ChartMark
                             key={r.name}
+                            onActivate={exportOnly?undefined:()=>setMix(r.name)}
                             group={`category-${j}`}
                             color={graphicColors[j]}
                             data={{
@@ -558,6 +564,11 @@ function CustomerGraphicsView({
                 {analysis.breakdown.map((r, i) => (
                   <g
                     key={r.name}
+                    role={exportOnly?undefined:"button"}
+                    tabIndex={exportOnly?undefined:0}
+                    style={{cursor:"pointer"}}
+                    onClick={()=>setMix(r.name)}
+                    onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setMix(r.name)}}}
                     transform={`translate(${70 + (i % 3) * 234},${355 + Math.floor(i / 3) * 26})`}
                   >
                     <rect width="10" height="10" fill={graphicColors[i]} />
@@ -568,6 +579,14 @@ function CustomerGraphicsView({
                 ))}
               </GraphicCard>
             ))}
+            {selectedMix && <dialog ref={dialog} onClose={()=>setMix("")} aria-label={groupLabel(mix)} style={{width:"min(740px,94vw)",maxHeight:"80vh",border:"1px solid #ded6c7",borderRadius:16,padding:24}}>
+              <div style={{display:"flex",justifyContent:"space-between"}}><h2>{groupLabel(mix)}</h2><button onClick={()=>dialog.current?.close()} aria-label={tr("mix.close")}>×</button></div>
+              <p>{monthLabel(analysis.month)} · kEUR</p>
+              <div style={{overflowX:"auto"}}><table className="bu-table"><thead><tr><th>{tr("common.customer")}</th><th>{priorLabel}</th><th>{currentLabel}</th><th>{tr("graphics.forecastYear",{year:analysis.priorYear})}</th><th>{columns[2]}</th></tr></thead>
+              <tbody>{selectedMix.customers.map(c=><tr key={c.name}><td>{c.name}</td><td>{detail(c.prior)}</td><td>{detail(c.current)}</td><td>—</td><td>—</td></tr>)}
+              <tr><th>{groupLabel(mix)}</th>{[1,3,-1,2].map(i=><th key={i}>{i<0?"—":detail(analysis.breakdown.find(r=>r.name===mix)?.values[i]??null)}</th>)}</tr></tbody></table></div>
+              <p>{tr(selectedMix.customers.length?"mix.note":"mix.empty")}</p>
+            </dialog>}
             {!isOverview && <><GraphicCard
               title={tr("graphics.customerPie")}
               context={context}

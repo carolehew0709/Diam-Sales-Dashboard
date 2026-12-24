@@ -11,7 +11,7 @@ import {
 } from "./annual-budgets";
 import { applyReportingOverrides } from "./reporting-overrides";
 import { entities, regions, matchesRegion } from "./entities";
-import { canView } from "./permissions";
+import { canView, canAccessModule } from "./permissions";
 import {
   salesTeamState,
   teamName,
@@ -652,6 +652,7 @@ export function getDashboardSnapshot(
     ].sort(),
     filters,
     graphics: {
+      invoiceProgress: invoiceProgress(state,user,filters),
       monthlyTarget: monthlyTargetView(state, user, filters),
       performanceAxes,
       salesComparison,
@@ -727,4 +728,17 @@ export function formatUpdateDate(value: string | null, locale: string = "en") {
     month: "long",
     day: "numeric",
   }).format(new Date(value));
+}
+
+export function invoiceProgress(state: Store,user: User,filters: Filters) {
+  const report=state.salesOperationsInvoiceFollowUp;
+  if(!report?.reportWeek || !report.period.startsWith(filters.year+"-") ||
+    !canAccessModule(user,"overview") || user.salesTeamPermissions!==undefined ||
+    !["APAC","China"].includes(filters.region) || filters.bu!=="all" || filters.entity!=="all" ||
+    filters.salesType!=="all" || (filters.salesTeam && filters.salesTeam!=="all") ||
+    (filters.customer && filters.customer!=="all") ||
+    !["dhk","ddc"].every(id=>entities.some(e=>e.id===id && canView(user,e)))) return;
+  const values=({forecast,approved}:{forecast:number;approved:number})=>({forecast,approved,rate:forecast>0?approved/forecast:null});
+  return {period:report.period,week:report.reportWeek,source:report.source.file+" · "+report.invoices.source.sheet+"!"+report.invoices.source.range,
+    total:values(report.invoices.total),rows:report.invoices.rows.map(r=>({team:r.team,...values(r)}))};
 }

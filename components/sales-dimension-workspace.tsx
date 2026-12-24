@@ -21,7 +21,7 @@ export function SalesDimensionWorkspace({
   const { tr } = useI18n();
   const globalPending = useContext(DashboardFilterState)?.pending;
   const { bu, entity: entityId, region, year, salesType } = data.filters;
-  const scopeKey = JSON.stringify([region, year, salesType]);
+  const scopeKey = JSON.stringify([region, year, includeTeam ? null : salesType]);
   const entity = `${bu}/${entityId}`;
   const [selection, setSelection] = useState({
     scopeKey,
@@ -120,7 +120,7 @@ export function SalesDimensionWorkspace({
           </select>
         </div>
       )}
-      <div className="filter-field">
+      {!includeTeam && <div className="filter-field">
         <label htmlFor="customer">{tr("common.customer")}</label>
         <select
           id="customer"
@@ -136,7 +136,7 @@ export function SalesDimensionWorkspace({
             <option key={name}>{name}</option>
           ))}
         </select>
-      </div>
+      </div>}
     </>
   );
   return (

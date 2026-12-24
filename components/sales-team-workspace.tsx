@@ -23,15 +23,6 @@ export function SalesTeamWorkspace({
     !approved &&
     (actuals?.unavailable === "year" ||
       (!actuals && data.graphics.monthlyTarget !== undefined));
-  const financeDetail = (
-    <TeamCustomerMonthlyDisclosure
-      key={data.filters.year}
-      data={data}
-      team={visible.filters.salesTeam ?? "all"}
-      customer={visible.filters.customer ?? "all"}
-      defaultOpen={showFinanceBudget}
-    />
-  );
   return (
     <section
       id="sales-team-section"
@@ -52,17 +43,18 @@ export function SalesTeamWorkspace({
           </h2>
         </div>
       </div>
-      <div
-        className={showFinanceBudget ? styles.budgetFirst : styles.workspace}
-      >
-        {showFinanceBudget && financeDetail}
-        <TeamSalesGraphics
-          data={visible}
-          showBudget={
-            !!visible.graphics.approvedTeamBudget || !showFinanceBudget
-          }
+      <div className={styles.workspace}>
+        <TeamSalesGraphics data={visible} showBudget={false} />
+        <TeamCustomerMonthlyDisclosure
+          independent
+          data={data}
+          team="all"
+          customer="all"
+          defaultOpen
         />
-        {!showFinanceBudget && financeDetail}
+        {(!!visible.graphics.approvedTeamBudget || !showFinanceBudget) && (
+          <TeamSalesGraphics data={visible} showBudget />
+        )}
       </div>
     </section>
   );
@@ -91,9 +83,7 @@ function TeamSalesGraphics({
   );
   return (
     <div ref={root} className="team-contribution-graphic">
-      {data.graphics.approvedTeamBudget && budget}
-      <TeamPerformanceGraphic data={data} />
-      {!data.graphics.approvedTeamBudget && budget}
+      {showBudget ? budget : <TeamPerformanceGraphic data={data} />}
     </div>
   );
 }

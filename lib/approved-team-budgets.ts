@@ -1,3 +1,4 @@
+import { splitPannyTeam } from "./team-names";
 import { entities } from "./entities";
 import { canView } from "./permissions";
 import type { Filters, Store, User } from "./types";
@@ -27,7 +28,7 @@ export function approvedTeamBudgetsForScope(
     return [];
 
   return (state.approvedTeamBudgets ?? []).flatMap(({ year, rows }) => {
-    const selected = rows.filter(
+    const selected = rows.map(r=>({...r,name:splitPannyTeam(r.name)})).filter(
       ({ name }) =>
         !filters.salesTeam ||
         filters.salesTeam === "all" ||

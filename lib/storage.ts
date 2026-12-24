@@ -66,7 +66,7 @@ const salesFields = [
   "correctionVersions", "customerAnalyses", "receivables", "receivablesUpdatedAt",
 ] as const;
 const projections = {
-  sales: salesFields,
+  sales: [...salesFields,"salesOperationsInvoiceFollowUp"],
   imports: [...salesFields, "engineeringSnapshots", "batches", "users"],
   engineering: ["engineeringSnapshots"],
   pipeline: ["pipelineSnapshots", "teamActualData"],
@@ -242,13 +242,16 @@ export const postgresAdapter: StorageAdapter = {
     };
   },
   readUsers: async () => {
-    await database();
     authPool ??= createPool(2);
     const cached = accounts;
     const result = await authPool.query<{ version: string; users: User[] | null }>(
       "SELECT xmin::text AS version, CASE WHEN xmin::text = $1 THEN NULL ELSE payload -> 'users' END AS users FROM diam_dashboard_state WHERE id=1",
       [cached?.version ?? ""],
-    );
+    ).catch(async (error) => {
+      if (error.code !== "42P01") throw error;
+      await database();
+      return authPool!.query<{version:string;users:User[]|null}>("SELECT xmin::text AS version, payload -> 'users' AS users FROM diam_dashboard_state WHERE id=1");
+    });
     const row = result.rows[0];
     if (!row) return initial().users;
     if (cached && cached.version === row.version) return structuredClone(cached.users);

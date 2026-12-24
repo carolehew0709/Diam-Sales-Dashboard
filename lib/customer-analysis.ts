@@ -35,6 +35,24 @@ export function customerAnalysisSelection(
   return { permitted, scopeMatches, months, source };
 }
 
+export function mixDetails(source: NonNullable<ReturnType<typeof customerAnalysisSelection>["source"]>) {
+  return source.breakdown.map(({name})=>{
+    const rows = source.monthlyDetails?.rows.filter(r=>r.path.includes(name)) ?? [];
+    const customers = name==="Key Customer" ? source.customers.map(c=>({name:c.name, prior:c.prior,current:c.current})) :
+      [...new Set(rows.map(r=>r.name))].map(customer=>{
+        const sum=(year:number)=>{
+          const amounts=rows.filter(r=>r.name===customer).map(r=>{
+            const months=r.monthly[year]?.slice(0,source.monthlyDetails!.cutoffMonth);
+            return months?.length && months.every(v=>v!==null) ? months.reduce<number>((a,n)=>a+(n??0),0) : null;
+          }).filter((n):n is number=>n!=null);
+          return amounts.length? amounts.reduce((a,b)=>a+b,0):null;
+        };
+        return {name:customer,prior:sum(source.priorYear),current:sum(source.year)};
+      });
+    return {name,customers};
+  });
+}
+
 export function customerAnalysisView(
   state: Store,
   user: User,
@@ -49,7 +67,7 @@ export function customerAnalysisView(
   let analysis = null;
   if (source && customers?.length) {
     const { monthlyDetails: _monthlyDetails, ...summary } = source;
-    analysis = { ...summary, customers, breakdown: customerScoped ? [] : source.breakdown };
+    analysis = { ...summary, mix: customerScoped ? [] : mixDetails(source), customers, breakdown: customerScoped ? [] : source.breakdown };
   }
   return {
     permitted,

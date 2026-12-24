@@ -281,7 +281,7 @@ export function PipelineContributions({ rows }: { rows: Opportunity[] }) {
 
 function groupDetails(
   rows: Opportunity[],
-  field: "salesperson" | "customer" | "brand",
+  field: "team" | "salesperson" | "customer" | "brand",
 ) {
   if (!rows.some((row) => row[field])) return [];
   return [...groupPipelineRows(rows, (row) => row[field] || "")]
@@ -296,20 +296,31 @@ function groupDetails(
 export function PipelineSalespersonDetail({ rows }: { rows: Opportunity[] }) {
   const { tr } = useI18n();
   const { amount } = useFormats();
-  const title = tr("pipeline.detail.people");
+  const [person, setPerson] = useState("");
+  const people = [...new Set(rows.map(r=>r.salesperson).filter((n): n is string => !!n))].sort();
+  const selected = people.includes(person) ? person : "";
+  const title = selected ? tr("pipeline.detail.people")+" · "+selected : tr("pipeline.section.bySalesperson");
   return (
     <section className={styles.panel}>
-      <h2>{title}</h2>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
+        <h2>{title}</h2>
+        <label className="filter-field">{tr("pipeline.detail.salesperson")}
+          <select value={selected} onChange={e=>setPerson(e.target.value)}>
+            <option value="">{tr("pipeline.all")}</option>
+            {people.map(n=><option key={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
       <Table
         title={title}
         columns={[
-          tr("pipeline.detail.salesperson"),
+          tr("pipeline.salesTeam"),
           tr("pipeline.detail.opportunities"),
           tr("pipeline.detail.pipeline"),
           tr("pipeline.detail.won"),
           tr("pipeline.detail.ongoing"),
         ]}
-        rows={groupDetails(rows, "salesperson").map(
+        rows={groupDetails(selected ? rows.filter(r=>r.salesperson===selected) : rows, "team").map(
           ({ key, records, value }) => ({
             key,
             cells: [

@@ -4,7 +4,7 @@ import {
   ApiError,
   sameOrigin,
   sessionToken,
-  verifyPassword,
+  verifyLoginPassword,
   publicUser,
 } from "@/lib/auth";
 import { storage } from "@/lib/storage";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const user = users.find(
       (u) => u.email.toLowerCase() === b.email.toLowerCase() && !u.disabled,
     );
-    if (!user || !verifyPassword(b.password, user.passwordHash))
+    if (!user || !(await verifyLoginPassword(b.password, user.passwordHash)))
       throw new ApiError(401, "Invalid email or password");
     (await cookies()).set("diam_session", sessionToken(user), {
       httpOnly: true,

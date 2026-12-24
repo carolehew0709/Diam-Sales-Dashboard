@@ -198,6 +198,7 @@ export type OperationsWorkflowView = NonNullable<
   ReturnType<typeof operationsWorkflowView>
 > & {
   invoiceFollowUp?: OperationsInvoiceFollowUp;
+  version?: string;
   arBalances?: OperationsArBalances;
 };
 

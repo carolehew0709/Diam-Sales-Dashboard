@@ -8,7 +8,7 @@ import type { MessageKey } from "@/lib/i18n";
 import type { User, WorkspaceModule } from "@/lib/types";
 import styles from "./account-module-access.module.css";
 
-const labels: Record<WorkspaceModule, MessageKey> = {
+export const labels: Record<WorkspaceModule, MessageKey> = {
   overview: "nav.performance",
   pipeline: "pipeline.title",
   "sales-operations": "nav.salesOperations",

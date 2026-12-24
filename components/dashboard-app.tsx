@@ -1,4 +1,6 @@
 "use client";
+import {ToTop} from "./ux-controls";
+import {RecentModules} from "./recent-modules";
 import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -31,9 +33,9 @@ import { useDataReveal } from "./use-data-reveal";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DepartmentWorkspace } from "@/components/department-workspace";
 import { WorkspaceHome } from "@/components/workspace-home";
-import { PipelineApp } from "@/components/pipeline-app";
-import { SalesOperations } from "@/components/sales-operations";
-import { ReceivablesApp } from "@/components/receivables-app";
+const PipelineApp = dynamic(() => import("@/components/pipeline-app").then(m=>m.PipelineApp), {loading: ModuleLoading});
+const SalesOperations = dynamic(() => import("@/components/sales-operations").then(m=>m.SalesOperations), {loading: ModuleLoading});
+const ReceivablesApp = dynamic(() => import("@/components/receivables-app").then(m=>m.ReceivablesApp), {loading: ModuleLoading});
 import { hasReceivablesAccess } from "@/lib/receivables";
 import { canAccessPage } from "@/lib/permissions";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
@@ -77,6 +79,10 @@ import type { Filters, User, Entity } from "@/lib/types";
 function LoadingModule() {
   const { tr } = useI18n();
   return <p role="status">{tr("auth.loading")}</p>;
+}
+function ModuleLoading(){
+ const {tr}=useI18n();
+ return <div role="status" className="ux-loading">{tr("ux.loading")}</div>
 }
 const AdminPanel = dynamic(
   () => import("@/components/admin-panel").then((module) => module.AdminPanel),
@@ -783,6 +789,7 @@ const ExecutiveOverview = memo(function ExecutiveOverview({
 });
 
 function ManagementChecks({ data }: { data: Dashboard }) {
+  const sorted=data.rows.map(row=>({...row,issues:data.checks.filter(c=>c.entity===row.entity.code)})).sort((a,b)=>Number(!!a.snapshot)-Number(!!b.snapshot)||b.issues.length-a.issues.length);
   const { tr, display } = useI18n();
   return (
       <section className="quality-panel" id="management-checks">
@@ -790,27 +797,16 @@ function ManagementChecks({ data }: { data: Dashboard }) {
           <summary>
             <div>
               <p className="panel-kicker">{tr("checks.controls")}</p>
-              <h2>{tr("nav.checks")}</h2>
+              <h2>{tr("ux.missingSources",{count:sorted.filter(r=>!r.snapshot).length})}</h2>
             </div>
             <span>{tr("checks.count", { count: data.checks.length })}</span>
           </summary>
           <p className="quality-intro">{tr("checks.note")}</p>
           <div className="quality-grid">
-            {data.rows.map((r) => (
-              <article className="apac-check" key={r.entity.id}>
-                <strong>
-                  {r.entity.code} ·{" "}
-                  {r.snapshot ? tr("common.review") : tr("snapshot.missing")}
-                </strong>
-                <ul>
-                  {(
-                    r.snapshot?.findings ?? [tr("snapshot.workbookMissing")]
-                  ).map((f, i) => (
-                    <li key={i}>{display(f)}</li>
-                  ))}
-                </ul>
-              </article>
-            ))}
+            {sorted.map(r=><article className="apac-check" key={r.entity.id}>
+              <strong>{r.entity.code} · {r.snapshot?tr("checks.count",{count:r.issues.length}):tr("snapshot.missing")}</strong>
+              {r.snapshot&&<ul>{r.issues.map((c,i)=><li key={i}>{display(c.message)}</li>)}</ul>}
+            </article>)}
           </div>
         </details>
       </section>
@@ -853,6 +849,7 @@ const DashboardView = memo(function DashboardView({
         >
           {(visible) => (
             <>
+              {page==="customer"&&visible.latestCustomerAnalysis&&<button type="button" className="apac-button" onClick={()=>document.getElementById("ux-customer-ranking")?.scrollIntoView({block:"start"})}>{tr("ux.jump")} ↓</button>}
               <SalesPeriodSummary data={visible} setFilters={setFilters} />
               {page === "sales-team" ? (
                 <SalesTeamWorkspace data={data} visible={visible} />
@@ -927,6 +924,8 @@ export default function Home() {
     [error, setError] = useState(""),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
+    [revealed, setRevealed] = useState(false),
+    [caps, setCaps] = useState(false),
     [loading, setLoading] = useState(false),
     [revision, setRevision] = useState(0),
     [writable, setWritable] = useState(false);
@@ -1020,9 +1019,19 @@ export default function Home() {
       });
     return () => controller.abort();
   }, [user, filters, revision, dashboardAccess]);
+  useEffect(()=>{
+    if(!user || view!=="home" || !performance.getEntriesByName("diam-login-start").length)return;
+    const id=requestAnimationFrame(()=>{
+      performance.measure("diam-login-to-home","diam-login-start");
+      performance.clearMarks("diam-login-start");
+    });
+    return ()=>cancelAnimationFrame(id);
+  },[user,view]);
   const login = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
+    performance.mark("diam-login-start");
+    setRevealed(false);
     setLoading(true);
     setError("");
     try {
@@ -1081,7 +1090,7 @@ export default function Home() {
         </div>
         <form className="panel login-panel" onSubmit={(e) => void login(e)}>
           <img src="/diam-logo.png" alt="DIAM" width="100" />
-          <p className="panel-kicker">{tr("auth.performance")}</p>
+          <p className="panel-kicker">{tr("ux.brandName")}</p>
           <h1>{tr("auth.signIn")}</h1>
           <p>{tr("auth.access")}</p>
           <label>
@@ -1094,19 +1103,22 @@ export default function Home() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </label>
-          <label>
-            {tr("common.password")}
-            <input
-              type="password"
+          <div className="ux-password">
+            <label htmlFor="login-password">{tr("common.password")}</label>
+            <button type="button" aria-controls="login-password" onClick={()=>setRevealed(v=>!v)}>{tr(revealed?"ux.hide":"ux.show")}</button>
+            <input id="login-password" type={revealed?"text":"password"}
+              onKeyUp={e=>setCaps(e.getModifierState("CapsLock"))} onBlur={()=>setCaps(false)}
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-          </label>
+            {caps && <small role="status">{tr("ux.caps")}</small>}
+          </div>
           <button className="apac-button primary" disabled={loading}>
             {tr(loading ? "auth.signingIn" : "auth.signIn")}
           </button>
+          <small className="ux-support">{tr("ux.support")}</small>
           {error && (
             <p role="alert" className="error-message">
               {display(error)}
@@ -1133,6 +1145,8 @@ export default function Home() {
       pipelineSection={route.pipelineSection}
       salesOperationSection={route.salesOperationSection}
     >
+      <ToTop/>
+      <RecentModules user={user} page={view}/>
       {view === "home" ? (
         <DepartmentWorkspace user={user} />
       ) : view === "sales" && canAccessPage(user, view) ? (

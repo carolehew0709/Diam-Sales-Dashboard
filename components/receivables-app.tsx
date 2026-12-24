@@ -1,4 +1,5 @@
 "use client";
+import {FilterTools} from "./ux-controls";
 import {
   useContext,
   useEffect,
@@ -180,6 +181,7 @@ export function ReceivablesApp() {
         data-updating={(pending && !error) || undefined}
         aria-label={tr("filters.global")}
       >
+        <FilterTools summary={[filters.region,filters.bu,filters.salesTeam,filters.customer,filters.sourceCustomerGroup,filters.salesType,filters.aging].filter(v=>v&&v!=="all").join(" · ")} reset={()=>setFilters(defaultReceivablesFilters)}/>
         {field("region", tr("filters.region"), [
           { value: "APAC", label: tr("filters.apac") },
           { value: "China", label: tr("ar.china") },

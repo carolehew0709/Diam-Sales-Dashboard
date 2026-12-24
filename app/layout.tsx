@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./experience.css";
 import { WriteFeedback } from "@/components/write-feedback";
 import DashboardApp from "@/components/dashboard-app";
 import { I18nProvider } from "@/components/i18n-provider";

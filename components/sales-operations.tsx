@@ -14,6 +14,7 @@ import { useI18n } from "./i18n-provider";
 import { SalesOperationsArBalanceCards } from "./sales-operations-ar-balance";
 import { SalesOperationsOrderDialog } from "./sales-operations-order-dialog";
 import { SalesOperationsImport } from "./sales-operations-import";
+import {unpackOverview} from "@/lib/operations-summary";
 import { SalesOperationsWorkflow } from "./sales-operations-workflow";
 import {
   filterOperationsWorkflow,
@@ -72,7 +73,7 @@ function SalesOperationsOverview() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/sales-operations?basis=${basis}&view=workflow`, {
+    void fetch(`/api/sales-operations?basis=${basis}&view=workflow&summary=1`, {
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -83,7 +84,7 @@ function SalesOperationsOverview() {
         if (!controller.signal.aborted) {
           setData(result.data);
           setAfterPublish(false);
-          setWorkflow(result.workflow ?? null);
+          setWorkflow(result.workflow?.labels ? unpackOverview(result.workflow) : result.workflow ?? null);
           setArBalances(result.arBalances);
           setError(undefined);
           setPublishable(result.publishable === true);

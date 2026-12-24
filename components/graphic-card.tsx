@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Download } from "lucide-react";
+import { Maximize2, Minimize2, Download } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import { downloadChart } from "@/lib/chart-export";
 import { registerWorkbookChart } from "@/lib/chart-workbook-registry";
@@ -142,6 +142,25 @@ export function GraphicCard({
   summary?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
+  const [expanded,setExpanded]=useState(false);
+  const zoom=useRef<HTMLButtonElement>(null);
+  const card=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!expanded)return;
+    const previous=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const key=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"){setExpanded(false);zoom.current?.focus({preventScroll:true})}
+      if(e.key==="Tab"){
+        const nodes=Array.from(card.current?.querySelectorAll<HTMLElement>("button:not(:disabled),select,input,summary,[tabindex='0'],a[href]")??[]).filter(e=>e.getClientRects().length);
+        const first=nodes[0],last=nodes.at(-1);
+        if(e.shiftKey && document.activeElement===first){e.preventDefault();last?.focus()}
+        else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus()}
+      }
+    }
+    document.addEventListener("keydown",key);
+    return ()=>{document.removeEventListener("keydown",key);document.body.style.overflow=previous};
+  },[expanded]);
   const plot = useRef<HTMLDivElement>(null);
   useDataReveal(plot, JSON.stringify([context, exportTable]));
   const tooltip = useChartTooltip(svg, exportTable);
@@ -157,9 +176,10 @@ export function GraphicCard({
     />
   );
   return (
-    <article className={`panel graphic-card ${className}`}>
+    <article ref={card} className={`panel graphic-card ${className}`} data-expanded={expanded || undefined} role={expanded?"dialog":undefined} aria-modal={expanded||undefined} aria-label={expanded?title:undefined}>
       <div className="graphic-heading">
         <h3>{title}</h3>
+        <button type="button" ref={zoom} className="ux-zoom" title={tr(expanded?"mix.close":"ux.zoom")} aria-label={tr(expanded?"mix.close":"ux.zoom")} onClick={()=>setExpanded(!expanded)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
         {headerAction ? (
           <div className="graphic-heading-actions">
             {headerAction}
@@ -172,6 +192,7 @@ export function GraphicCard({
       <p className="graphic-context">{context}</p>
       {notice && <p className="graphic-filter-note">{notice}</p>}
       {summary}
+      {(width>800||expanded)&&<small className="ux-mobile ux-hint">{tr("ux.swipe")}</small>}
       <div className="graphic-plot" ref={plot}>
         <svg
           ref={svg}

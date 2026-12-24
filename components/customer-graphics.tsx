@@ -345,6 +345,7 @@ function CustomerGraphicsView({
           </label>
         )}
       </div>
+      {orderbookData && !exportOnly && <div id="ux-customer-ranking" />}
       {orderbookData && (
         <KeyCustomerOrders
           data={orderbookData}

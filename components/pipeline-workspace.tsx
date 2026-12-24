@@ -21,15 +21,32 @@ function Table({
   title,
   columns,
   rows,
+  browse = false,
   sticky = false,
 }: {
   title: string;
   columns: string[];
   rows: { key: string; cells: ReactNode[] }[];
   sticky?: boolean;
+  browse?: boolean;
 }) {
-  const { tr } = useI18n();
-  return (
+  const {tr,locale}=useI18n();
+  const [search,setSearch]=useState("");
+  const [sort,setSort]=useState("amount");
+  const [index,setIndex]=useState(0);
+  const matches=browse?rows.filter(r=>String(r.cells[0]).toLowerCase().includes(search.trim().toLowerCase())):rows;
+  if(browse&&sort==="name")matches.sort((a,b)=>a.key.localeCompare(b.key,locale));
+  if(browse&&sort==="count")matches.sort((a,b)=>Number(b.cells[1])-Number(a.cells[1]));
+  const last=Math.max(0,Math.ceil(matches.length/15)-1),page=Math.min(index,last);
+  const visible=browse?matches.slice(page*15,page*15+15):matches;
+  return (<>
+    {browse && <div className="ux-directory">
+      <input type="search" placeholder={tr("ux.search")} aria-label={tr("ux.search")} value={search} onChange={e=>{setSearch(e.target.value);setIndex(0)}}/>
+      <select value={sort} aria-label={tr("ux.sort")} onChange={e=>{setSort(e.target.value);setIndex(0)}}>
+        <option value="amount">{tr("pipeline.detail.amount")} ↓</option><option value="count">{tr("pipeline.detail.opportunities")} ↓</option><option value="name">{tr("ux.name")} ↑</option>
+      </select>
+      <span role="status">{tr("ux.count",{count:matches.length})}</span>
+    </div>}
     <div
       className={styles.tableWrap}
       tabIndex={0}
@@ -50,7 +67,7 @@ function Table({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ key, cells }) => (
+          {visible.map(({ key, cells }) => (
             <tr key={key}>
               <th scope="row">{cells[0]}</th>
               {cells.slice(1).map((cell, index) => (
@@ -58,14 +75,20 @@ function Table({
               ))}
             </tr>
           ))}
-          {!rows.length && (
+          {!visible.length && (
             <tr>
-              <td colSpan={columns.length}>{tr("pipeline.detail.empty")}</td>
+              <td colSpan={columns.length}>{tr(search?"ux.none":"pipeline.detail.empty")}</td>
             </tr>
           )}
         </tbody>
       </table>
     </div>
+    {browse && last>0 && <div className="ux-directory">
+      <button className="apac-button" disabled={!page} onClick={e=>{setIndex(page-1);e.currentTarget.closest("section")?.scrollIntoView()}}>{tr("salesOps.previous")}</button>
+      <span>{page+1} / {last+1}</span>
+      <button className="apac-button" disabled={page===last} onClick={e=>{setIndex(page+1);e.currentTarget.closest("section")?.scrollIntoView()}}>{tr("salesOps.next")}</button>
+    </div>}
+    </>
   );
 }
 
@@ -304,6 +327,7 @@ export function PipelineSalespersonDetail({ rows }: { rows: Opportunity[] }) {
     <section className={styles.panel}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
         <h2>{title}</h2>
+        {selected && <button type="button" className="apac-button" onClick={()=>setPerson("")}>{tr("ux.teamSummary")}</button>}
         <label className="filter-field">{tr("pipeline.detail.salesperson")}
           <select value={selected} onChange={e=>setPerson(e.target.value)}>
             <option value="">{tr("pipeline.all")}</option>
@@ -356,7 +380,8 @@ export function PipelineCustomerDetail({ rows }: { rows: Opportunity[] }) {
     return (
       <section className={styles.panel} key={field}>
         <h2>{title}</h2>
-        <Table
+        {!isCustomer&&!externalRows.length&&<p className="ux-hint">{tr("ux.brand")}</p>}
+        <Table browse sticky
           title={title}
           columns={[
             tr(isCustomer ? "common.customer" : "pipeline.detail.brand"),

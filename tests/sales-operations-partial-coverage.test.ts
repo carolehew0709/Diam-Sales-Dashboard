@@ -1,3 +1,5 @@
+import {packOverview,unpackOverview} from "../lib/operations-summary";
+import {operationsRegister} from "../lib/operations-register";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as XLSX from "xlsx";
@@ -123,4 +125,22 @@ test("overlapping base workbooks preserve earlier dates and replace overlapping 
   assert.deepEqual(result.stages.orders.records.map(({ document }) => document), ["moved", "moved", "earlier"]);
   assert.equal(operationsPeriods(result, "orders").ytd.kEUR, 1);
   assert.equal(operationsPeriods(result, "orders").ytd.documents, 2);
+});
+
+test("compact overview preserves KPIs and register pages group before slicing",()=>{
+ const date="2026-11-30";
+ const lines=Array.from({length:22},(_,i)=>({...record("DDC","INV"+String(i).padStart(3,"0"),date,1000,i+2),team:i%2?"Team B":null,item:"detail-only"}));
+ const invoices=[dataset("DDC","invoices","2026-07-01",date,[...lines,{...lines[0],sourceRow:30}])];
+ const raw=operationsWorkflowView({orders:[],invoices,receipts:[]},undefined,["DDC"])!;
+ const packed=JSON.stringify(packOverview(raw));
+ assert.ok(!packed.includes("detail-only"));
+ assert.deepEqual(operationsPeriods(unpackOverview(JSON.parse(packed)),"invoices"),operationsPeriods(raw,"invoices"));
+ const page=(s:string)=>operationsRegister(raw,"invoices",date,new URLSearchParams(s));
+ assert.equal(page("").rows.length,20);
+ assert.equal(page("").rows[0][1].length,1); // Duplicate invoice from the source is excluded.
+ assert.equal(page("page=1").rows.length,2);
+ assert.equal(page("page=1").count.kEUR,22);
+ assert.equal(page("team=__unassigned").count.documents,11);
+ assert.equal(page("query=inv001").count.documents,1);
+ assert.equal(page("query=absent").rows.length,0);
 });

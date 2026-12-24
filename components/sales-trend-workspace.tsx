@@ -362,6 +362,7 @@ export function TeamCustomerMonthlyDisclosure({
             })
           : tr("monthlyDetail.financeDisclosure")}
       </summary>
+      {props.independent && <p className="ux-hint">{tr("ux.independent")}</p>}
       {open && <TeamCustomerMonthlySales {...props} />}
     </details>
   );
@@ -494,6 +495,7 @@ function TeamCustomerMonthlySales({
             className={styles.filters}
             aria-label={tr("monthlyDetail.filters")}
           >
+            {independent && <button type="button" className="apac-button" onClick={()=>setLocal(undefined)}>{tr("ux.reset")}</button>}
             <label>
               {tr("filters.years")}
               <select

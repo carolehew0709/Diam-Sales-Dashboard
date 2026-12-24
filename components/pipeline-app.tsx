@@ -1,4 +1,5 @@
 "use client";
+import {FilterTools} from "./ux-controls";
 
 import { useEffect, useState } from "react";
 import { matchesRegion, regions } from "@/lib/entities";
@@ -98,6 +99,7 @@ function FilterBar({
       className={`filter-bar ${styles.filters}`}
       aria-label={tr("filters.global")}
     >
+      <FilterTools summary={Object.values(filters).filter(Boolean).join(" · ") || tr("filters.apac")} reset={()=>onChange(pipelineFilters)}/>
       {filterKeys.map((key, index) => {
         if (key === "group" && !showGroup) return null;
         const values = options(key, index);

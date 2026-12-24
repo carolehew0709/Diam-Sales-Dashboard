@@ -248,7 +248,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             );
           const flags = [10, 11, 12, 13, 44];
           return (
-            <section key={d.report} className={css.report} aria-busy={!!status}>
+            <section key={d.report} className={css.report} data-ux-report="" aria-busy={!!status}>
               <header>
                 <h2>
                   {title} · {d.year}-{String(selected).padStart(2, "0")}
@@ -385,6 +385,14 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               {freight ? (
                 <details open>
                   <summary>{label("matrix")}</summary>
+                  <div className="ux-mobile">
+                    {(d.selectedTeam?[d.selectedTeam]:d.teams).map((t,i)=><details key={t}>
+                      <summary>{translate(t)} · {amount(current.teams.find(r=>r.label===t)?.stats.value??null)}</summary>
+                      {table([label("category"),translate(t)],current.matrix.map(r=>[translate(r.label),amount(r.values[i])]))}
+                    </details>)}
+                    <strong>{label("grand")} · {amount(s.value)}</strong>
+                  </div>
+                  <div className="ux-matrix">
                   {table(
                     [
                       label("category"),
@@ -415,6 +423,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                       ],
                     ],
                   )}
+                  </div>
                 </details>
               ) : (
                 <details>

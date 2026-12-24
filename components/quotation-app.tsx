@@ -1,4 +1,5 @@
 "use client";
+import {useDraftGuard} from "./ux-controls";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ExportAccess } from "./export-access";
@@ -91,6 +92,7 @@ export default function QuotationApp() {
     ? saved.title !== draftTitle.trim() || saved.state !== serialized
     : Boolean(draftTitle.trim() || serialized !== pristine.current);
 
+  useDraftGuard(dirty);
   const restoreDraft = useCallback(async (id: string, signal?: AbortSignal) => {
     const timeout = AbortSignal.timeout(20000);
     const response = await fetch(`${draftEndpoint}?id=${encodeURIComponent(id)}`, {
@@ -486,7 +488,8 @@ export default function QuotationApp() {
             </div>
             <p className={styles.note} id="quote-price-factor-hint">{tr("quote.priceFactorHint")}</p>
             <div className={styles.scroll} role="region" tabIndex={0} aria-label={tr("quote.lines")}>
-              <table className={styles.quoteTable}>
+              {dirty&&<div className="ux-mobile ux-draft">{tr("quote.draftUnsaved")} <button type="button" className="apac-button" onClick={()=>void saveDraft()} disabled={busy||!!draftAction||!draftWritable}>{tr("quote.saveDraft")}</button></div>}
+              <table data-ux-quote="" className={styles.quoteTable}>
                 <thead><tr>{quoteColumns.map((key) => <th scope="col" key={key}>{key === "cost" ? tr("quote.convertedCost", { currency }) : tr(`quote.${key}`)}</th>)}<th scope="col">{tr("quote.sheet")}</th><th scope="col">{tr("quote.actions")}</th></tr></thead>
                 <tbody>
                   {results.map((row, index) => {
@@ -495,9 +498,9 @@ export default function QuotationApp() {
                     const invalidFactor = Boolean(line.priceFactor?.trim()) && quotePriceFactor(line, markup) === null;
                     return (
                       <tr key={line.id} data-active={line.id === activeId}>
-                        <td><input value={line.item} aria-label={label("quote.item")} onChange={(event) => updateLine(line.id, { item: event.target.value })} /></td>
-                        <td><textarea value={line.description} aria-label={label("quote.description")} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
-                        <td>
+                        <td data-caption={tr(`quote.${quoteColumns[0]}`)}><input value={line.item} aria-label={label("quote.item")} onChange={(event) => updateLine(line.id, { item: event.target.value })} /></td>
+                        <td data-caption={tr(`quote.${quoteColumns[1]}`)}><textarea value={line.description} aria-label={label("quote.description")} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
+                        <td data-caption={tr(`quote.${quoteColumns[2]}`)}>
                           <label className={styles.picture}>
                             {line.picture ? <img src={line.picture.data} alt={line.item || tr("quote.picture")} /> : <span>{tr("quote.attach")}</span>}
                             <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={label("quote.picture")} onChange={(event) => {
@@ -508,13 +511,13 @@ export default function QuotationApp() {
                           </label>
                           {line.picture && <button type="button" className={styles.textButton} onClick={() => updateLine(line.id, { picture: null })}>{tr("quote.removePic")}</button>}
                         </td>
-                        <td><input value={line.size} aria-label={label("quote.size")} onChange={(event) => updateLine(line.id, { size: event.target.value })} /></td>
-                        <td><input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></td>
-                        <td className={styles.money}>
+                        <td data-caption={tr(`quote.${quoteColumns[3]}`)}><input value={line.size} aria-label={label("quote.size")} onChange={(event) => updateLine(line.id, { size: event.target.value })} /></td>
+                        <td data-caption={tr(`quote.${quoteColumns[4]}`)}><input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></td>
+                        <td data-caption={tr("quote.convertedCost",{currency})} className={styles.money}>
                           {price(row.cost)}
                           {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{costError(row.error)}</span>}
                         </td>
-                        <td>
+                        <td data-caption={tr(`quote.${quoteColumns[6]}`)}>
                           <input
                             className={styles.priceFactor} type="number" step="any"
                             value={line.priceFactor ?? ""}
@@ -526,14 +529,14 @@ export default function QuotationApp() {
                           />
                           {invalidFactor && <span className={styles.cellError}>{tr("quote.badPriceFactor")}</span>}
                         </td>
-                        <td className={styles.money}>{price(row.unit)}</td>
-                        <td className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
-                        <td><select value={line.sheet} aria-label={label("quote.sheet")} onChange={(event) => updateLine(line.id, { sheet: event.target.value, inputs: {}, source: "D69", costUnits: "1" })}>
+                        <td data-caption={tr(`quote.${quoteColumns[7]}`)} className={styles.money}>{price(row.unit)}</td>
+                        <td data-caption={tr(`quote.${quoteColumns[8]}`)} className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
+                        <td data-caption={tr("quote.sheet")}><select value={line.sheet} aria-label={label("quote.sheet")} onChange={(event) => updateLine(line.id, { sheet: event.target.value, inputs: {}, source: "D69", costUnits: "1" })}>
                           {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
                         </select>
                           {row.sources.length > 1 && <small className={styles.sourceCount}>{tr("quote.sourceCount", { count: row.sources.length })}</small>}
                         </td>
-                        <td>
+                        <td data-caption={tr("quote.actions")}>
                           <div className={styles.rowActions}>
                             <button type="button" className={styles.textButton} aria-pressed={activeId === line.id} onClick={() => {
                               setActiveId(line.id);

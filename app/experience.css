@@ -1,0 +1,515 @@
+/* Shared workspace controls. Charts retain their own SVG export dimensions. */
+body .page-shell h1:not(#home-title),
+body .admin-workspace > .panel-heading h2 {
+  font-size: clamp(32px, 3.25vw, 44px);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+body .graphic-heading h3 {
+  font-size: 18px;
+}
+body .graphic-heading {
+  align-items: center;
+  flex-wrap: wrap;
+}
+body .graphic-heading h3 {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+body .graphic-downloads button,
+body .admin-fields label small,
+body .admin-permissions-table td small,
+body .user-role-label,
+body .graphic-context,
+body .graphic-note,
+body .filter-field label,
+body .filter-label,
+body .filter-bar > label,
+body .admin-save-bar .ui-feedback {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body .graphic-downloads button {
+  min-height: 34px;
+}
+body .filter-bar select,
+body .filter-bar .segmented button {
+  font-size: 13px;
+}
+body .kpi-card strong,
+body table {
+  font-variant-numeric: tabular-nums;
+}
+body .kpi-card p,
+body .kpi-card small {
+  font-size: 12px;
+}
+body .ar-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ar-workspace > *,
+#ar-unknown-payment {
+  min-width: 0;
+}
+.ar-workspace .ar-applied-scope {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ux-loading,
+.ux-hint,
+.ux-support {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.ux-loading {
+  padding: 32px;
+  min-height: 180px;
+  background: var(--panel-soft);
+  border-radius: 16px;
+}
+.ux-password {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.ux-password input,
+.ux-password small {
+  grid-column: 1/-1;
+}
+.login-panel .ux-password button {
+  border: 0;
+  background: none;
+  color: var(--gold-strong);
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 34px;
+}
+body .login-panel label {
+  font-size: 14px;
+}
+.ux-recent,
+.ux-directory,
+.ux-page-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.ux-recent {
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ux-recent a,
+.ux-directory input,
+.ux-directory select,
+.ux-page-size select {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  max-width: 100%;
+}
+.ux-recent a:hover {
+  background: var(--gold-soft);
+}
+.ux-directory input {
+  flex: 1;
+  min-width: 150px;
+  max-width: 340px;
+}
+.ux-directory span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.page-shell section:has(> .ux-directory),
+#engineering-list,
+.admin-editor,
+#ux-customer-ranking {
+  scroll-margin-top: calc(var(--dashboard-header-height, 110px) + 112px);
+}
+.ux-top,
+.ux-tools button,
+.ux-zoom {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  min-width: 34px;
+  min-height: 34px;
+}
+.ux-top {
+  position: fixed;
+  bottom: 22px;
+  right: 20px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fffefa;
+  z-index: 20;
+  box-shadow: 0 4px 16px #201a1226;
+}
+.ux-tools button:hover,
+.ux-zoom:hover {
+  color: var(--gold-strong);
+  background: var(--panel-soft);
+}
+.ux-tools button:first-child {
+  display: none;
+}
+body .filter-bar:has(> .ux-tools) {
+  padding-right: 60px;
+  position: sticky;
+  top: var(--dashboard-header-height, 70px);
+  z-index: 25;
+}
+.ux-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 16px;
+}
+.ux-tools button.ux-reset {
+  min-height: 40px;
+  width: 38px;
+}
+body .admin-editor {
+  overflow: visible;
+}
+body .admin-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  box-shadow: 0 -8px 20px #25221908;
+}
+.ux-diff {
+  padding: 14px 20px;
+  background: var(--panel-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ux-diff summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ux-diff li {
+  margin: 4px 0;
+}
+body:has(.admin-save-bar) .ux-top,
+body:has([data-expanded="true"].graphic-card) .ux-top {
+  display: none;
+}
+body .graphic-card[data-expanded="true"] {
+  position: fixed;
+  inset: 4dvh 4vw;
+  z-index: 1001;
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+  background: #fffefa;
+  box-shadow: 0 0 0 100vmax #191711a6;
+  overscroll-behavior: contain;
+  animation: none;
+  transform: none;
+  display: block;
+  margin: 0;
+}
+body .graphic-card[data-expanded="true"] .graphic-plot {
+  overflow: auto;
+  max-height: none;
+}
+body .graphic-card[data-expanded="true"] .graphic-plot svg {
+  width: 100%;
+  min-width: 740px;
+  max-height: none;
+  height: auto;
+}
+body .graphic-card[data-expanded="true"] .graphic-heading {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 3;
+  padding-block: 6px;
+}
+body .graphic-card[data-expanded="true"] .ux-zoom {
+  background: var(--ink);
+  color: white;
+}
+.ux-section-select {
+  display: none;
+}
+@media (max-width: 900px) {
+  body .page-shell h1:not(#home-title),
+  body .admin-workspace > .panel-heading h2 {
+    font-size: 28px;
+  }
+  body .filter-bar:has(> .ux-tools) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 10px;
+    padding: 10px;
+    max-height: calc(90dvh - var(--dashboard-header-height, 104px));
+    overflow: auto;
+    align-items: end;
+  }
+  body
+    .filter-bar:has(.ux-tools button[aria-expanded="false"])
+    > :not(.ux-tools) {
+    display: none;
+  }
+  body .filter-bar:has(> .ux-tools) > * {
+    min-width: 0;
+  }
+  body .filter-bar:has(> .ux-tools) .filter-field:has(.segmented) {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  body .filter-bar:has(> .ux-tools) select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    text-overflow: ellipsis;
+    font-size: 16px;
+  }
+  body .filter-bar:has(> .ux-tools) .segmented button {
+    min-height: 42px;
+  }
+  .ux-tools {
+    position: static;
+    display: flex;
+    gap: 8px;
+    grid-column: 1/-1;
+  }
+  .ux-tools button:first-child {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    padding: 0 10px;
+    min-height: 44px;
+  }
+  .ux-tools button:first-child svg {
+    flex: none;
+  }
+  .ux-tools button.ux-reset {
+    width: 44px;
+  }
+  .ux-tools span {
+    flex: 1;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--muted);
+  }
+  .ux-tools [aria-expanded="true"] svg:last-child {
+    transform: rotate(180deg);
+  }
+  body .graphic-downloads button,
+  .ux-zoom,
+  body .apac-button {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  body .graphic-card[data-expanded="true"] {
+    inset: 1.5dvh 2vw;
+    padding: 10px;
+  }
+  body .home-hero {
+    padding: 20px;
+    min-height: 0;
+    display: block;
+  }
+  body .home-hero .home-welcome {
+    margin-top: 10px;
+  }
+  body .home-hero .home-intro,
+  body .home-hero-art,
+  body .home-hero-caption,
+  body .home-section-heading > p,
+  body #home-title span {
+    display: none;
+  }
+  body #home-title {
+    font-size: 28px;
+    margin: 8px 0 0;
+  }
+  body .home-section-heading {
+    margin-bottom: 12px;
+  }
+  body .home-module-card {
+    min-height: 0;
+    padding: 16px;
+  }
+  body .home-module-card h3 {
+    margin-block: 10px;
+  }
+  body .home-card-footer {
+    min-height: 42px;
+  }
+  body .admin-save-bar {
+    gap: 6px;
+    padding: 10px;
+  }
+  body .admin-save-bar > div {
+    flex-wrap: wrap;
+  }
+  body .graphic-data .bu-table tr > :first-child {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    z-index: 1;
+    max-width: 36vw;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ux-section-select {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    padding: 8px 12px;
+    background: #22221e;
+    color: #fffefa;
+    border: 1px solid #555449;
+    border-radius: 8px;
+    min-height: 42px;
+    font-size: 16px;
+  }
+  body .topnav:has(.ux-section-select) {
+    padding: 3px 10px;
+    display: block;
+  }
+  body .topnav:has(.ux-section-select) .topnav-links {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ux-top,
+  .ux-tools * {
+    transition: none;
+  }
+}
+
+body .graphic-card[data-expanded="true"] {
+  height: auto;
+  min-height: 0;
+  max-height: 92dvh;
+}
+.ux-mobile,
+body .apac-button.ux-mobile {
+  display: none;
+}
+#ux-inquiry,
+#ux-inquiries {
+  scroll-margin-top: 180px;
+}
+@media (max-width: 900px) {
+  .ux-mobile,
+  body .apac-button.ux-mobile {
+    display: block;
+  }
+  .ux-matrix,
+  nav:has(> .ux-logistics) > a {
+    display: none;
+  }
+  .ux-logistics {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+  [data-ux-report] > header {
+    position: sticky;
+    top: var(--header-height, 157px);
+    background: var(--panel);
+    z-index: 2;
+    padding: 8px;
+  }
+  body .graphic-card[data-expanded="true"] {
+    max-height: 97dvh;
+  }
+  body table[data-ux-quote],
+  body table[data-ux-quote] tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  body table[data-ux-quote] thead {
+    display: none;
+  }
+  body table[data-ux-quote] tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-bottom: 14px;
+    padding: 8px;
+  }
+  body table[data-ux-quote] tr > td {
+    min-width: 0;
+    width: auto;
+    white-space: normal;
+    display: block;
+    text-align: left;
+  }
+  body
+    table[data-ux-quote]
+    td:is(
+      :nth-child(1),
+      :nth-child(2),
+      :nth-child(3),
+      :nth-child(10),
+      :nth-child(11)
+    ) {
+    grid-column: 1/-1;
+  }
+  body table[data-ux-quote] td::before {
+    display: block;
+    content: attr(data-caption);
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+  body table[data-ux-quote] td :is(input, textarea, select) {
+    min-width: 0;
+    width: 100%;
+    font-size: 16px;
+  }
+  .ux-draft {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
+    padding: 8px;
+  }
+  body
+    :is([data-ux-report], .page-shell)
+    table:not([data-ux-quote])
+    tr
+    > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    z-index: 1;
+    max-width: 38vw;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

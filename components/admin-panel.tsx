@@ -6,7 +6,11 @@ import { Check, LoaderCircle, Plus, Search, ShieldCheck } from "lucide-react";
 import { entities } from "@/lib/entities";
 import { canEdit, canView } from "@/lib/permissions";
 import type { User } from "@/lib/types";
-import { AccountModuleAccess } from "./account-module-access";
+import {useDraftGuard} from "./ux-controls";
+import {workspaceModules,userAccessPolicy} from "@/lib/permissions";
+import {canEditEngineeringTeam,canViewEngineeringTeam,engineeringTeamIds} from "@/lib/engineering-access";
+import {engineeringTeams} from "@/lib/engineering";
+import { labels, AccountModuleAccess } from "./account-module-access";
 
 type Draft = { user: User; password: string; salesTeams?: string };
 const newUser = (): User => ({
@@ -76,6 +80,29 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
     !!active &&
     (password !== "" || salesTeams !== originalSalesTeams ||
       JSON.stringify(active) !== JSON.stringify(original ?? newUser()));
+  const pendingEdits=Object.entries(drafts).some(([id,d])=>{
+    const initial=users.find(u=>u.id===id)??newUser();
+    return !!d.password || JSON.stringify(initial)!==JSON.stringify(d.user) || (d.salesTeams??"")!==(initial.salesTeamPermissions?.join("\n")??"")
+  });
+  useDraftGuard(pendingEdits && !reauthenticate);
+  const changes:string[]=[];
+  if(dirty&&active){
+   const before=original??newUser();
+   const diff=(name:string,a:boolean,b:boolean)=>{if(a!==b)changes.push((b?"+ ":"− ")+name)};
+   const old=userAccessPolicy(before),next=userAccessPolicy(active);
+   for(const key of workspaceModules)diff(tr(labels[key]),!!original&&old.modules.includes(key),next.modules.includes(key));
+   diff(tr("admin.exportAccess"),!!original&&old.export,next.export);
+   for(const entity of entities){
+    diff(entity.code+" · "+tr("common.view"),!!original&&canView(before,entity),canView(active,entity));
+    diff(entity.code+" · "+tr("common.edit"),!!original&&canEdit(before,entity),canEdit(active,entity));
+   }
+   for(const id of engineeringTeamIds){
+    diff(engineeringTeams[id]+" · "+tr("common.view"),!!original&&canViewEngineeringTeam(before,id),canViewEngineeringTeam(active,id));
+    diff(engineeringTeams[id]+" · "+tr("common.edit"),!!original&&canEditEngineeringTeam(before,id),canEditEngineeringTeam(active,id));
+   }
+   if(before.role!==active.role)changes.push(display(before.role)+" → "+display(active.role));
+   if(salesTeams!==originalSalesTeams)changes.push(tr("admin.salesTeamAccess")+" · "+(originalSalesTeams||"—")+" → "+(salesTeams||"—"));
+  }
   const edit = (patch: Partial<User>, nextPassword = password, nextSalesTeams = salesTeams) => {
     if (!active || selected === null) return;
     setDrafts((current) => ({
@@ -86,6 +113,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
   };
   const select = (id: string) => {
     setSelected(id);
+    if(window.matchMedia("(max-width:800px)").matches)requestAnimationFrame(()=>document.querySelector(".admin-editor")?.scrollIntoView({block:"start"}));
     setFeedback(null);
   };
   const add = () => {
@@ -186,7 +214,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
           <h2>{tr("account.manage")}</h2>
           <p className="muted">{tr("admin.intro")}</p>
         </div>
-        <button className="apac-button" disabled={saving} onClick={onClose}>
+        <button className="apac-button" disabled={saving} onClick={()=>{if(!pendingEdits||window.confirm(tr("ux.unsaved")))onClose()}}>
           {tr("common.backDashboard")}
         </button>
       </div>
@@ -466,11 +494,13 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                 </table>
               </div>
             </fieldset>
+            {changes.length>0 && <details open className="ux-diff"><summary>{tr("ux.review")} · {changes.length}</summary><ul>{changes.map((s,i)=><li key={i}>{s}</li>)}</ul></details>}
             <div className="admin-save-bar">
               <span
                 role="status"
                 className={`ui-feedback ${feedback?.kind ?? ""}`}
               >
+                {dirty&&<strong>{tr("ux.changed",{name:active.email||active.name||tr("admin.newAccount")})} · </strong>}
                 {feedback?.kind === "success" && (
                   <Check size={16} aria-hidden="true" />
                 )}

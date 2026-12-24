@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { LayoutDashboard, Download, Package, PackageOpen, PlaneTakeoff, Truck } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
 import { useI18n } from "@/components/i18n-provider";
 import { entities } from "@/lib/entities";
 import { canView } from "@/lib/permissions";
@@ -27,12 +27,16 @@ const sections = [
 
 export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
   const { locale, tr } = useI18n();
+  const router=useRouter();
   const scope = useSearchParams().get("scope");
   const allowed = sections.filter(({ id }) => id !== "domestic" || canView(user, ddc));
   const section = allowed.find(({ id }) => id === scope) ?? allowed[0];
   const base = pagePath(locale, "logistics-statistics");
   const tabs = (
     <nav className={styles.tabs} aria-label={tr("shipment.title")}>
+      <select aria-label={tr("ux.more")} className="ux-mobile ux-logistics" value={section.id} onChange={e=>router.push(e.target.value==="overview"?base:base+"?scope="+e.target.value)}>
+      {allowed.map(({id,label})=><option key={id} value={id}>{tr(label)}{id==="international-import"?" · "+tr("ux.pending"):""}</option>)}
+      </select>
       {allowed.map(({ id, label, icon: Icon }) => (
         <Link
           key={id}
@@ -42,7 +46,7 @@ export default function LogisticsStatisticsWorkspace({ user }: { user: User }) {
           scroll={false}
         >
           <Icon size={17} aria-hidden />
-          {tr(label)}
+          {tr(label)}{id==="international-import" && <small> · {tr("ux.pending")}</small>}
         </Link>
       ))}
     </nav>

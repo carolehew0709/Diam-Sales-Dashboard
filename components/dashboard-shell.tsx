@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import Image from "next/image";
+import {useRouter} from "next/navigation";
 import Link, { useLinkStatus } from "next/link";
 import { ChevronDown, FileUp, House } from "lucide-react";
 import type { MessageKey } from "@/lib/i18n";
@@ -205,6 +206,7 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   const { tr, locale } = useI18n();
+  const router=useRouter();
   const { header, prepareNavigation } = useDashboardNavigation(page, locale);
   const route = `${locale}/${page}/${pipelineSection}/${salesOperationSection}/${fromPage ?? ""}`;
   const [disclosure, setDisclosure] = useState<{
@@ -434,6 +436,9 @@ export function DashboardShell({
                   : "nav.performance",
             )}
           >
+            {sectionLinks.length>3 && <select className="ux-section-select" aria-label={tr("ux.more")} value={sectionLinks.find(s=>s.active)?.href ?? ""} onChange={e=>{const href=e.target.value;if(page==="sales-operations") navigate(href);else window.scrollTo({top:0,behavior:"instant"});router.push(href,{scroll:false})}}>
+              {sectionLinks.map(({href,label})=><option key={href} value={href}>{tr(label)}</option>)}
+            </select>}
             <span className="topnav-links">
               {sectionLinks.map(({ href, label, active }) => (
                 <Link

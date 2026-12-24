@@ -229,6 +229,7 @@ export default function FreightQuoteWorkspace() {
   }
 
   function selectInquiry(id: string) {
+    if(matchMedia("(max-width:900px)").matches)requestAnimationFrame(()=>document.getElementById("ux-inquiry")?.scrollIntoView());
     setSelectedId(id);
     setAssignmentId("");
     setCreating(false);
@@ -251,7 +252,7 @@ export default function FreightQuoteWorkspace() {
         </div>
       </section>
       <div className={styles.workspaceGrid}>
-        <aside className={styles.inquiryList}>
+        <aside id="ux-inquiries" className={styles.inquiryList}>
           <div className={styles.listHeader}>
             <h2>{tr("freight.inquiries")}</h2>
             <button
@@ -317,7 +318,8 @@ export default function FreightQuoteWorkspace() {
             </p>
           )}
         </aside>
-        <div className={styles.stack}>
+        <div className={styles.stack} id="ux-inquiry">
+          <button type="button" className="apac-button ux-mobile" onClick={()=>{const row=document.querySelector<HTMLElement>('#ux-inquiries [aria-pressed="true"]');(row??document.getElementById('ux-inquiries'))?.scrollIntoView({block:"center"});row?.focus({preventScroll:true})}}>↑ {tr("freight.inquiries")}</button>
           {error && (
             <p className={styles.error} role="alert">
               {message(error)}{" "}

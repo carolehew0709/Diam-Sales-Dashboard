@@ -1,3 +1,6 @@
+import {packOverview} from "@/lib/operations-summary";
+import {operationsRegister} from "@/lib/operations-register";
+import {filterOperationsWorkflow,operationsReportingWeeks} from "@/lib/sales-operations-workflow";
 import { readReport } from "@/lib/report-reader";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { ApiError, api, writeApi, currentUser, sameOrigin } from "@/lib/auth";
@@ -67,6 +70,15 @@ export async function GET(request: Request) {
             user,
           )
         : null;
+    const version=workflow&&(params.has("register")||params.has("summary"))?createHash("sha256").update(JSON.stringify(workflow)).digest("hex"):undefined;
+    if(params.has("register")){
+      const stage=params.get("register"),entity=params.get("entity")||"",through=params.get("through")||"";
+      if(!workflow||version!==params.get("version"))throw new ApiError(409,"ux.recheck");
+      if((stage!=="shipments"&&stage!=="invoices")||(entity!==""&&entity!=="DDC"&&entity!=="DEHK")||(entity&&!workflow.entities.includes(entity)))throw new ApiError(400,"common.error");
+      const selected=filterOperationsWorkflow(workflow,entity);
+      if(through!==selected.asOf&&!operationsReportingWeeks(selected).some(w=>w.through===through))throw new ApiError(400,"common.error");
+      return {ok:true,register:operationsRegister(selected,stage,through,params)};
+    }
     let arBalances: OperationsArBalances | undefined;
     if (wantsWorkflow && canAccessModule(user, "ar-aging")) {
       const arScopes = snapshot && !workflow ? ["DDC"] as const : scopes;
@@ -104,7 +116,7 @@ export async function GET(request: Request) {
         publishable,
         data: null,
         workflow: {
-          ...workflow,
+          ...(params.has("summary")?packOverview({...workflow,version}):workflow),
           arBalances,
           invoiceFollowUp: hasOperationsInvoiceFollowUpAccess(user)
             ? scopeInvoiceFollowUp(state.salesOperationsInvoiceFollowUp, user, state.teamActualData)

@@ -59,7 +59,7 @@ type Dashboard = {
   snapshots: EngineeringSnapshot[];
   canImport: boolean;
 };
-const pageSize = 25;
+
 const allEngineers = "*";
 const countdownOptions = engineeringTiming.slice(0, 4);
 const defaultFilters: EngineeringFilters = { view: "team" };
@@ -71,6 +71,7 @@ export function EngineeringApp() {
   const [dashboard, setDashboard] = useState<Dashboard>();
   const [failed, setFailed] = useState(false);
   const [filters, setFilters] = useState<EngineeringFilters>(defaultFilters);
+  const [pageSize,setPageSize]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:720px)").matches?5:25);
   const [page, setPage] = useState(1);
   const [comparisonOpen, setComparisonOpen] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -734,6 +735,7 @@ export function EngineeringApp() {
                   )}{" "}
                   <span className={styles.count}>{filtered.length}</span>
                 </h2>
+                <label className="ux-page-size">{tr("ux.rows")} <select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1)}}>{[5,10,25,50].map(n=><option key={n}>{n}</option>)}</select></label>
                 {filters.metric && !selectedCountdown && (
                   <button
                     className={`apac-button ${styles.activeFilter}`}
@@ -869,7 +871,7 @@ export function EngineeringApp() {
                     <button
                       className="apac-button"
                       disabled={currentPage === 1}
-                      onClick={() => setPage(currentPage - 1)}
+                      onClick={() => {setPage(currentPage - 1);reveal(list)}}
                     >
                       {tr("engineering.previous")}
                     </button>
@@ -879,7 +881,7 @@ export function EngineeringApp() {
                     <button
                       className="apac-button"
                       disabled={currentPage === pages}
-                      onClick={() => setPage(currentPage + 1)}
+                      onClick={() => {setPage(currentPage + 1);reveal(list)}}
                     >
                       {tr("engineering.next")}
                     </button>

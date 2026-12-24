@@ -9,7 +9,7 @@ export function SuppliersPortal() {
   const title = tr("suppliers.title");
   return (
     <main className={styles.main}>
-      <h1>{title}</h1>
+      <h1>{title} <small className="ux-hint">{tr("ux.source")}</small></h1>
       <iframe title={title} src={suppliersRuntimePath + "/admin"} />
     </main>
   );

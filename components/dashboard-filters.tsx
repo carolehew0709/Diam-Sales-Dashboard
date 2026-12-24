@@ -1,4 +1,5 @@
 "use client";
+import {FilterTools} from "./ux-controls";
 import {
   createContext,
   useContext,
@@ -107,6 +108,7 @@ export function DashboardFilters({
         data-updating={pending || scopePending || undefined}
         aria-label={tr("filters.global")}
       >
+        <FilterTools summary={[display(requestedFilters.region),requestedFilters.bu==="all"?"":requestedFilters.bu,requestedFilters.year,requestedFilters.salesTeam==="all"?"":requestedFilters.salesTeam,requestedFilters.customer==="all"?"":requestedFilters.customer].filter(Boolean).join(" · ")} reset={()=>setFilters({...requestedFilters,bu:"all",entity:"all",week:0,customer:"all",salesTeam:"all",scenario:"Sales + Prospect",salesType:"all"})}/>
         <div className="filter-field">
           <label htmlFor="region">{tr("filters.region")}</label>
           <select

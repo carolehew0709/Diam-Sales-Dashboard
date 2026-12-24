@@ -81,8 +81,8 @@ export function ImportPortal({
     }
   }
   useEffect(() => {
-    void load();
-  }, [publicationRevision, engineering]);
+    if(mode==="history") void load();
+  }, [publicationRevision, engineering, mode]);
   useEffect(() => {
     const controller = new AbortController();
     void fetch(`/api/import/status${kind}`, { signal: controller.signal })
@@ -189,7 +189,7 @@ export function ImportPortal({
         <div>
           <p className="panel-kicker">{tr("import.center")}</p>
           <h1>{tr("import.title")}</h1>
-          <p>{tr("review.steps")}</p>
+          <p>{tr(mode==="manual"?"ux.manual":mode==="history"?"ux.history":"review.steps")}</p>
         </div>
         <button className="apac-button" onClick={onClose}>
           {tr("common.backDashboard")}

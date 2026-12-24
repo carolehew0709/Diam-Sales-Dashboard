@@ -35,7 +35,7 @@ const periodCards = [
   ["invoices", "ytd", "salesOps.ytdInvoices"],
   ["invoices", "month", "salesOps.monthInvoices"],
 ] as const;
-const pageSize = 20;
+
 
 export function SalesOperationsWorkflow({
   data,
@@ -46,6 +46,7 @@ export function SalesOperationsWorkflow({
   const [stage, setStage] =
     useState<(typeof summaryStages)[number]>("shipments");
   const [weekChoice, setWeekChoice] = useState("");
+  const [opened,setOpened]=useState(false);
   const weekId = useId();
   const weeks = operationsReportingWeeks(data);
   const through =
@@ -209,7 +210,7 @@ export function SalesOperationsWorkflow({
         <SalesOperationsTrend data={data} stage="orders" through={through} />
         <SalesOperationsTrend data={data} stage="invoices" through={through} />
       </div>
-      <details className={`${styles.panel} ${ops.documentDetails}`}>
+      <details onToggle={e=>{if(e.currentTarget.open)setOpened(true)}} className={`${styles.panel} ${ops.documentDetails}`}>
         <summary>{tr("salesOps.workflowDocuments")}</summary>
         <div
           className={styles.segments}
@@ -227,12 +228,12 @@ export function SalesOperationsWorkflow({
             </button>
           ))}
         </div>
-        <WorkflowRegister
+        {opened && <WorkflowRegister
           key={`${stage}/${data.entities.join("+")}/${through}`}
           data={data}
           stage={stage}
           through={through}
-        />
+        />}
       </details>
     </>
   );
@@ -257,12 +258,6 @@ function WorkflowRegister({
   const [details, setDetails] = useState<OperationsWorkflowRecord[]>();
   const source = data.stages[stage];
   const period = operationsPeriods(data, stage, through).ytd;
-  const periodRows = source.records.filter(({ date, entity }) =>
-    period.coverage.some(
-      (item) =>
-        item.entity === entity && date >= item.from && date <= item.through,
-    ),
-  );
   const currencyName = (value: OperationsWorkflowRecord["currency"]) =>
     value ? opsCurrencyLabel[value] : "—";
   const nf = new Intl.NumberFormat(locale, {
@@ -271,51 +266,27 @@ function WorkflowRegister({
   });
   const money = (value: number | null) =>
     value === null ? "—" : nf.format(value);
-  const matches = periodRows.filter(
-    (row) =>
-      (!week || opsWeek(row.date) === week) &&
-      (!customer || row.customer === customer) &&
-      (!team || (row.team ?? "__unassigned") === team) &&
-      (!currency || (row.currency ?? "__no_amount") === currency) &&
-      [
-        row.document,
-        row.customer,
-        row.order ?? "",
-        row.originalOrder ?? "",
-        row.item ?? "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const count = operationsStageTotals(matches);
-  const groups = new Map<string, OperationsWorkflowRecord[]>();
-  for (const row of matches) {
-    const key = JSON.stringify(
-      stage === "shipments"
-        ? [row.entity, row.document, row.sourceRow]
-        : [row.entity, row.document, row.currency],
-    );
-    const prior = groups.get(key);
-    if (prior) prior.push(row);
-    else groups.set(key, [row]);
-  }
-  const rows = [...groups].sort(
-    ([, a], [, b]) =>
-      b[0].date.localeCompare(a[0].date) ||
-      a[0].document.localeCompare(b[0].document),
-  );
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const weeks = [...new Set(periodRows.map((row) => opsWeek(row.date)))]
-    .sort()
-    .reverse();
-  const customers = [...new Set(periodRows.map((row) => row.customer))].sort(
-    (a, b) => a.localeCompare(b, locale),
-  );
-  const teams = [
-    ...new Set(periodRows.map((row) => row.team ?? "__unassigned")),
-  ].sort();
-  const currencies = [...new Set(periodRows.map((row) => row.currency))];
+  const [retry,setRetry]=useState(0);
+  const params=new URLSearchParams({view:"workflow",register:stage,through,week,customer,team,currency,query,page:String(page),locale,entity:data.entities.length===1?data.entities[0]:"",version:data.version??""}).toString();
+  const [result,setResult]=useState<{key:string;data:ReturnType<typeof import("@/lib/operations-register").operationsRegister>}>();
+  const [error,setError]=useState<{key:string;status:number}>();
+  useEffect(()=>{
+   const ctrl=new AbortController();
+   setError(undefined);
+   const timer=setTimeout(async()=>{
+     try{
+       const response=await fetch("/api/sales-operations?"+params,{signal:ctrl.signal,cache:"no-store"});
+       if(!response.ok)throw response.status;
+       const payload=await response.json();
+       if(!payload.register)throw 409;
+       if(!ctrl.signal.aborted)setResult({key:params,data:payload.register});
+     }catch(e){if(!ctrl.signal.aborted)setError({key:params,status:Number(e)})}
+   },query?220:0);
+   return ()=>{clearTimeout(timer);ctrl.abort()};
+  },[params,retry,query]);
+  const {weeks=[],customers=[],teams=[],currencies=[]}=result?.data??{};
+  const current=result?.key===params?result.data:null;
+  const {rows=[],count,totalPages=1}=current??{};
   const missing = source.expected.filter(
     (entity) => !period.coverage.some((item) => item.entity === entity),
   );
@@ -420,6 +391,7 @@ function WorkflowRegister({
               />
             </label>
           </div>
+          {error?.key===params?<p role="alert">{error.status===409?tr("ux.recheck"):<>{tr("common.error")} <button className="apac-button" onClick={()=>setRetry(v=>v+1)}>{tr("common.retry")}</button></>}</p>:!count?<p role="status">{tr("ux.loading")}</p>:<>
           <p className={styles.note}>
             {tr("salesOps.workflowFiltered", { count: count.documents })}{" "}
             {count.kEUR !== null && `· ${money(count.kEUR)} kEUR`}
@@ -457,7 +429,7 @@ function WorkflowRegister({
               </thead>
               <tbody>
                 {rows
-                  .slice(page * pageSize, (page + 1) * pageSize)
+
                   .map(([key, entries]) => {
                     const row = entries[0];
                     const amount = operationsStageTotals(entries).kEUR;
@@ -533,6 +505,7 @@ function WorkflowRegister({
               </>
             )}
           </div>
+          </>}
           <details className={ops.sources}>
             <summary>{tr("salesOps.sources")}</summary>
             <ul>

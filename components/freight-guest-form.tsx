@@ -158,7 +158,7 @@ export function FreightGuestForm() {
               <Truck size={26} />
             </div>
             <h1>{tr("freight.guestTitle")}</h1>
-            <p>{tr("freight.guestIntro")}</p>
+            <p>{tr("freight.guestIntro")} {tr("ux.invite")}</p>
             <label className={styles.field}>
               {tr("freight.inviteCode")}
               <input

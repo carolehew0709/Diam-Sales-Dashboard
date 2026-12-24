@@ -5,7 +5,7 @@ import { orderCustomerKey } from "./sales-teams";
 import { customerSalesActuals } from "./customer-sales-ranking";
 
 export function customerAnalysisSelection(
-  state: Store,
+  state: Partial<Store>,
   user: User,
   filters: Filters,
   month?: string | null,
@@ -54,7 +54,7 @@ export function mixDetails(source: NonNullable<ReturnType<typeof customerAnalysi
 }
 
 export function customerAnalysisView(
-  state: Store,
+  state: Partial<Store>,
   user: User,
   filters: Filters,
   month?: string | null,

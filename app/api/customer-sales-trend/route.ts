@@ -8,7 +8,7 @@ import {
 import { filtersFrom, getDashboardSnapshot } from "@/lib/dashboard";
 import { weeklySourceReference } from "@/lib/fiscal-years";
 import { canAccessModule } from "@/lib/permissions";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       (month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))
     )
       throw new ApiError(400, "commercial.customerTrendError");
-    const state = await repository.read("sales");
+    const state = await readReport("dashboard", user);
     const revision = url.searchParams.get("revision");
     if (revision !== null && revision !== String(state.revision))
       throw new ApiError(409, "commercial.customerTrendError");

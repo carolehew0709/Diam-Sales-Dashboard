@@ -37,6 +37,18 @@ export function operationsWorkflowView(
   user?: User,
 ) {
   const allowedExecution = entities.includes("DDC") ? execution : undefined;
+  // Keep source precedence and document deduplication independent of access.
+  // Resolve repeated team labels once and omit out-of-scope rows before
+  // constructing presentation records or looking up shipment prices.
+  const labels = new Map<string, string | null | undefined>();
+  function visibleTeam(value: string | null | undefined) {
+    const key = value ?? "";
+    if (!labels.has(key)) {
+      const name = teamReportingName(key, mappings) || null;
+      labels.set(key, user?.salesTeamPermissions !== undefined && !canViewSalesTeam(user, name) ? undefined : name);
+    }
+    return labels.get(key);
+  }
   const baseSources = (kind: keyof OperationsWorkflowSources) => sources[kind]
     .filter((source) => !source.supplemental && entities.includes(source.entity))
     .sort((a, b) => b.asOf.localeCompare(a.asOf) || a.from.localeCompare(b.from));
@@ -99,10 +111,10 @@ export function operationsWorkflowView(
         asOf,
         ...(supplemental ? { supplemental } : {}),
       })),
-      records: records.map((row) => ({
-        ...row,
-        team: teamReportingName(row.team ?? undefined, mappings) || null,
-      })),
+      records: records.flatMap((row) => {
+        const team = visibleTeam(row.team);
+        return team === undefined ? [] : [{...row, team}];
+      }),
     };
   };
   const orders = documentStage(
@@ -149,6 +161,8 @@ export function operationsWorkflowView(
       const key = opsLineKey(row);
       const order = byOrderLine.get(key);
       if (!order || !coversDate(allowedExecution, row.date)) continue;
+      const team = visibleTeam(order.team);
+      if (team === undefined) continue;
       const price = isDehkOrder(order) ? byPrice.get(key) : undefined;
       shipments.records.push({
         entity: "DDC",
@@ -156,7 +170,7 @@ export function operationsWorkflowView(
         date: row.date,
         customer: order.customer,
         order: order.order,
-        team: teamReportingName(order.team ?? undefined, mappings) || null,
+        team,
         quantity: row.quantity,
         item: order.item,
         sourceRow: row.sourceRow,
@@ -167,13 +181,6 @@ export function operationsWorkflowView(
     }
   }
   const stages = { orders, shipments, invoices, receipts };
-  if (user?.salesTeamPermissions !== undefined) {
-    for (const stage of operationsStages) {
-      stages[stage].records = stages[stage].records.filter((row) =>
-        canViewSalesTeam(user, row.team),
-      );
-    }
-  }
   return {
     from,
     asOf,

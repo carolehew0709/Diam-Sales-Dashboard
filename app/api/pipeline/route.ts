@@ -1,3 +1,4 @@
+import { readReport } from "@/lib/report-reader";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { api, writeApi, ApiError, currentUser, sameOrigin } from "@/lib/auth";
 import { entities } from "@/lib/entities";
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
   return api(async () => {
     const user = await currentUser();
     if (!hasPipelineAccess(user)) throw new ApiError(403, "common.noAccess");
-    const state = await storage.read("pipeline");
+    const state = await readReport("pipeline", user);
     return {
       ok: true,
       data: pipelineForWeek(

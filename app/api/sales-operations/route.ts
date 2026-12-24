@@ -1,3 +1,4 @@
+import { readReport } from "@/lib/report-reader";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { ApiError, api, writeApi, currentUser, sameOrigin } from "@/lib/auth";
 import { entities } from "@/lib/entities";
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
       throw new ApiError(403, "common.noAccess");
     const teamRestricted = user.salesTeamPermissions !== undefined;
     if (teamRestricted && !wantsWorkflow) throw new ApiError(403, "common.noAccess");
-    const state = await storage.read(wantsWorkflow ? "operations" : "execution");
+    const state = wantsWorkflow ? await readReport("operations", user) : await storage.read("execution");
     const snapshot = canSeeDdc ? state.salesOperations : undefined;
     const publishable = storageStatus().writable && canPublish(user, ddc);
     const scopes: OperationsEntity[] = [];

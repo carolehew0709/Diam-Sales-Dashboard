@@ -30,7 +30,6 @@ import {
 import { useDataReveal } from "./use-data-reveal";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DepartmentWorkspace } from "@/components/department-workspace";
-import { SuppliersPortal } from "@/components/suppliers-portal";
 import { WorkspaceHome } from "@/components/workspace-home";
 import { PipelineApp } from "@/components/pipeline-app";
 import { SalesOperations } from "@/components/sales-operations";
@@ -38,9 +37,6 @@ import { ReceivablesApp } from "@/components/receivables-app";
 import { hasReceivablesAccess } from "@/lib/receivables";
 import { canAccessPage } from "@/lib/permissions";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
-import { EngineeringApp } from "@/components/engineering-app";
-import { ImportPortal } from "@/components/import-portal";
-import { AdminPanel } from "@/components/admin-panel";
 import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
 import { MonthlyTargetGraphic } from "@/components/monthly-target-graphic";
 import { SalesTeamWorkspace } from "@/components/sales-team-workspace";
@@ -78,6 +74,26 @@ import {
 import type { Dashboard, Metric } from "@/lib/dashboard";
 import type { Filters, User, Entity } from "@/lib/types";
 
+function LoadingModule() {
+  const { tr } = useI18n();
+  return <p role="status">{tr("auth.loading")}</p>;
+}
+const AdminPanel = dynamic(
+  () => import("@/components/admin-panel").then((module) => module.AdminPanel),
+  { loading: LoadingModule },
+);
+const ImportPortal = dynamic(
+  () => import("@/components/import-portal").then((module) => module.ImportPortal),
+  { loading: LoadingModule },
+);
+const SuppliersPortal = dynamic(
+  () => import("@/components/suppliers-portal").then((module) => module.SuppliersPortal),
+  { loading: LoadingModule },
+);
+const EngineeringApp = dynamic(
+  () => import("@/components/engineering-app").then((module) => module.EngineeringApp),
+  { loading: LoadingModule },
+);
 const QuotationApp = dynamic(() => import("@/components/quotation-app"));
 const FreightQuoteWorkspace = dynamic(() => import("@/components/freight-quote-workspace"));
 const LogisticsStatisticsWorkspace = dynamic(() => import("@/components/logistics-statistics-workspace"));

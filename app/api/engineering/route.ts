@@ -7,7 +7,7 @@ import {
   hasEngineeringImportAccess,
   isEngineeringTeamId,
 } from "@/lib/engineering-access";
-import { storage } from "@/lib/storage";
+import { readReport } from "@/lib/report-reader";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     );
     if (team !== null && (!isEngineeringTeamId(team) || !teams.includes(team)))
       throw new ApiError(403, "common.noAccess");
-    const state = await storage.read("engineering");
+    const state = await readReport("engineering", user, team);
     return {
       ok: true,
       teams,

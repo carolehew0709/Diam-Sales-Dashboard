@@ -1,6 +1,6 @@
 import { api, currentUser, ApiError } from "@/lib/auth";
 import { canAccessModule } from "@/lib/permissions";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 import { filtersFrom } from "@/lib/dashboard";
 import { customerAnalysisView } from "@/lib/customer-analysis";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return {
       ok: true,
       data: customerAnalysisView(
-        await repository.read("sales"),
+        await readReport("customers", user),
         user,
         filtersFrom(url),
         url.searchParams.get("month"),

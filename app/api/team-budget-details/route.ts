@@ -1,7 +1,7 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
 import { filtersFrom } from "@/lib/dashboard";
 import { canAccessModule } from "@/lib/permissions";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 import { teamBudgetDetails } from "@/lib/team-budget-details";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const filters = filtersFrom(url);
     if (filters.salesTeam === "all")
       throw new ApiError(400, "teamActual.detailUnavailable");
-    const state = await repository.read("sales");
+    const state = await readReport("dashboard", user);
     if (url.searchParams.get("revision") !== String(state.revision))
       throw new ApiError(409, "teamActual.detailRefresh");
     return { ok: true, data: teamBudgetDetails(state, user, filters) };

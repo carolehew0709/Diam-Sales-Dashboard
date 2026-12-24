@@ -1,6 +1,6 @@
 import { api, currentUser, ApiError } from "@/lib/auth";
 import { canAccessModule } from "@/lib/permissions";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 import { filtersFrom, getDashboardSnapshot } from "@/lib/dashboard";
 import { storageStatus } from "@/lib/storage";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return {
       ok: true,
       data: getDashboardSnapshot(
-        await repository.read("sales"),
+        await readReport("dashboard", user),
         user,
         filtersFrom(url),
         { includeHistory: url.searchParams.get("summary") !== "1" },

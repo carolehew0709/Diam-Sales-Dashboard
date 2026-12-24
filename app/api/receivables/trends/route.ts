@@ -1,5 +1,5 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 import { hasReceivablesAccess } from "@/lib/receivables";
 import { getReceivablesTrends } from "@/lib/receivables-trends";
 
@@ -15,7 +15,7 @@ export async function GET() {
       .slice(0, 10);
     return {
       ok: true,
-      data: getReceivablesTrends(await repository.read(), user, today),
+      data: getReceivablesTrends(await readReport("aging", user), user, today),
     };
   });
 }

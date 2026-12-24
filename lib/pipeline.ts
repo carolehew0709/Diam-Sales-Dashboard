@@ -126,14 +126,6 @@ export function pipelineForWeek(
   const allowed = new Set(scope.map((entity) => entity.id));
   const ordered = snapshots
     .filter((s) => allowed.has(s.entityId))
-    .map((snapshot) => user.salesTeamPermissions === undefined ? snapshot : {
-      ...snapshot,
-      sourceExceptions: undefined,
-      rows: snapshot.rows.flatMap((row) => {
-        const team = authorizedSalesTeam(user, row.team, mappings);
-        return team ? [{ ...row, team }] : [];
-      }),
-    })
     .sort((a, b) => b.asOf.localeCompare(a.asOf));
   const weeks = [...new Set(ordered.map((s) => weekStart(s.asOf)))];
   const week =
@@ -151,7 +143,17 @@ export function pipelineForWeek(
     );
     return earlier ? [earlier] : [];
   });
-  return { scope, weeks, week, current, previous };
+  // Only two periods are displayed. Classify their team rows after selecting snapshots.
+  const select = (snapshots: PipelineSnapshot[]) => snapshots
+    .map((snapshot) => user.salesTeamPermissions === undefined ? snapshot : {
+      ...snapshot,
+      sourceExceptions: undefined,
+      rows: snapshot.rows.flatMap((row) => {
+        const team = authorizedSalesTeam(user, row.team, mappings);
+        return team ? [{ ...row, team }] : [];
+      }),
+    });
+  return { scope, weeks, week, current: select(current), previous: select(previous) };
 }
 
 export type PipelineData = ReturnType<typeof pipelineForWeek>;

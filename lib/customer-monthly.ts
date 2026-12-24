@@ -7,7 +7,7 @@ import type { CustomerMonthlyDetails } from "./graphics-types";
 import type { Filters, Store, User } from "./types";
 
 export function customerMonthlyView(
-  state: Store,
+  state: Pick<Store, "customerAnalyses" | "approvedTeamBudgets">,
   user: User,
   filters: Filters,
 ) {

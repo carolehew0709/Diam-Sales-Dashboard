@@ -10,7 +10,7 @@ export type ApprovedTeamBudget = {
 };
 
 export function approvedTeamBudgetsForScope(
-  state: Store,
+  state: Pick<Store, "approvedTeamBudgets">,
   user: User,
   filters: Filters,
 ) {

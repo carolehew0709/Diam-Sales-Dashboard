@@ -1,7 +1,7 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
 import { canViewEngineeringTeam, engineeringTeamIds } from "@/lib/engineering-access";
 import { canExportData } from "@/lib/permissions";
-import { storage } from "@/lib/storage";
+import { readReport } from "@/lib/report-reader";
 import { isLocale, translate, type MessageKey } from "@/lib/i18n";
 import {
   businessDate,
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     if (filters.team && !canViewEngineeringTeam(user, filters.team)) {
       throw new ApiError(403, "common.noAccess");
     }
-    const state = await storage.read("engineering");
+    const state = await readReport("engineering", user, filters.team);
     const snapshots = (state.engineeringSnapshots ?? []).filter(
       (snapshot) => canViewEngineeringTeam(user, snapshot.teamId),
     );

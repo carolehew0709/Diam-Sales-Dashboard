@@ -1,5 +1,5 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
-import { repository } from "@/lib/repository";
+import { readReport } from "@/lib/report-reader";
 import {
   getReceivables,
   hasReceivablesAccess,
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (!hasReceivablesAccess(user))
       throw new ApiError(403, "Access to DEHK or DDC is required");
     const data = getReceivables(
-      await repository.read("sales"),
+      await readReport("receivables", user),
       user,
       receivablesFiltersFrom(new URL(request.url)),
     );

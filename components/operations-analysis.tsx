@@ -14,7 +14,9 @@ import css from "./operations-analysis.module.css";
 type Section = "goods-on-the-way" | "finished-goods" | "freight";
 export function OperationsAnalysis({ section }: { section: Section }) {
   const { tr, locale } = useI18n();
-  const [data, setData] = useState<Analysis[]>([]);
+  const [reports, setData] = useState<Analysis[]>([]);
+  const [entity, setEntity] = useState("");
+  const data = reports.filter((d) => !entity || d.report === entity);
   const [team, setTeam] = useState("");
   const [month, setMonth] = useState(0);
   const [status, setStatus] = useState<MessageKey | null>("ar.loadingShort");
@@ -51,7 +53,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
     ...new Set(data.flatMap((d) => d.series.map((m) => m.month))),
   ].sort((a, b) => b - a);
   const teams = [...new Set(data.flatMap((d) => d.teams))].sort();
-  const selected = month || months[0];
+  const selected = months.includes(month) ? month : months[0];
   const label = (k: string) => {
     const key = "opsAnalysis." + k;
     return isMessageKey(key) ? tr(key) : k;
@@ -98,8 +100,34 @@ export function OperationsAnalysis({ section }: { section: Section }) {
     <div className={common.workspace}>
       <header className={common.header}>
         <h1>{tr(`salesOps.section.${section}`)}</h1>
-        {months.length > 0 && (
+        {reports.some((d) => d.series.length > 0) && (
           <div className={css.filters}>
+            {section === "goods-on-the-way" && (
+              <label>
+                {tr("common.entity")}
+                <select
+                  value={entity}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    const target = reports.find((d) => d.report === id);
+                    setEntity(id);
+                    if (target && !target.teams.includes(team)) setTeam("");
+                    if (
+                      target &&
+                      !target.series.some((m) => m.month === selected)
+                    )
+                      setMonth(0);
+                  }}
+                >
+                  <option value="">{tr("filters.allBU")}</option>
+                  {reports.map((d) => (
+                    <option key={d.report} value={d.report}>
+                      {d.report === "transitDDC" ? "DDC" : "DEHK"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               {tr("team.label")}
               <select value={team} onChange={(e) => setTeam(e.target.value)}>

@@ -343,9 +343,11 @@ export function OperationsCharts({
                   cx = x(i) + (compare ? (j ? 67 : -67) : 0),
                   top = y(start + v),
                   height = Math.abs(y(start) - top);
-                const nearLine =
-                  p.line !== null && Math.abs(top - ly(p.line)) < 30;
-                const inside = nearLine && height > 42;
+                // Keep values above nearby line markers and their percentage labels.
+                const labelY =
+                  p.line !== null && Math.abs(top - ly(p.line)) < 34
+                    ? Math.min(top - 9, ly(p.line) - (risk ? 32 : 18))
+                    : top - 9;
                 return (
                   <g key={j}>
                     <rect
@@ -359,18 +361,10 @@ export function OperationsCharts({
                     {(!age || (height > 15 && stock)) && (
                       <text
                         x={cx}
-                        y={
-                          age
-                            ? top + height / 2 + 5
-                            : inside
-                              ? top + 36
-                              : nearLine
-                                ? top - 38
-                                : top - 9
-                        }
+                        y={age ? top + height / 2 + 5 : labelY}
                         fontSize={compare ? 18 : 14}
                         textAnchor="middle"
-                        fill={inside || (age && j === 0) ? "white" : "#232321"}
+                        fill={age && j === 0 ? "white" : "#232321"}
                       >
                         {num(v)}
                       </text>

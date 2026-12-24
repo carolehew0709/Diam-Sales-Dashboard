@@ -6,6 +6,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { CustomerMixDialog } from "./customer-mix-dialog";
 import { UpdateStatus } from "./update-status";
 import { useI18n } from "./i18n-provider";
 import { GraphicCard } from "./graphic-card";
@@ -579,14 +580,17 @@ function CustomerGraphicsView({
                 ))}
               </GraphicCard>
             ))}
-            {selectedMix && <dialog ref={dialog} onClose={()=>setMix("")} aria-label={groupLabel(mix)} style={{width:"min(740px,94vw)",maxHeight:"80vh",border:"1px solid #ded6c7",borderRadius:16,padding:24}}>
-              <div style={{display:"flex",justifyContent:"space-between"}}><h2>{groupLabel(mix)}</h2><button onClick={()=>dialog.current?.close()} aria-label={tr("mix.close")}>×</button></div>
-              <p>{monthLabel(analysis.month)} · kEUR</p>
-              <div style={{overflowX:"auto"}}><table className="bu-table"><thead><tr><th>{tr("common.customer")}</th><th>{priorLabel}</th><th>{currentLabel}</th><th>{tr("graphics.forecastYear",{year:analysis.priorYear})}</th><th>{columns[2]}</th></tr></thead>
-              <tbody>{selectedMix.customers.map(c=><tr key={c.name}><td>{c.name}</td><td>{detail(c.prior)}</td><td>{detail(c.current)}</td><td>—</td><td>—</td></tr>)}
-              <tr><th>{groupLabel(mix)}</th>{[1,3,-1,2].map(i=><th key={i}>{i<0?"—":detail(analysis.breakdown.find(r=>r.name===mix)?.values[i]??null)}</th>)}</tr></tbody></table></div>
-              <p>{tr(selectedMix.customers.length?"mix.note":"mix.empty")}</p>
-            </dialog>}
+            {selectedMix && (
+              <CustomerMixDialog
+                title={groupLabel(mix)}
+                period={monthLabel(analysis.month)}
+                priorYear={analysis.priorYear}
+                year={analysis.year}
+                totals={analysis.breakdown.find(r => r.name === mix)?.values}
+                customers={selectedMix.customers}
+                onClose={() => setMix("")}
+              />
+            )}
             {!isOverview && <><GraphicCard
               title={tr("graphics.customerPie")}
               context={context}

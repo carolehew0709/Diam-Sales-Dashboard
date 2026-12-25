@@ -49,6 +49,7 @@ test("Scope before aggregating, ranking or returning exceptions", () => {
     "",
   );
   assert.ok(!JSON.stringify(result).includes("Private"));
+  assert.deepEqual(result.series[0].sku[0].skuTeams, ["Lynn Team"]);
   assert.equal(result.series[0].total.value, 100);
   assert.equal(result.series[1].teams[0].previous, null);
   assert.equal(result.series[0].stats.risk, 100);
@@ -113,4 +114,20 @@ test("operations display scales source currency once and preserves absent amount
   assert.equal(operationsThousands(-75), -0.075);
   assert.equal(operationsThousands(0), 0);
   assert.equal(operationsThousands(null), null);
+});
+
+test("Top SKUs keep one row per SKU with distinct teams in the selected month and scope", () => {
+  const rows = [row, row, { ...row, team: "Elly Team" }, { ...row, month: 10, team: "Other" }];
+  const report = (team: string) => analyzeReport(
+    "stock",
+    { file: "test", sheet: "sheet", source: "test", year: 2026, rows },
+    {} as User,
+    team,
+  ).series[0].sku;
+  const all = report("");
+  assert.equal(all.length, 1);
+  assert.deepEqual(all[0].skuTeams, ["Elly Team", "Lynn Team"]);
+  assert.equal(all[0].stats.value, 300);
+  assert.deepEqual(report("Lynn Team")[0].skuTeams, ["Lynn Team"]);
+  assert.equal(report("Lynn Team")[0].stats.value, 200);
 });

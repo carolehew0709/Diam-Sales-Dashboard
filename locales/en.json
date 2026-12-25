@@ -2515,6 +2515,7 @@
   "opsAnalysis.warehouse": "Warehouse",
   "opsAnalysis.product": "Item",
   "opsAnalysis.slow": "Top 15 SKUs over 180 days",
+  "opsAnalysis.skuTeam": "Team",
   "opsAnalysis.stock": "Top 20 SKUs by value",
   "opsAnalysis.issues": "Flagged rows · first 100",
   "opsAnalysis.risk": "Over 180 days",

@@ -2515,6 +2515,7 @@
   "opsAnalysis.warehouse": "仓库",
   "opsAnalysis.product": "物料名称",
   "opsAnalysis.slow": "呆滞 SKU 前 15",
+  "opsAnalysis.skuTeam": "团队",
   "opsAnalysis.stock": "库存金额前 20 SKU",
   "opsAnalysis.issues": "异常明细 · 前 100 行",
   "opsAnalysis.risk": "超过 180 天",

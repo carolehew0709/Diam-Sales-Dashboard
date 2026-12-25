@@ -116,6 +116,9 @@ export function analyzeReport(
             label,
             name: part[0].name,
             brand: part[0].brand,
+            skuTeams: key === "sku"
+              ? [...new Set(part.map((r) => r.team.trim()))].sort()
+              : undefined,
             stats: measure(part),
             previous: sum(old.get(label) ?? [], "value"),
           }))

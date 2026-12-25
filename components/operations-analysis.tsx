@@ -442,6 +442,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                           ...[
                             "product",
                             "brand",
+                            ...(i === 0 ? ["skuTeam"] : []),
                             "amount",
                             "qty",
                             "risk",
@@ -452,6 +453,9 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                           r.label,
                           r.name,
                           r.brand,
+                          ...(i === 0
+                            ? [(r.skuTeams ?? []).map((name) => name ? translate(name) : label("unassigned")).join(" / ") || "—"]
+                            : []),
                           amount(r.stats.value),
                           fmt(r.stats.quantity),
                           amount(r.stats.risk),

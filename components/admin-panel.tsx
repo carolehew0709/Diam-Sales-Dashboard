@@ -1,4 +1,5 @@
 "use client";
+import { requestSignal } from "@/lib/request-signal";
 import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 import { useI18n } from "@/components/i18n-provider";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -147,7 +148,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
       }, {
         valid: body => body.ok === true && !!body.user,
         recover: async ({ recordId }) => {
-          const response = await fetch("/api/admin/users", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+          const response = await fetch("/api/admin/users", { cache: "no-store", signal: requestSignal(15000) });
           if (response.status === 401 && key !== "new")
             return Response.json({ ok: true, user: active, reauthenticate: true });
           if (!response.ok) return;

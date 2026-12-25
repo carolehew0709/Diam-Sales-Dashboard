@@ -50,6 +50,12 @@ The proxy is configured separately from the application release. Verify the effe
 
 ## Release verification
 
+### Browser sign-in smoke test
+
+Check both a new session and a signed-in reload. Include an isolated browser profile without AbortSignal.any and another without either static AbortSignal helper. The home page must still request GET /api/auth/session. A 401 should lead directly to the sign-in form. A dropped connection, incomplete response or gateway error allows one further session read within the original timeout budget. Persistent failures must show the retry screen without exposing dashboard data. Verify a single login POST and a successful report read after navigation. Test simulated failures only in an isolated environment.
+
+If a browser loads the layout but sends no session request, check client compatibility and request blocking before diagnosing account access. The same public IP can represent multiple devices.
+
 ### Automatic AWS releases
 
 `.github/workflows/ci.yml` validates main pushes and pull requests with Node 22, a lockfile install, npm audit, tests and a production build. Only successful **main push** runs for that exact workflow/commit authorize deployment. A newer failed or incomplete rerun blocks that commit. The workflow uses read-only repository permissions, no production secrets, and pinned first-party actions.

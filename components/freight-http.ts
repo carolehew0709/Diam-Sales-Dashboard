@@ -1,3 +1,4 @@
+import { requestSignal } from "@/lib/request-signal";
 import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 
 export async function freightRequest<T>(
@@ -16,7 +17,7 @@ export async function freightRequest<T>(
           ...(attempt ? { "X-Diam-Login": attempt } : {}),
         },
         body: JSON.stringify(input),
-        signal: session && !signal ? AbortSignal.timeout(20000) : signal,
+        signal: session && !signal ? requestSignal(20000) : signal,
       }
     : { cache: "no-store", signal };
   const guest = url.startsWith("/api/freight/guest/");
@@ -41,7 +42,7 @@ export async function freightRequest<T>(
               // The registration workspace reloads its own filtered page.
               if (key === "record" && recordId)
                 return Response.json({ committed: true });
-              const signal = AbortSignal.timeout(15000);
+              const signal = requestSignal(15000);
               const options: RequestInit = { cache: "no-store", signal };
               if (!guest && !recordId) return;
               if (action === "invite" || action === "rotate") {
@@ -103,7 +104,7 @@ export async function freightRequest<T>(
       const current = await fetch(url, {
         cache: "no-store",
         headers: { "X-Diam-Login": attempt },
-        signal: AbortSignal.timeout(12000),
+        signal: requestSignal(12000),
       }).catch(() => null);
       const data = current?.ok && (await current.json().catch(() => null));
       if (data?.quote) return data as T;
@@ -112,7 +113,7 @@ export async function freightRequest<T>(
     if (action === "sign-out") {
       const check = await fetch(url, {
         cache: "no-store",
-        signal: AbortSignal.timeout(12000),
+        signal: requestSignal(12000),
       }).catch(() => null);
       if (check?.status === 401) return { ok: true } as T;
     }

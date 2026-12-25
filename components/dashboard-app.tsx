@@ -1,4 +1,6 @@
 "use client";
+import { readSession } from "@/lib/client-session";
+import { requestSignal } from "@/lib/request-signal";
 import {ToTop} from "./ux-controls";
 import {RecentModules} from "./recent-modules";
 import { usePathname, useRouter } from "next/navigation";
@@ -899,15 +901,6 @@ const DashboardView = memo(function DashboardView({
     </>
   );
 });
-async function readSession(signal?: AbortSignal): Promise<User | null> {
-  const response = await fetch("/api/auth/session", { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(18000)]) : AbortSignal.timeout(18000) });
-  if (response.status === 401) return null;
-  if (!response.ok) throw new Error();
-  const result = await response.json();
-  if (!result.ok || !result.user) throw new Error();
-  return result.user;
-}
-
 export default function Home() {
   const { tr, display, locale } = useI18n();
   const pathname = usePathname();
@@ -1039,7 +1032,7 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
-        signal: AbortSignal.timeout(25000),
+        signal: requestSignal(25000),
       });
       const result = await response.json().catch(() => null);
       if (response.status === 401 && result?.error) {
@@ -1051,7 +1044,7 @@ export default function Home() {
       setPassword("");
     } catch {
       // Set-Cookie can arrive even when the response body is cut off.
-      const account = await readSession(AbortSignal.timeout(12000)).catch(() => null);
+      const account = await readSession(requestSignal(12000)).catch(() => null);
       if (account && account.email.toLowerCase() === email.trim().toLowerCase()) {
         setUser(account);
         setPassword("");
@@ -1065,7 +1058,7 @@ export default function Home() {
       const response = await fetch("/api/auth/login", { method: "DELETE" });
       if (!response.ok || !(await response.json()).ok) throw new Error();
     } catch {
-      if ((await readSession(AbortSignal.timeout(12000)).catch(() => undefined)) !== null) {
+      if ((await readSession(requestSignal(12000)).catch(() => undefined)) !== null) {
         throw new Error("account.signOutError");
       }
     }

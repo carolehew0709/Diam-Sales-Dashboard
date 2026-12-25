@@ -1,4 +1,5 @@
 "use client";
+import { requestSignal } from "@/lib/request-signal";
 import {useDraftGuard} from "./ux-controls";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -94,9 +95,8 @@ export default function QuotationApp() {
 
   useDraftGuard(dirty);
   const restoreDraft = useCallback(async (id: string, signal?: AbortSignal) => {
-    const timeout = AbortSignal.timeout(20000);
     const response = await fetch(`${draftEndpoint}?id=${encodeURIComponent(id)}`, {
-      cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store", signal: requestSignal(20000, signal),
     });
     if (!response.ok) throw new Error("Draft unavailable");
     const { draft: record } = await response.json() as { draft: QuotationDraft };
@@ -132,7 +132,7 @@ export default function QuotationApp() {
     void (async () => {
       try {
         const response = await fetch(draftEndpoint, {
-          cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+          cache: "no-store", signal: requestSignal(12000, signal),
         });
         if (!response.ok) throw new Error("Draft list unavailable");
         const { drafts: available, writable } = await response.json() as { drafts: QuotationDraftSummary[]; writable: boolean };
@@ -279,7 +279,7 @@ export default function QuotationApp() {
     form.set("state", serialized);
     if (pendingWorkbook.current) form.set("workbook", pendingWorkbook.current);
     try {
-      const response = await fetch(draftEndpoint, { method: "POST", body: form, signal: AbortSignal.timeout(45000) });
+      const response = await fetch(draftEndpoint, { method: "POST", body: form, signal: requestSignal(45000) });
       if (response.status === 409) {
         setNotice("quote.draftConflict");
         return;

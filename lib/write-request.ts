@@ -1,3 +1,4 @@
+import { requestSignal } from "./request-signal";
 // Only the status endpoint may be retried. Never replay a POST on a timeout.
 export class WriteInterrupted extends Error {}
 type Receipt = { committed: boolean; batchId?: string; recordId?: string };
@@ -24,7 +25,7 @@ export async function recoverBatch(
   if (engineering) query.set("kind", "engineering");
   const response = await fetch("/api/import/batches?" + query, {
     cache: "no-store",
-    signal: AbortSignal.timeout(20000),
+    signal: requestSignal(20000),
   });
   if (!response.ok) return;
   const result = await response.json();
@@ -46,7 +47,7 @@ async function lookup(url: string, id: string, timeout: number) {
   const response = await fetch(endpoint, {
     cache: "no-store",
     headers: { "X-Diam-Write": id },
-    signal: AbortSignal.timeout(timeout),
+    signal: requestSignal(timeout),
   });
   if (response.ok) {
     const body = await response.json();

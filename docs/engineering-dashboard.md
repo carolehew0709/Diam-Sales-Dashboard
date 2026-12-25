@@ -22,9 +22,14 @@ The demo workbook names and project detail tabs below identify seven Engineering
 
 The group sheet is 组项目状态 except FR, which uses 组看板分析. The personal sheets are 个人进度清单 in D3, 工程师个人项目清单 in FR and Sephora, 工程师个人进度 in SH Loreal, and 工程师个人进度清单 in the other three. All seven include 已完成 and the hidden 辅助表, 辅助表（工程师-邮箱）, and 看板数据源. EL-TR-Wade and Sephora also have a blank hidden Sheet1. These supporting sheets reconcile source results and supply no additional project or completion rows.
 
-The reviewer enters the report date. A1 and the dated G/N headers use `TODAY()` in the demo. They show the cached calculation date. Filename date and saved calculation date discrepancies need review. D3 and FENTY use the confirmed November 30 reporting period and retain the December 1 calculation date in the review.
+The reviewer enters the actual source data cutoff (`reportDate`). A1 and the dated G/N headers use `TODAY()` in the demo. They show the cached calculation date. The filename and calculation dates remain review evidence even if a later template save changed them. D3 and FENTY use the confirmed November 30 reporting period and retain the December 1 calculation date in the review.
+
+The header groups authorized Teams by cutoff and identifies unpublished Teams separately. The countdown date follows Singapore time. The Team comparison, project sources, scoped chart exports and CSV carry the published cutoff. Completion dates later than the cutoff are flagged for review in the summary and source rows. Both the recorded M status and literal R date remain intact.
 
 ## Import and calculation contract
+
+- The revised detail tab `项目进度明细（新版）` uses the same required header and unique visible sheet checks. Its filename identifies the Team. Photo columns follow their headers.
+- Native Excel in-cell pictures use the cell value metadata, local rich value structure and image relationship. Only unambiguous internal image references in recognized photo columns on attributable project rows are used. Ambiguous links remain in review.
 
 - The parser recognizes one visible project detail tab from its name and actual header row. It reads market, project type, weekly update, engineer, TD, VM, BOM, engineering stage, milestone, completion date and notes from labeled source cells. SH Loreal uses D for project type description and E/F for photos. The other six use D/E/F for photos. The email column and engineer directory are omitted from website data.
 - Keep every original detail row and its row number within the originating Team and snapshot. Repeated A identifiers retain their separate engineer, stage and photo assignments. A blank A may link to an earlier row through the original T value. A substantive row with no reliable link remains available for review and outside totals. Sephora row 53 is one such source gap. Workbook template filler formulas and derived summary tables do not create dashboard rows.

@@ -225,9 +225,10 @@ export async function parseEngineeringWorkbook(
     bookVBA: false,
   });
   const candidates = workbook.SheetNames.flatMap((name, index) => {
+    const normalized = name.normalize("NFKC").replace(/\s+/g, "");
     if (
       workbook.Workbook?.Sheets?.[index]?.Hidden ||
-      !name.normalize("NFKC").replace(/\s+/g, "").includes("项目明细")
+      (!normalized.includes("项目明细") && normalized !== "项目进度明细(新版)")
     )
       return [];
     const sheet = workbook.Sheets[name];
@@ -406,6 +407,8 @@ export async function parseEngineeringWorkbook(
         ? workbookDate(completionCell, date1904)
         : null;
     if (complete && !completedDate) rowReview.push("missingCompletionDate");
+    if (completedDate && completedDate > reportDate)
+      rowReview.push("completionAfterCutoff");
     const row: EngineeringRow = {
       id: `${snapshot.id}-${sourceRow}`,
       sourceRow,

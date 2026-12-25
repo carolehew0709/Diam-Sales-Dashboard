@@ -148,6 +148,91 @@ test("engineering photos keep exact in-cell and floating row ownership and revie
   assert.equal((await sharp(thumbnail).metadata()).width, 256);
 });
 
+test("Excel in-cell photos follow rich value bindings, typed fields and internal links in the exact source cell", async () => {
+  const png = (width: number) =>
+    sharp({
+      create: { width, height: 12, channels: 3, background: "navy" },
+    })
+      .png()
+      .toBuffer();
+  const richNamespace =
+    "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata";
+  const cell = (address: string, vm: number) =>
+    `<c r="${address}" t="e" vm="${vm}"><v>#VALUE!</v></c>`;
+  const bytes = archive({
+    "xl/workbook.xml": `<workbook xmlns="${worksheetNamespace}" xmlns:r="${relationshipsNamespace}"><sheets><sheet name="${sheetName}" r:id="detail"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": relationPart(
+      relation("detail", "worksheet", "worksheets/sheet2.xml"),
+      relation("metadata", "sheetMetadata", "metadata.xml"),
+      relation("values", "rdRichValue", "richData/values.xml"),
+      relation("schema", "rdRichValueStructure", "richData/structures.xml"),
+      relation("links", "richValueRel", "richData/links.xml"),
+    ),
+    "xl/worksheets/sheet2.xml": `<worksheet xmlns="${worksheetNamespace}"><sheetData>
+      <row r="4">${cell("D4", 1)}${cell("E4", 2)}</row>
+      <row r="5">${cell("D5", 1)}${cell("E5", 3)}</row>
+      <row r="6">${cell("D6", 4)}${cell("E6", 5)}</row>
+      <row r="7">${cell("D7", 6)}${cell("E7", 0)}</row>
+      <row r="8">${cell("D8", 1)}${cell("E9", 1)}</row>
+    </sheetData></worksheet>`,
+    "xl/metadata.xml": `<metadata xmlns="${worksheetNamespace}" xmlns:rd="${richNamespace}">
+      <metadataTypes><metadataType name="XLDAPR"/><metadataType name="XLRICHVALUE"/></metadataTypes>
+      <futureMetadata name="XLRICHVALUE">
+        ${[1, 0, 3, 2].map((i) => `<bk><extLst><ext><rd:rvb i="${i}"/></ext></extLst></bk>`).join("")}
+      </futureMetadata>
+      <valueMetadata>
+        <bk><rc t="2" v="2"/></bk><bk><rc t="2" v="0"/></bk>
+        <bk><rc t="1" v="2"/></bk><bk><rc t="2" v="1"/></bk>
+        <bk><rc t="2" v="3"/></bk><bk><rc t="2" v="2"/><rc t="2" v="0"/></bk>
+      </valueMetadata>
+    </metadata>`,
+    "xl/richData/structures.xml": `<rvStructures xmlns="${richNamespace}">
+      <s t="_other"><k n="_rvRel:LocalImageIdentifier" t="i"/></s>
+      <s t="_localImage"><k n="CalcOrigin" t="i"/><k n="_rvRel:LocalImageIdentifier" t="i"/></s>
+    </rvStructures>`,
+    "xl/richData/values.xml": `<rvData xmlns="${richNamespace}">
+      <rv s="0"><v>1</v></rv><rv s="1"><v>2</v><v>1</v></rv>
+      <rv s="1"><v>1</v><v>0</v></rv><rv s="1"><v>1</v><v>2</v></rv>
+    </rvData>`,
+    "xl/richData/links.xml": `<richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" xmlns:r="${relationshipsNamespace}">
+      <rel r:id="external"/><rel r:id="second"/><rel r:id="first"/>
+    </richValueRels>`,
+    "xl/richData/_rels/links.xml.rels": relationPart(
+      relation("first", "image", "../media/red.png"),
+      relation("second", "image", "../media/blue.png"),
+      relation("external", "image", "../media/red.png", true),
+    ),
+    "xl/media/red.png": await png(12),
+    "xl/media/blue.png": await png(20),
+  });
+  const { photos, reviews } = await extractEngineeringPhotos(
+    bytes,
+    sheetName,
+    [4, 5],
+    new Set([4, 5, 6, 7, 9]),
+  );
+  assert.deepEqual(
+    photos.map(({ cell, row, kind }) => [cell, row, kind]),
+    [
+      ["D4", 4, "inline"],
+      ["E4", 4, "inline"],
+      ["D5", 5, "inline"],
+    ],
+  );
+  assert.equal((await sharp(photos[0].bytes).metadata()).width, 12);
+  assert.equal((await sharp(photos[1].bytes).metadata()).width, 20);
+  assert.equal(photos[0].id, photos[2].id);
+  assert.deepEqual(reviews, [
+    { cell: "E5", reason: "unreadable" }, // Non-rich metadata type.
+    { cell: "D6", reason: "unreadable" }, // Non-image rich value.
+    { cell: "E6", reason: "unreadable" }, // External target.
+    { cell: "D7", reason: "unreadable" }, // Conflicting bindings.
+    { cell: "E7", reason: "unreadable" }, // Invalid metadata index.
+    { cell: "D8", reason: "unassigned" }, // No attributable project.
+    { cell: "E9", reason: "unassigned" }, // Contradictory row evidence.
+  ]);
+});
+
 test("engineering workbook preflight rejects invalid archives and mismatched or excessive declared inflation", () => {
   assert.throws(
     () =>

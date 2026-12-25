@@ -10,7 +10,10 @@ const sampleDirectory = process.env.DIAM_ENGINEERING_SAMPLE_DIR;
 const dateSerial = (day: string) =>
   (Date.parse(day) - Date.parse("1899-12-30")) / 86_400_000;
 
-function workbook() {
+function workbook(
+  detailName = "SH欧莱雅工程组项目明细（11月）",
+  configure?: (book: XLSX.WorkBook, sheet: XLSX.WorkSheet) => void,
+) {
   const book = XLSX.utils.book_new();
   const sheet = XLSX.utils.aoa_to_sheet([
     ["Team项目进度管理简报-12/01"],
@@ -155,12 +158,13 @@ function workbook() {
     z: "yyyy/mm/dd",
     f: 'IF(M6="已完成",IF(R6="",TODAY(),R6),"")',
   };
-  XLSX.utils.book_append_sheet(book, sheet, "SH欧莱雅工程组项目明细（11月）");
+  XLSX.utils.book_append_sheet(book, sheet, detailName);
   XLSX.utils.book_append_sheet(
     book,
     XLSX.utils.aoa_to_sheet([["Independent counts only"], ["P-3"]]),
     "已完成",
   );
+  configure?.(book, sheet);
   return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
 
@@ -199,6 +203,86 @@ test("Engineering detail retains duplicate row assignments, follows T and reject
     findings.some((finding) => finding.code === "engineeringPeriodMismatch"),
   );
   assert.ok(!JSON.stringify(snapshot).includes("@example.invalid"));
+});
+
+test("Engineering recognizes the revised SH Loreal detail tab independently of the template date", async () => {
+  const name = "项目进度明细（新版）";
+  const fileName = "SH Loreal template 20261225.xlsx";
+  const bytes = workbook(name, (_, sheet) => {
+    sheet.D3.v = "项目照片1";
+    sheet.E3.v = "项目照片2";
+    sheet.F3.v = "项目照片3";
+    delete sheet.D4;
+    sheet.A1.v = "Team项目进度管理简报-12/25";
+    sheet.G3.v = "每周重点更新12/25";
+    sheet.N3.v = "完成倒计时\n（含加工）12/25";
+  });
+  const { snapshot, findings } = await parseEngineeringWorkbook(
+    bytes,
+    fileName,
+    "sh-loreal",
+    "2026-12-21",
+  );
+  assert.ok(!findings.some(({ severity }) => severity === "error"));
+  assert.equal(snapshot.sheet, name);
+  assert.equal(snapshot.fileName, fileName);
+  assert.equal(snapshot.rows.length, 5);
+  assert.equal(snapshot.rows[0].typeDescription, null);
+  assert.equal(snapshot.rows[2].parentSourceRow, 5);
+  assert.equal(snapshot.reportDate, "2026-12-21");
+  assert.equal(snapshot.calculatedDate, "2026-12-25");
+  assert.deepEqual(
+    findings.find(({ code }) => code === "engineeringPeriodMismatch")?.params,
+    {
+      reportDate: "2026-12-21",
+      fileDate: "2026-12-25",
+      calculatedDate: "2026-12-25",
+    },
+  );
+});
+
+test("Engineering still requires a unique visible detail tab with complete headers", async () => {
+  const name = "项目进度明细（新版）";
+  for (const bytes of [
+    workbook(name + "备份"),
+    workbook(name, (book) => XLSX.utils.book_set_sheet_visibility(book, 0, 1)),
+    workbook(name, (_, sheet) => {
+      delete sheet.M3;
+    }),
+    workbook(name, (book, sheet) => {
+      XLSX.utils.book_append_sheet(book, sheet, "SH欧莱雅工程组项目明细");
+    }),
+  ]) {
+    const { snapshot, findings } = await parseEngineeringWorkbook(
+      bytes,
+      "SH Loreal sample.xlsx",
+      "sh-loreal",
+      "2026-12-21",
+    );
+    assert.equal(findings[0]?.code, "engineeringDetailTemplate");
+    assert.equal(findings[0]?.severity, "error");
+    assert.deepEqual(snapshot.rows, []);
+  }
+});
+
+test("Engineering flags only reliable completions after the cutoff and preserves the source stage and date", async () => {
+  const bytes = workbook();
+  for (const cutoff of ["2026-11-24", "2026-11-25", "2026-11-26"]) {
+    const { snapshot } = await parseEngineeringWorkbook(
+      bytes,
+      "SH Loreal sample.xlsx",
+      "sh-loreal",
+      cutoff,
+    );
+    const [, completed, linked] = snapshot.rows;
+    assert.equal(completed.stage, "已完成");
+    assert.equal(completed.completedDate, "2026-11-25");
+    assert.equal(
+      completed.review.includes("completionAfterCutoff"),
+      cutoff === "2026-11-24",
+    );
+    assert.deepEqual(linked.review, ["missingCompletionDate"]);
+  }
 });
 
 test("Engineering review uses the rightmost valid filename date alongside the selected report date", async () => {

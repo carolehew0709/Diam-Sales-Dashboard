@@ -57,6 +57,23 @@ export type EngineeringSnapshot = {
   publishedAt?: string;
 };
 
+// The management summary covers all authorized Teams, even during a drilldown.
+// An unpublished Team must never inherit another Team's cutoff.
+export function engineeringSourcePeriods(
+  teams: readonly EngineeringTeamId[],
+  snapshots: readonly Pick<EngineeringSnapshot, "teamId" | "reportDate">[],
+) {
+  const groups = new Map<string | null, EngineeringTeamId[]>();
+  for (const team of teams) {
+    const date =
+      snapshots.find((entry) => entry.teamId === team)?.reportDate ?? null;
+    const members = groups.get(date) ?? [];
+    members.push(team);
+    groups.set(date, members);
+  }
+  return Array.from(groups, ([date, members]) => ({ date, members }));
+}
+
 export function hasPublishedEngineeringPhoto(
   snapshots: readonly EngineeringSnapshot[],
   teamId: EngineeringTeamId,

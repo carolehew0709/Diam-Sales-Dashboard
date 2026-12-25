@@ -108,13 +108,20 @@ function relationships(bytes: Buffer, part: string) {
   return mapped;
 }
 
-function mediaPart(node: XmlNode, rels: ReturnType<typeof relationships>) {
-  const blip = child(child(node, "blipFill"), "blip");
-  const media = rels.get(relationshipAttribute(blip, "embed") ?? "");
+function localImagePart(
+  rels: ReturnType<typeof relationships>,
+  id: string | undefined,
+) {
+  const media = rels.get(id ?? "");
   return media?.type === "image" &&
     /^xl\/media\/.+\.(png|jpe?g)$/i.test(media.target ?? "")
     ? media.target
     : null;
+}
+
+function mediaPart(node: XmlNode, rels: ReturnType<typeof relationships>) {
+  const blip = child(child(node, "blipFill"), "blip");
+  return localImagePart(rels, relationshipAttribute(blip, "embed"));
 }
 
 function workbookSheet(bytes: Buffer, name: string) {
@@ -132,7 +139,7 @@ function workbookSheet(bytes: Buffer, name: string) {
     throw new Error(
       "Engineering detail sheet could not be located in workbook",
     );
-  return { sheet: sheet.target, cellImages: cellImages?.target ?? null };
+  return { sheet: sheet.target, cellImages: cellImages?.target ?? null, rels };
 }
 
 function inlineMedia(bytes: Buffer, part: string | null) {
@@ -171,8 +178,86 @@ function coordinates(cell: string) {
 }
 
 function nonnegativeInteger(value: string | undefined) {
-  const integer = value?.trim() ? Number(value) : NaN;
-  return Number.isSafeInteger(integer) && integer >= 0 ? integer : null;
+  if (!value || !/^\d+$/.test(value.trim())) return null;
+  const integer = Number(value);
+  return Number.isSafeInteger(integer) ? integer : null;
+}
+
+function children(node: XmlNode | undefined | null, name: string) {
+  return node?.children.filter((entry) => entry.tag.local === name) ?? [];
+}
+
+function only<T>(items: T[]) {
+  return items.length === 1 ? items[0] : undefined;
+}
+
+// Excel's in-cell pictures are rich values. The cell's vm and the record's t
+// are one-based. All the subsequent indexes are zero-based and can be reordered.
+function richImageMedia(bytes: Buffer, rels: ReturnType<typeof relationships>) {
+  const parts = Array.from(rels.values());
+  const target = (type: string) =>
+    only(parts.filter((part) => part.type === type))?.target;
+  const metadataPart = target("sheetMetadata");
+  const valuesPart = target("rdRichValue");
+  const structuresPart = target("rdRichValueStructure");
+  const linksPart = target("richValueRel");
+  const media = new Map<number, string>();
+  if (!metadataPart || !valuesPart || !structuresPart || !linksPart)
+    return media;
+
+  const metadata = partXml(bytes, metadataPart);
+  const types = children(child(metadata, "metadataTypes"), "metadataType");
+  const rich = only(
+    children(metadata, "futureMetadata").filter(
+      (entry) => attribute(entry, "name") === "XLRICHVALUE",
+    ),
+  );
+  if (!rich) return media;
+  const links = children(partXml(bytes, linksPart), "rel");
+  const images = relationships(bytes, linksPart);
+  const imageFields = children(partXml(bytes, structuresPart), "s").map(
+    (structure) => {
+      if (attribute(structure, "t") !== "_localImage") return undefined;
+      const keys = children(structure, "k");
+      const key = only(
+        keys.filter(
+          (field) => attribute(field, "n") === "_rvRel:LocalImageIdentifier",
+        ),
+      );
+      return key && attribute(key, "t") === "i" ? keys.indexOf(key) : undefined;
+    },
+  );
+  const values = children(partXml(bytes, valuesPart), "rv").map((value) => {
+    const structure = nonnegativeInteger(attribute(value, "s"));
+    const field = structure !== null ? imageFields[structure] : undefined;
+    if (field === undefined) return null;
+    const index = nonnegativeInteger(children(value, "v")[field]?.text);
+    if (index === null) return null;
+    return localImagePart(images, relationshipAttribute(links[index], "id"));
+  });
+  const bindings = children(rich, "bk").map((block) => {
+    const binding = only(
+      children(child(block, "extLst"), "ext").flatMap((ext) =>
+        children(ext, "rvb"),
+      ),
+    );
+    const index = nonnegativeInteger(attribute(binding, "i"));
+    return index === null ? null : values[index];
+  });
+  children(child(metadata, "valueMetadata"), "bk").forEach((block, i) => {
+    const record = only(
+      children(block, "rc").filter((entry) => {
+        const type = nonnegativeInteger(attribute(entry, "t"));
+        return (
+          type !== null && attribute(types[type - 1], "name") === "XLRICHVALUE"
+        );
+      }),
+    );
+    const index = nonnegativeInteger(attribute(record, "v"));
+    const part = index === null ? null : bindings[index];
+    if (part) media.set(i + 1, part);
+  });
+  return media;
 }
 
 function marker(node: XmlNode | undefined) {
@@ -265,10 +350,15 @@ export async function extractEngineeringPhotos(
   photoColumns: readonly number[],
   rows: ReadonlySet<number>,
 ) {
-  const { sheet, cellImages } = workbookSheet(bytes, sheetName);
+  const {
+    sheet,
+    cellImages,
+    rels: workbookRels,
+  } = workbookSheet(bytes, sheetName);
   const root = partXml(bytes, sheet);
   if (!root) throw new Error("Engineering detail sheet could not be read");
   const inline = inlineMedia(bytes, cellImages);
+  const richImages = richImageMedia(bytes, workbookRels);
   const rels = relationships(bytes, sheet);
   const columns = new Set(photoColumns);
   const candidates: PhotoCandidate[] = [];
@@ -290,15 +380,16 @@ export async function extractEngineeringPhotos(
       const cell = attribute(source, "r") ?? null;
       const position = cell ? coordinates(cell) : null;
       const isInline = /(?:^|[._])DISPIMG\s*\(/i.test(formula);
-      const hasImageMetadata = attribute(source, "vm") !== undefined;
+      const vm = attribute(source, "vm");
       if (
         !isInline &&
-        !(hasImageMetadata && position && columns.has(position.col))
+        !(vm !== undefined && position && columns.has(position.col))
       )
         continue;
       if (
         !cell ||
         !position ||
+        position.row !== row ||
         !columns.has(position.col) ||
         !rows.has(position.row)
       ) {
@@ -307,7 +398,12 @@ export async function extractEngineeringPhotos(
       }
       const imageName =
         /(?:^|[._])DISPIMG\s*\(\s*"([^"\r\n]+)"\s*(?:,|\))/i.exec(formula)?.[1];
-      const part = imageName && inline.get(imageName);
+      const richPart = richImages.get(nonnegativeInteger(vm) ?? 0);
+      const part = isInline ? imageName && inline.get(imageName) : richPart;
+      if (isInline && richPart && part !== richPart) {
+        reviews.push({ cell, reason: "ambiguous" });
+        continue;
+      }
       if (part)
         candidates.push({ row: position.row, cell, kind: "inline", part });
       else reviews.push({ cell, reason: "unreadable" });

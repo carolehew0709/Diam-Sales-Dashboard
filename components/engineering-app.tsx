@@ -36,6 +36,7 @@ import {
   engineeringEngineer,
   engineeringFilterQuery,
   engineeringItems,
+  engineeringSourcePeriods,
   engineeringStage,
   engineeringStatuses,
   engineeringTeams,
@@ -165,6 +166,18 @@ export function EngineeringApp() {
     [dashboard],
   );
   const teams = dashboard?.teams ?? [];
+  const sourcePeriods = engineeringSourcePeriods(
+    teams,
+    dashboard?.snapshots ?? [],
+  );
+  const lateCompletions = (dashboard?.snapshots ?? [])
+    .map((snapshot) => ({
+      team: snapshot.teamId,
+      count: snapshot.rows.filter((row) =>
+        row.review.includes("completionAfterCutoff"),
+      ).length,
+    }))
+    .filter(({ count }) => count > 0);
   const primary = useMemo(
     () => filterEngineeringItems(items, defaultFilters),
     [items],
@@ -236,23 +249,25 @@ export function EngineeringApp() {
     reveal(list);
   }
 
-  function label(metric: EngineeringMetric): string {
+  function label(metric: EngineeringMetric, translate = tr): string {
     if (
       metric.by === "engineer" ||
       metric.by === "engineerCompleted" ||
       metric.by === "engineerRemaining"
     ) {
-      const name = engineerNames.get(metric.value) ?? metric.value;
+      const name = metric.value
+        ? (engineerNames.get(metric.value) ?? metric.value)
+        : translate("engineering.unassigned");
       if (metric.by === "engineer") return name;
       const series =
         metric.by === "engineerCompleted"
           ? "engineering.completed"
           : "engineering.inProgress";
-      return `${name} · ${tr(series)}`;
+      return `${name} · ${translate(series)}`;
     }
     if (metric.by === "stage")
-      return metric.value || tr("engineering.stageMissing");
-    return tr(engineeringLabel(metric.value));
+      return metric.value || translate("engineering.stageMissing");
+    return translate(engineeringLabel(metric.value));
   }
 
   function countBars(
@@ -318,23 +333,39 @@ export function EngineeringApp() {
         primary.filter(({ snapshot }) => snapshot.teamId === teamId).length,
     ),
   );
-  const chartContext = [
-    inTeam || tr("engineering.allTeams"),
-    filters.engineer !== undefined
-      ? engineerNames.get(filters.engineer)
-      : undefined,
-    dashboard
-      ? `${tr("engineering.businessDate")} ${dashboard.businessDate}`
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const chartReportDates = (dashboard?.snapshots ?? [])
-    .filter(({ teamId }) => !filters.team || filters.team === teamId)
-    .map(
+  const chartSources = (dashboard?.snapshots ?? []).filter(
+    ({ teamId }) => !filters.team || filters.team === teamId,
+  );
+  function chartCaption(translate: typeof tr) {
+    const commonDate =
+      filters.team || sourcePeriods.length === 1
+        ? chartSources[0]?.reportDate
+        : undefined;
+    const context = [
+      inTeam || translate("engineering.allTeams"),
+      filters.engineer !== undefined
+        ? label({ by: "engineer", value: filters.engineer }, translate)
+        : undefined,
+      commonDate
+        ? `${translate("engineering.reportDate")} ${commonDate}`
+        : translate("engineering.mixedCutoffs"),
+      dashboard &&
+        `${translate("engineering.businessDate")} ${dashboard.businessDate}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const reportDates = chartSources.map(
       ({ teamId, reportDate }) => `${engineeringTeams[teamId]} ${reportDate}`,
     );
-  const chartNote = `${tr("engineering.reportDate")} · ${chartReportDates.join(" / ")}. ${tr("engineering.countBasis")}`;
+    const note = [
+      !commonDate &&
+        `${translate("engineering.reportDate")} · ${reportDates.join(" / ")}`,
+      translate("engineering.countBasis"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return { context, note };
+  }
   const exportQuery = engineeringFilterQuery(filters);
   exportQuery.set("locale", locale);
   if (dashboard) {
@@ -354,10 +385,31 @@ export function EngineeringApp() {
           <h1>{tr("departments.engineeringDashboard")}</h1>
           {dashboard && (
             <p className={styles.headerMeta}>
+              {sourcePeriods.map(({ date, members }) => (
+                <span className="graphics-period" key={date ?? "unpublished"}>
+                  <CalendarDays size={14} aria-hidden="true" />
+                  {tr("engineering.reportDate")}{" "}
+                  {date ? (
+                    <time dateTime={date}>{date}</time>
+                  ) : (
+                    tr("engineering.noPublication")
+                  )}
+                  {sourcePeriods.length > 1 && (
+                    <span>
+                      ·{" "}
+                      {members
+                        .map((team) => engineeringTeams[team])
+                        .join(" / ")}
+                    </span>
+                  )}
+                </span>
+              ))}
               <span className="graphics-period">
-                <CalendarDays size={14} aria-hidden="true" />
                 {tr("engineering.businessDate")}{" "}
-                <time>{dashboard.businessDate}</time> · {engineeringTimezone}
+                <time dateTime={dashboard.businessDate}>
+                  {dashboard.businessDate}
+                </time>{" "}
+                · {engineeringTimezone}
               </span>
             </p>
           )}
@@ -400,6 +452,14 @@ export function EngineeringApp() {
                   {tr("engineering.managementSummary")}
                 </h2>
                 <p>{tr("engineering.countBasis")}</p>
+                {lateCompletions.map(({ team, count }) => (
+                  <p key={team} className={styles.cutoffReview}>
+                    {tr("engineering.cutoffReview", {
+                      team: engineeringTeams[team],
+                      count,
+                    })}
+                  </p>
+                ))}
               </div>
               {teams.length > 1 && (
                 <button
@@ -693,7 +753,7 @@ export function EngineeringApp() {
                       ? `${inTeam} · ${tr("engineering.overview")}`
                       : tr(engineeringLabel(`view.${filters.view}`))}
                   </h2>
-                  {scope.length > 0 && <p>{chartContext}</p>}
+                  {scope.length > 0 && <p>{chartCaption(tr).context}</p>}
                 </div>
               </div>
               {showCharts && scope.length > 0 && (
@@ -711,8 +771,8 @@ export function EngineeringApp() {
                       : undefined
                   }
                   active={filters.metric}
-                  context={chartContext}
-                  note={chartNote}
+                  caption={chartCaption}
+                  label={label}
                   onChoose={drill}
                 />
               )}

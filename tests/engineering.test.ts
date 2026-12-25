@@ -6,6 +6,7 @@ import {
   engineeringEngineer,
   engineeringFilterQuery,
   engineeringItems,
+  engineeringSourcePeriods,
   filterEngineeringItems,
   isEngineeringDate,
   parseEngineeringFilters,
@@ -14,6 +15,23 @@ import {
 } from "../lib/engineering";
 
 const asOf = "2026-11-30";
+test("source cutoffs group authorized teams and distinguish unpublished or mixed periods", () => {
+  const input = [
+    { teamId: "fr", reportDate: "2026-12-21" },
+    { teamId: "d3", reportDate: "2026-12-21" },
+    { teamId: "lvmh", reportDate: "2026-12-14" },
+  ] as const;
+  assert.deepEqual(engineeringSourcePeriods(["d3", "fr"], input), [
+    { date: "2026-12-21", members: ["d3", "fr"] },
+  ]);
+  assert.deepEqual(engineeringSourcePeriods(["fr", "lvmh", "fenty"], input), [
+    { date: "2026-12-21", members: ["fr"] },
+    { date: "2026-12-14", members: ["lvmh"] },
+    { date: null, members: ["fenty"] },
+  ]);
+  assert.deepEqual(engineeringSourcePeriods([], input), []);
+});
+
 const row = (fields: Partial<EngineeringRow> = {}): EngineeringRow => ({
   id: "row-1",
   sourceRow: 4,

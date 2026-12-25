@@ -426,7 +426,10 @@ function EngineeringDonut({
   );
 }
 
-type ChartSetProps = Omit<ChartProps, "title" | "bars"> & {
+type Translate = ReturnType<typeof useI18n>["tr"];
+type ChartSetProps = Pick<ChartProps, "active" | "onChoose"> & {
+  caption: (tr: Translate) => Pick<ChartProps, "context" | "note">;
+  label: (metric: EngineeringMetric, tr: Translate) => string;
   stages: EngineeringBar[];
   statuses: EngineeringBar[];
   countdown?: EngineeringBar[];
@@ -440,16 +443,24 @@ export function EngineeringChartSet({
   countdown,
   workload,
   register = true,
-  ...props
+  caption,
+  label,
+  ...interaction
 }: ChartSetProps) {
   const { tr } = useI18n();
+  const props = { ...interaction, ...caption(tr) };
+  // The workbook can render in a different language from the live dashboard.
+  const localized = (bars: EngineeringBar[]) =>
+    bars.map((bar) => ({ ...bar, label: label(bar.metric, tr) }));
   const root = useRef<HTMLDivElement>(null);
   useWorkbookGroup(
     root,
     register
       ? () => (
           <EngineeringChartSet
-            {...props}
+            {...interaction}
+            caption={caption}
+            label={label}
             stages={stages}
             statuses={statuses}
             countdown={countdown}
@@ -459,6 +470,12 @@ export function EngineeringChartSet({
         )
       : null,
   );
+  if (!register) {
+    stages = localized(stages);
+    statuses = localized(statuses);
+    countdown = countdown && localized(countdown);
+    workload = workload && localized(workload);
+  }
   return (
     <div className={styles.chartGrid} ref={root}>
       <SalesChartPresentation.Provider value>

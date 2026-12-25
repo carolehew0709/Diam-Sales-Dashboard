@@ -47,8 +47,19 @@
 
 .headerMeta > span {
   display: inline-flex;
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
+}
+
+.headerMeta time {
+  font-weight: 700;
+}
+
+.panelHeader p.cutoffReview {
+  color: var(--gold-strong);
 }
 
 .header p,
@@ -320,6 +331,7 @@ button.stat:hover,
 .teamTable th,
 .teamTable td {
   padding-block: 7px;
+  white-space: nowrap;
 }
 
 .teamTable .textButton {

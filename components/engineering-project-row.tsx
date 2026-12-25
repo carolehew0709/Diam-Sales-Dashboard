@@ -227,6 +227,7 @@ export function ProjectRow({
         <div className={styles.copy}>{row.notes ?? "—"}</div>
       </ProjectCell>
       <ProjectCell className={styles.source} label={tr("engineering.source")}>
+        {tr("engineering.reportDate")}{" "}
         <time dateTime={snapshot.reportDate}>{snapshot.reportDate}</time>
         <small>{snapshot.fileName}</small>
         <small>

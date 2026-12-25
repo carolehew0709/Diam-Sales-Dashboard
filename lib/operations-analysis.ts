@@ -196,3 +196,13 @@ export function periodShare(
 export function operationsThousands(value: number | null) {
   return value === null ? null : value / 1000;
 }
+
+/** Display precision only. Money and unit prices here are already in kRMB. */
+export function formatStockValue(locale: string, field: "amount" | "price" | "days", value: number | null) {
+  if (value == null) return "—";
+  const digits = { amount: 1, price: 2, days: 0 }[field];
+  return value.toLocaleString(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}

@@ -2,7 +2,7 @@
 import { GraphicCard } from "./graphic-card";
 import { ChartMark } from "./chart-interaction";
 import { integerAxis } from "@/lib/chart-axis";
-import { composition, operationsThousands as money, type Analysis } from "@/lib/operations-analysis";
+import { formatStockValue, composition, operationsThousands as money, type Analysis } from "@/lib/operations-analysis";
 import { useI18n } from "./i18n-provider";
 import css from "./operations-analysis.module.css";
 const brandColors = [
@@ -41,6 +41,7 @@ export function OperationsCharts({
     v == null
       ? "—"
       : v.toLocaleString(locale, { maximumFractionDigits: digits });
+  const amount = (v: Value) => formatStockValue(locale, "amount", v);
   const source = d.file + " · " + d.sheet;
   const context = [
     freight ? "DDC + DEHK" : hk ? "DEHK" : "DDC",
@@ -125,7 +126,7 @@ export function OperationsCharts({
                   data={{
                     title: name,
                     rows: [
-                      { label: unit, value: num(money(value), 2) },
+                      { label: unit, value: stock ? amount(money(value)) : num(money(value), 2) },
                       {
                         label: label("share"),
                         value: num(proportion * 100, 2) + "%",
@@ -259,7 +260,9 @@ export function OperationsCharts({
         ? "—"
         : risk && j === names.length - 1
           ? num(v * 100, 2) + "%"
-          : num(v, 2);
+          : stock && j < points[0].bars.length
+            ? amount(v)
+            : num(v, 2);
     return (
       <GraphicCard
         key={kind}
@@ -347,7 +350,7 @@ export function OperationsCharts({
                         textAnchor="middle"
                         fill={age ? labelInk(palette[j]) : "#262b29"}
                       >
-                        {num(v)}
+                        {stock ? amount(v) : num(v)}
                       </text>
                     )}
                   </g>

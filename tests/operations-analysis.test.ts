@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  formatStockValue,
   operationsThousands,
   composition,
   periodShare,
@@ -130,4 +131,15 @@ test("Top SKUs keep one row per SKU with distinct teams in the selected month an
   assert.equal(all[0].stats.value, 300);
   assert.deepEqual(report("Lynn Team")[0].skuTeams, ["Lynn Team"]);
   assert.equal(report("Lynn Team")[0].stats.value, 200);
+});
+
+test("stock values show fixed precision without replacing absent amounts", () => {
+  for (const locale of ["en", "zh-CN"]) {
+    assert.equal(formatStockValue(locale, "amount", 122), "122.0");
+    assert.equal(formatStockValue(locale, "amount", 978.18), "978.2");
+    assert.equal(formatStockValue(locale, "price", 1.2), "1.20");
+    assert.equal(formatStockValue(locale, "price", 0), "0.00");
+    assert.equal(formatStockValue(locale, "days", 101.5), "102");
+    assert.equal(formatStockValue(locale, "amount", null), "—");
+  }
 });

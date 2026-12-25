@@ -1,5 +1,5 @@
 "use client";
-import { operationsThousands } from "@/lib/operations-analysis";
+import { formatStockValue, operationsThousands } from "@/lib/operations-analysis";
 import { useState, useEffect, type ReactNode } from "react";
 import { OperationsCharts } from "./operations-charts";
 import {
@@ -164,7 +164,9 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             hk = d.report === "transitDEHK";
           const currency = hk ? "kEUR" : "kRMB";
           const amount = (v: number | null) =>
-            fmt(operationsThousands(v));
+            stock
+              ? formatStockValue(locale, "amount", operationsThousands(v))
+              : fmt(operationsThousands(v));
           const current = d.series.find((m) => m.month === selected);
           const prior = d.series.find((m) => m.month === selected - 1)?.stats;
           const title = freight ? label("cost") : hk ? "DEHK" : "DDC";
@@ -207,8 +209,10 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               : [
                   amount(a.value),
                   fmt(a.quantity),
-                  operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
-                  fmt(a.age),
+                  stock
+                    ? formatStockValue(locale, "price", operationsThousands(a.unit))
+                    : operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
+                  stock ? formatStockValue(locale, "days", a.age) : fmt(a.age),
                   share(a.risk, a.value),
                   share(a.older, a.value),
                 ];

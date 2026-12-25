@@ -10,6 +10,14 @@ export const freightModes = [
 ] as const;
 export type FreightMode = (typeof freightModes)[number];
 
+export const freightContainerTypes = ["20GP", "40GP", "40HQ"] as const;
+export type FreightContainer = { type: (typeof freightContainerTypes)[number]; count: number };
+
+export function freightModeLabel(modeLabel: string, inquiry: Pick<FreightInquiry, "mode" | "container">) {
+  const box = inquiry.container;
+  return inquiry.mode === "sea-fcl" && box ? `${modeLabel} · ${box.count} × ${box.type}` : modeLabel;
+}
+
 export const freightIncoterms = [
   "EXW",
   "FCA",
@@ -66,6 +74,7 @@ export type FreightInquiry = {
   destination: string;
   deliveryAddress: string;
   mode: FreightMode;
+  container?: FreightContainer;
   incoterm: (typeof freightIncoterms)[number];
   currency: FreightCurrency;
   pieces?: string;

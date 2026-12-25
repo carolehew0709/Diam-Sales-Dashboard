@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import {
   freightCargoFields,
+  freightModeLabel,
   freightFeeCheck,
   freightMinorUnits,
   freightMoney,
@@ -48,6 +49,7 @@ type StaffData = {
 };
 type StaffResponse = {
   inquiry?: FreightInquiry;
+  reused?: boolean;
   assignment?: FreightStaffAssignment;
   code?: string;
 };
@@ -135,13 +137,13 @@ export default function FreightQuoteWorkspace() {
           (previous) =>
             previous && {
               ...previous,
-              inquiries: [created, ...previous.inquiries],
+              inquiries: [created, ...previous.inquiries.filter((item) => item.id !== created.id)],
             },
         );
         setSelectedId(created.id);
         setSearch("");
         setCreating(false);
-        setNotice("freight.inquiryCreated");
+        setNotice(result.reused ? "freight.inquiryReused" : "freight.inquiryCreated");
       }
       if (result.assignment) {
         const next = result.assignment;
@@ -380,7 +382,7 @@ export default function FreightQuoteWorkspace() {
                   </div>
                   <div>
                     <dt>{tr("freight.mode")}</dt>
-                    <dd>{tr(`freight.mode.${selected.mode}`)}</dd>
+                    <dd>{freightModeLabel(tr(`freight.mode.${selected.mode}`), selected)}</dd>
                   </div>
                   <div>
                     <dt>{tr("freight.incoterm")}</dt>

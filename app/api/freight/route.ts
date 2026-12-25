@@ -37,8 +37,11 @@ export async function POST(request: Request) {
     }
     return storage.transaction((state) => {
       switch (input.action) {
-        case "create":
-          return { inquiry: createFreightInquiry(state, user, input) };
+        case "create": {
+          const count = state.freightQuotes?.inquiries.length ?? 0;
+          const inquiry = createFreightInquiry(state, user, input);
+          return { inquiry, reused: state.freightQuotes?.inquiries.length === count };
+        }
         case "invite":
         case "rotate": {
           const { assignment } = input.action === "invite"

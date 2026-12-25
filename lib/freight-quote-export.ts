@@ -4,6 +4,7 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
   freightCargoFields,
+  freightModeLabel,
   freightMinorUnits,
   freightMoney,
   type FreightInquiry,
@@ -41,7 +42,7 @@ export function freightDocument(
     [translate(locale, "freight.destination"), inquiry.destination],
     [
       translate(locale, "freight.mode"),
-      translate(locale, `freight.mode.${inquiry.mode}`),
+      freightModeLabel(translate(locale, `freight.mode.${inquiry.mode}`), inquiry),
     ],
     [translate(locale, "freight.incoterm"), inquiry.incoterm],
     [translate(locale, "freight.validUntil"), revision.validUntil],

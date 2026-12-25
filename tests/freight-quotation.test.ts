@@ -316,3 +316,56 @@ test("review versions and both formal downloads use the final sum including zero
   assert.equal(sheet["B" + cells.at(-1)?.slice(1)].v, 3000.25);
   assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1);
 });
+
+test("FCL sizes, draft without expiry and submission with one zero amount", async () => {
+  const { state, inquiry } = fixture();
+  const input = { ...inquiry, mode: "sea-fcl", containerType: "20GP", containerCount: "1" };
+  for (const invalid of [{ containerType: "40HC" }, { containerType: "" }, { containerCount: "" },
+    { containerCount: "0" }, { containerCount: "1.5" }, { mode: "air" }]) {
+    assert.throws(() => createFreightInquiry(state, staff, { ...input, ...invalid }), { status: 400 });
+  }
+  for (const containerType of ["20GP", "40GP", "40HQ"]) {
+    const created = createFreightInquiry(state, staff, { ...input, containerType });
+    assert.deepEqual(created.container, { type: containerType, count: 1 });
+    const { assignment, code } = inviteFreightContact(state, staff, {
+      inquiryId: created.id, contact: "Test", feeIds: created.feeIds,
+    });
+    const guest = freightGuestView(state, activeFreightInvite(state, hashInvite(code), assignment.id));
+    assert.deepEqual(guest.inquiry.container, created.container);
+    const draft = structuredClone(guest.assignment.draft);
+    draft.lines[0].amount = "0";
+    const token = { id: assignment.id, hash: hashInvite(code) };
+    saveFreightGuest(state, token, { ...draft, version: 1 }, false);
+    assert.throws(() => saveFreightGuest(state, token, { ...draft, version: 2 }, true),
+      { status: 400, message: "freight.submitRequirements" });
+    saveFreightGuest(state, token, { ...draft, version: 2, validUntil: "2030-02-01" }, true);
+    const confirmed = reviewFreightQuote(state, staff, { id: assignment.id, version: 3 }, "confirmed");
+    const doc = freightDocument(created, confirmed.revisions[0], assignment.id, "zh-CN");
+    assert.equal(doc.rows.length, 1);
+    assert.equal(doc.total, 0);
+    assert.ok(doc.facts.some(([, text]) => text.includes("1 × " + containerType)));
+    if (containerType === "20GP") {
+      const book = read(await freightQuoteExcel(doc));
+      assert.match(JSON.stringify(book.Sheets[book.SheetNames[0]]), /1 × 20GP/);
+      assert.equal((await PDFDocument.load(await freightQuotePdf(doc))).getPageCount(), 1);
+    }
+  }
+});
+
+test("quick retries reuse an inquiry and only empty identical copies collapse", () => {
+  const { state, inquiry } = fixture();
+  const data = state.freightQuotes!;
+  const audit = state.audit.length;
+  assert.equal(createFreightInquiry(state, staff, { ...inquiry }).id, inquiry.id);
+  assert.equal(state.audit.length, audit);
+  const copy = { ...inquiry, id: "empty-copy" };
+  data.inquiries.unshift(copy);
+  assert.equal(listFreightQuotes(state, staff).inquiries[0].id, inquiry.id);
+  assert.equal(listFreightQuotes(state, staff).inquiries.length, 1);
+  assert.equal(data.inquiries.length, 2);
+  inviteFreightContact(state, staff, { inquiryId: copy.id, contact: "Test", feeIds: copy.feeIds });
+  assert.equal(listFreightQuotes(state, staff).inquiries.length, 2);
+  createFreightInquiry(state, staff, { ...inquiry, currency: "EUR" });
+  data.inquiries.push({ ...inquiry, id: "older", createdAt: "2020-01-01T00:00:00Z" });
+  assert.equal(listFreightQuotes(state, staff).inquiries.length, 4);
+});

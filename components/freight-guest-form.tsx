@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ClipboardCheck, LogOut, Truck } from "lucide-react";
 import {
   freightCargoFields,
+  freightModeLabel,
   freightGroups,
   freightMinorUnits,
   freightMoney,
@@ -30,9 +31,11 @@ export function FreightGuestForm() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState("");
 
   function accept(next: FreightGuestQuote) {
+    setAttempted(false);
     setQuote(next);
     setDraft(next.assignment.draft);
   }
@@ -112,9 +115,16 @@ export function FreightGuestForm() {
   const priced =
     draft?.lines.filter((line) => freightMinorUnits(line.amount) !== null)
       .length ?? 0;
-  const invalid = draft?.lines.some(
+  const invalidLine = draft?.lines.find(
     (line) => line.amount !== "" && freightMinorUnits(line.amount) === null,
   );
+
+  const invalid = !!invalidLine;
+  const missingDate = !draft?.validUntil;
+  const issue = invalidLine ? tr("freight.fixAmount", { fee: tr(`freight.fee.${invalidLine.feeId}`) })
+    : !priced && missingDate ? tr("freight.submitRequirements")
+    : !priced ? tr("freight.needAmount")
+    : missingDate ? tr("freight.needDate") : "";
 
   return (
     <div className={styles.guestPage}>
@@ -198,8 +208,20 @@ export function FreightGuestForm() {
             </section>
             <form
               className={styles.guestGrid}
-              onSubmit={(event: FormEvent) => {
+              noValidate
+              onSubmit={(event: FormEvent<HTMLFormElement>) => {
                 event.preventDefault();
+                if (busy || !editable) return;
+                if (issue) {
+                  setAttempted(true);
+                  setMessage("");
+                  const selector = invalid ? 'input[inputmode="decimal"][aria-invalid="true"]'
+                    : !priced ? 'input[inputmode="decimal"]' : 'input[type="date"]';
+                  const target = event.currentTarget.querySelector<HTMLInputElement>(selector);
+                  target?.focus({ preventScroll: true });
+                  target?.scrollIntoView({ block: "center" });
+                  return;
+                }
                 void run("submit");
               }}
             >
@@ -219,7 +241,7 @@ export function FreightGuestForm() {
                     </div>
                     <div>
                       <dt>{tr("freight.mode")}</dt>
-                      <dd>{tr(`freight.mode.${inquiry.mode}`)}</dd>
+                      <dd>{freightModeLabel(tr(`freight.mode.${inquiry.mode}`), inquiry)}</dd>
                     </div>
                     <div>
                       <dt>{tr("freight.incoterm")}</dt>
@@ -238,17 +260,6 @@ export function FreightGuestForm() {
                       </div>
                     )}
                   </dl>
-                  <label className={styles.field}>
-                    {tr("freight.validUntil")}
-                    <input
-                      type="date"
-                      value={draft.validUntil}
-                      disabled={!editable || busy}
-                      onChange={(event) =>
-                        setDraft({ ...draft, validUntil: event.target.value })
-                      }
-                    />
-                  </label>
                 </section>
                 <section className={styles.panel}>
                   <h2>{tr("freight.feeItems")}</h2>
@@ -275,6 +286,7 @@ export function FreightGuestForm() {
                             key: "name" | "amount" | "note",
                             value: string,
                           ) {
+                            setMessage("");
                             setDraft(
                               (old) =>
                                 old && {
@@ -311,6 +323,7 @@ export function FreightGuestForm() {
                                     label + " · " + tr("freight.columnAmount")
                                   }
                                   inputMode="decimal"
+                                  aria-describedby={editable && issue ? "quote-issue" : undefined}
                                   maxLength={16}
                                   placeholder="0.00"
                                   value={line.amount}
@@ -363,6 +376,26 @@ export function FreightGuestForm() {
                 {editable && (
                   <p className={styles.muted}>{tr("freight.feeHint")}</p>
                 )}
+                <label className={`${styles.field} ${styles.validity}`}>
+                  {tr(editable ? "freight.validUntilRequired" : "freight.validUntil")}
+                  <input
+                    type="date"
+                    required
+                    aria-invalid={attempted && missingDate}
+                    aria-describedby={editable && issue ? "quote-issue" : undefined}
+                    value={draft.validUntil}
+                    disabled={!editable || busy}
+                    onChange={(event) => {
+                      setMessage("");
+                      setDraft({ ...draft, validUntil: event.target.value });
+                    }}
+                  />
+                </label>
+                {editable && issue && (
+                  <p id="quote-issue" className={attempted || invalid ? styles.error : styles.requirement} role="status">
+                    {issue}
+                  </p>
+                )}
                 {error && (
                   <p className={styles.error} role="alert">
                     {messageText(error)}
@@ -386,7 +419,9 @@ export function FreightGuestForm() {
                   <div className={styles.summaryActions}>
                     <button
                       className={styles.primary}
-                      disabled={busy || !priced || invalid || !draft.validUntil}
+                      type="submit"
+                      disabled={busy}
+                      aria-describedby={issue ? "quote-issue" : undefined}
                     >
                       {tr("freight.submit")}
                       <ArrowRight size={16} />
@@ -399,11 +434,6 @@ export function FreightGuestForm() {
                     >
                       {tr("freight.saveDraft")}
                     </button>
-                    {invalid && (
-                      <p role="status" className={styles.muted}>
-                        {tr("freight.validAmount")}
-                      </p>
-                    )}
                   </div>
                 ) : (
                   <div className={styles.actions}>

@@ -674,6 +674,15 @@
   position: sticky;
   top: 18px;
 }
+.validity {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fq-line);
+}
+.requirement {
+  font-size: .86rem;
+  color: var(--fq-accent);
+}
 .quoteSummary > svg {
   margin-bottom: 8px;
   color: var(--fq-accent);

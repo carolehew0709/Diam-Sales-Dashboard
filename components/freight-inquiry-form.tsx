@@ -5,6 +5,7 @@ import { ArrowRight, X } from "lucide-react";
 import {
   defaultFreightFees,
   freightCurrencies,
+  freightContainerTypes,
   freightFeeIds,
   freightGroups,
   freightIncoterms,
@@ -69,6 +70,7 @@ export function FreightInquiryForm({
   onClose: () => void;
 }) {
   const { tr } = useI18n();
+  const [isFcl, setIsFcl] = useState(false);
   const [fees, setFees] = useState(defaultFreightFees);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +120,7 @@ export function FreightInquiryForm({
           </label>
           <label className={styles.field}>
             {tr("freight.mode")}
-            <select name="mode">
+            <select name="mode" onChange={(event) => setIsFcl(event.target.value === "sea-fcl")}>
               {freightModes.map((id) => (
                 <option key={id} value={id}>
                   {tr(`freight.mode.${id}`)}
@@ -126,6 +128,20 @@ export function FreightInquiryForm({
               ))}
             </select>
           </label>
+          {isFcl && <>
+            <label className={styles.field}>
+              {tr("freight.containerType")}
+              <select name="containerType" required defaultValue="">
+                <option value="" disabled>{tr("freight.chooseContainer")}</option>
+                {freightContainerTypes.map((type) => <option key={type}>{type}</option>)}
+              </select>
+            </label>
+            <label className={styles.field}>
+              {tr("freight.containerCount")}
+              <input name="containerCount" required type="number" min="1" step="1"
+                max="9999999999" inputMode="numeric" defaultValue="1" />
+            </label>
+          </>}
           <label className={styles.field}>
             {tr("freight.incoterm")}
             <select name="incoterm" defaultValue="DAP">

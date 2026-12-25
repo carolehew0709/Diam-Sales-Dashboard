@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { ApiError } from "./auth";
 import { entities } from "./entities";
 import {
+  freightContainerTypes,
   freightCurrencies,
   freightDefaults,
   freightFeeIds,
@@ -126,15 +127,49 @@ function staffAssignment(
   return safe;
 }
 
+// Compare business fields in a fixed order, independent of PostgreSQL JSON key order.
+function inquiryKey(q: FreightInquiry) {
+  return JSON.stringify([
+    q.entityId, q.project, q.customer, q.origin, q.destination, q.deliveryAddress,
+    q.mode, q.container?.type, q.container?.count, q.incoterm, q.currency, q.pieces || "",
+    q.dimensions || "", q.chargeableKg || "", q.grossKg, q.volumeM3,
+    q.ddcServiceFee, q.riskSurcharge, [...q.feeIds].sort(),
+  ]);
+}
+
+const retryWindow = 5 * 60 * 1000;
+
+function recentMatch(a: FreightInquiry, b: FreightInquiry) {
+  return Math.abs(Date.parse(a.createdAt) - Date.parse(b.createdAt)) <= retryWindow &&
+    inquiryKey(a) === inquiryKey(b);
+}
+
 export function listFreightQuotes(state: Store, user: User) {
   requireFreightStaff(user);
   const data = freightState(state);
   const viewable = entities.filter((entity) => canView(user, entity));
   const allowed = new Set(viewable.map((entity) => entity.id));
-  const inquiries = data.inquiries
+  const invited = new Set(data.assignments.map((item) => item.inquiryId));
+  const visible = data.inquiries
     .filter((item) => allowed.has(item.entityId))
     .slice()
     .reverse();
+  // Hide only redundant empty retries. Never discard a supplier link or a revision.
+  const groups = new Map<string, FreightInquiry[]>();
+  const keep = new Set(invited);
+  for (const item of visible) {
+    const key = inquiryKey(item);
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    for (const item of group) {
+      if (!group.some((other) => keep.has(other.id) && recentMatch(item, other)))
+        keep.add(item.id);
+    }
+  }
+  const inquiries = visible.filter((item) => keep.has(item.id));
   const ids = new Set(inquiries.map((inquiry) => inquiry.id));
   return {
     inquiries,
@@ -163,6 +198,11 @@ export function createFreightInquiry(
   const pieces = field(input.pieces ?? "", 10);
   if (pieces && !/^[1-9]\d{0,9}$/.test(pieces))
     throw new ApiError(400, "freight.invalidInput");
+  const mode = option(input.mode, freightModes);
+  const count = field(input.containerCount ?? "", 10);
+  const type = field(input.containerType ?? "", 8);
+  if (mode === "sea-fcl" ? !/^[1-9]\d{0,9}$/.test(count) || !type : !!(type || count))
+    throw new ApiError(400, "freight.invalidContainer");
   const inquiry: FreightInquiry = {
     id: randomUUID(),
     entityId,
@@ -171,7 +211,10 @@ export function createFreightInquiry(
     origin: field(input.origin, 100, true),
     destination: field(input.destination, 100, true),
     deliveryAddress: field(input.deliveryAddress ?? "", 200),
-    mode: option(input.mode, freightModes),
+    mode,
+    ...(mode === "sea-fcl" ? {
+      container: { type: option(type, freightContainerTypes), count: Number(count) },
+    } : {}),
     incoterm: option(input.incoterm, freightIncoterms),
     currency: option(input.currency, freightCurrencies),
     pieces,
@@ -184,7 +227,13 @@ export function createFreightInquiry(
     feeIds: selectedFees(input.feeIds, freightFeeIds),
     createdAt: new Date().toISOString(),
   };
-  writeState(state).inquiries.push(inquiry);
+  const data = writeState(state);
+  const matches = data.inquiries.filter((other) => recentMatch(inquiry, other)).reverse();
+  if (matches.length) {
+    const invited = new Set(data.assignments.map((item) => item.inquiryId));
+    return matches.find((other) => invited.has(other.id)) ?? matches[0];
+  }
+  data.inquiries.push(inquiry);
   audit(state, user.id, "freight.inquiryCreated", inquiry.id);
   return inquiry;
 }
@@ -310,6 +359,7 @@ export function freightGuestView(
       destination: inquiry.destination,
       deliveryAddress: inquiry.deliveryAddress,
       mode: inquiry.mode,
+      container: inquiry.container,
       incoterm: inquiry.incoterm,
       currency: inquiry.currency,
       pieces: inquiry.pieces,

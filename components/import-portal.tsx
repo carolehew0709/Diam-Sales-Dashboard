@@ -9,7 +9,7 @@ import { entities } from "@/lib/entities";
 import { canEdit } from "@/lib/permissions";
 import { canEditEngineeringTeam, engineeringTeamIds } from "@/lib/engineering-access";
 import { engineeringTeams } from "@/lib/engineering";
-import { engineeringExcelContentType, engineeringUploadHeaders, engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
+import { engineeringWorkbookContentType, engineeringUploadHeaders, engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
 import { readImportResponse } from "@/lib/import-response";
 import { isMessageKey } from "@/lib/i18n";
 import { pagePath } from "@/lib/routes";
@@ -135,26 +135,25 @@ export function ImportPortal({
       setError("engineering.useImport");
       return;
     }
-    if (engineering && file.size > maxEngineeringBytes) {
-      setError("engineering.importTooLarge");
-      return;
-    }
-    if (engineering && (file.size === 0 || file.name.startsWith("~$") || !/\.xlsx$/i.test(file.name))) {
-      setError("engineering.importFile");
-      return;
-    }
     running.current = true;
     setPending(true);
     setError("");
     try {
       const request: RequestInit = { method: "POST" };
       if (engineering) {
-        request.body = file;
+        const contentType = engineeringWorkbookContentType(file.name);
+        if (file.size === 0 || !contentType) throw new Error("engineering.importFile");
+        const oversized = file.size > maxEngineeringBytes;
+        if (oversized) {
+          const { repackEngineeringUpload } = await import("@/lib/engineering-repack");
+          request.body = await repackEngineeringUpload(file, maxEngineeringBytes);
+        } else request.body = file;
         request.headers = {
-          "Content-Type": engineeringExcelContentType,
+          "Content-Type": contentType,
           [engineeringUploadHeaders.fileName]: encodeURIComponent(file.name),
           [engineeringUploadHeaders.team]: team,
           [engineeringUploadHeaders.reportDate]: reportDate,
+          ...(oversized && { [engineeringUploadHeaders.originalBytes]: String(file.size) }),
         };
       } else {
         const form = new FormData();
@@ -254,6 +253,7 @@ export function ImportPortal({
           {engineering ? (
             <>
               <p>{tr("engineering.importHelp", sizeParams)}</p>
+              <p className="muted">{tr("engineering.importRepackHelp")}</p>
               <label className="filter-field">
                 {tr("engineering.team")}
                 <select value={team} disabled={pending} onChange={(event) => setTeam(event.target.value)}>
@@ -287,10 +287,10 @@ export function ImportPortal({
             </>
           )}
           <label className="upload-zone">
-            {tr("import.choose")}
+            {tr(engineering ? "engineering.importChoose" : "import.choose")}
             <input
               type="file"
-              accept=".xlsx"
+              accept={engineering ? ".xlsx,.xlsm" : ".xlsx"}
               disabled={canWrite !== true || pending || !editable || (engineering && (!team || !reportDate))}
               onChange={(e) => {
                 const file = e.target.files?.[0];

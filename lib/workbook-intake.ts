@@ -49,14 +49,14 @@ export function workbookArchiveDirectory() {
       : ".local/import-originals")
   );
 }
-export async function archiveWorkbook(bytes: Buffer) {
+export async function archiveWorkbook(bytes: Buffer, extension: "xlsx" | "xlsm" = "xlsx") {
   const fingerprint = createHash("sha256").update(bytes).digest("hex");
   const root = workbookArchiveDirectory();
   if (process.env.VERCEL)
     throw new ApiError(503, "Configure private persistent workbook storage");
   await fs.mkdir(root, { recursive: true, mode: 0o700 });
   try {
-    await fs.writeFile(path.join(root, `${fingerprint}.xlsx`), bytes, {
+    await fs.writeFile(path.join(root, `${fingerprint}.${extension}`), bytes, {
       flag: "wx",
       mode: 0o600,
     });

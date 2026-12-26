@@ -231,7 +231,7 @@ export function ProjectRow({
         <time dateTime={snapshot.reportDate}>{snapshot.reportDate}</time>
         <small>{snapshot.fileName}</small>
         <small>
-          {snapshot.sheet} · {row.sourceRow}
+          {row.sourceSheet ?? snapshot.sheet} · {row.sourceRow}
         </small>
         {reviewReasons.length > 0 ? (
           <details className={styles.review}>

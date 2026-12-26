@@ -44,7 +44,7 @@ For the 2026-10-15 deployment preparation, upgrade Next.js to at least 15.5.27, 
 
 ### Engineering workbook uploads
 
-Allow a 33 MiB request body on `/api/import/analyze` for the Engineering upload screen, which sends the workbook bytes directly. Set 34 MiB if multipart clients need to upload a full 33 MiB workbook on that route. Configure a 300-second proxy timeout for both `/api/import/analyze` and `/api/import/publish` so parsing, photo preparation and PostgreSQL persistence can complete.
+Allow a 40 MiB workbook on `/api/import/analyze` for Engineering. The upload screen sends raw bytes. For Nginx, set `client_max_body_size 40968k` on this exact route to also accommodate the 8 KiB multipart allowance. The application enforces the workbook limit separately from the 64 MiB expanded ZIP limit. Keep other upload limits unchanged. Configure a 300-second proxy timeout for both `/api/import/analyze` and `/api/import/publish` so parsing, photo preparation and PostgreSQL persistence can complete.
 
 The proxy is configured separately from the application release. Verify the effective limits on the deployed route and the active application revision independently. Engineering uploads require durable storage and an authorized Team selection. Analysis creates a review batch and publication requires an explicit publish action.
 

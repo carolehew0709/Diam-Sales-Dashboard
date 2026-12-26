@@ -64,6 +64,8 @@ type Dashboard = {
 const allEngineers = "*";
 const countdownOptions = engineeringTiming.slice(0, 4);
 const defaultFilters: EngineeringFilters = { view: "team" };
+const sourceRowKey = ({ snapshot, row }: EngineeringItem, sourceRow: number) =>
+  `${snapshot.id}:${row.sourceSheet ?? snapshot.sheet}:${sourceRow}`;
 const engineeringLabel = (key: string) => `engineering.${key}` as MessageKey;
 
 export function EngineeringApp() {
@@ -212,7 +214,7 @@ export function EngineeringApp() {
     const grouped = new Map<string, EngineeringItem[]>();
     for (const item of items) {
       if (item.row.projectNumber || !item.row.parentSourceRow) continue;
-      const key = `${item.snapshot.id}:${item.row.parentSourceRow}`;
+      const key = sourceRowKey(item, item.row.parentSourceRow);
       const matches = grouped.get(key) ?? [];
       matches.push(item);
       grouped.set(key, matches);
@@ -895,9 +897,7 @@ export function EngineeringApp() {
                         const children =
                           filters.view === "completed" || filters.metric
                             ? []
-                            : (related.get(
-                                `${item.snapshot.id}:${item.row.sourceRow}`,
-                              ) ?? []);
+                            : (related.get(sourceRowKey(item, item.row.sourceRow)) ?? []);
                         return (
                           <Fragment key={item.row.id}>
                             <ProjectRow

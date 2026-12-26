@@ -67,7 +67,7 @@ export async function GET(request: Request) {
         snapshot.reportDate,
         date,
         snapshot.fileName,
-        snapshot.sheet,
+        row.sourceSheet ?? snapshot.sheet,
         row.sourceRow,
         tr(row.review.length ? "engineering.review" : "engineering.ready"),
         row.photos.length,

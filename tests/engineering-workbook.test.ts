@@ -2,13 +2,22 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import ExcelJS from "exceljs";
+import sharp from "sharp";
 import * as XLSX from "xlsx";
-import { engineeringCountdown } from "../lib/engineering";
+import {
+  engineeringCountdown,
+  engineeringItems,
+  filterEngineeringItems,
+} from "../lib/engineering";
 import { parseEngineeringWorkbook } from "../lib/engineering-workbook";
 
 const sampleDirectory = process.env.DIAM_ENGINEERING_SAMPLE_DIR;
 const dateSerial = (day: string) =>
   (Date.parse(day) - Date.parse("1899-12-30")) / 86_400_000;
+
+const detailName = "SH欧莱雅工程组项目明细";
+const archiveName = "已完成";
 
 function workbook(
   detailName = "SH欧莱雅工程组项目明细（11月）",
@@ -167,6 +176,241 @@ function workbook(
   configure?.(book, sheet);
   return XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
+
+function archiveWorkbook(
+  configure?: (
+    detail: XLSX.WorkSheet,
+    archive: XLSX.WorkSheet,
+    book: XLSX.WorkBook,
+  ) => void,
+  bookType: "xlsm" | "xlsx" = "xlsm",
+) {
+  const book = XLSX.read(workbook(detailName), {
+    type: "buffer",
+    cellNF: true,
+  });
+  const detail = book.Sheets[detailName];
+  const archive = structuredClone(detail);
+  for (const sheet of [detail, archive]) {
+    for (const key of Object.keys(sheet)) {
+      if (Number(key.match(/^(?:[A-Z]+)(\d+)$/)?.[1]) > 4) delete sheet[key];
+    }
+    sheet["!ref"] = "A1:W4";
+    sheet.W3 = { t: "s", v: "DIAM_ARCHIVE_V1" };
+  }
+  detail.W4 = { t: "s", v: "row-1" };
+  archive.W4 = { t: "s", v: "row-2" };
+  archive.M4 = { t: "s", v: "已完成" };
+  archive.H4 = { t: "s", v: "Engineer B" };
+  archive.R4 = { t: "n", v: dateSerial("2026-11-29"), z: "yyyy/mm/dd" };
+  book.Sheets[archiveName] = archive;
+  XLSX.utils.book_append_sheet(book, structuredClone(archive), "全量统计源");
+  XLSX.utils.book_set_sheet_visibility(book, 2, 2);
+  configure?.(detail, archive, book);
+  return XLSX.write(book, { type: "buffer", bookType }) as Buffer;
+}
+
+function parseArchive(bytes: Buffer, ext = "xlsm") {
+  return parseEngineeringWorkbook(
+    bytes,
+    `SH Loreal 20261225.${ext}`,
+    "sh-loreal",
+    "2026-12-21",
+  );
+}
+
+test("Engineering dual sources retain repeated project numbers and distinct sheet/row evidence across Save As formats", async () => {
+  for (const type of ["xlsm", "xlsx"] as const) {
+    const { snapshot, findings, sheets } = await parseArchive(
+      archiveWorkbook(undefined, type),
+      type,
+    );
+    assert(!findings.some((f) => f.severity === "error"));
+    assert.equal(snapshot.reportDate, "2026-12-21");
+    assert.equal(snapshot.rows.length, 2);
+    assert.equal(sheets[0].rows, 1);
+    assert.equal(sheets[1].rows, 1);
+    assert.equal(sheets[1].kind, "Engineering archive");
+    assert.deepEqual(
+      snapshot.rows.map(
+        ({ sourceSheet, sourceRow, archiveId, projectNumber, engineer }) => [
+          sourceSheet,
+          sourceRow,
+          archiveId,
+          projectNumber,
+          engineer,
+        ],
+      ),
+      [
+        [detailName, 4, "row-1", "P-1", "Engineer A"],
+        [archiveName, 4, "row-2", "P-1", "Engineer B"],
+      ],
+    );
+    assert.notEqual(snapshot.rows[0].id, snapshot.rows[1].id);
+    const items = engineeringItems([snapshot], "2026-12-25");
+    assert.equal(filterEngineeringItems(items, { view: "team" }).length, 2);
+    const completed = filterEngineeringItems(items, { view: "completed" });
+    assert.equal(completed.length, 1);
+    assert.equal(completed[0].row.completedDate, "2026-11-29");
+    assert.equal(completed[0].countdown.status, "completed");
+  }
+});
+
+test("Engineering accepts all projects moved out of the detail tab and restoration to an empty archive", async () => {
+  for (const done of [true, false]) {
+    const { snapshot, findings } = await parseArchive(
+      archiveWorkbook((detail, archive) => {
+        (done ? detail : archive)["!ref"] = "A1:W3";
+      }),
+    );
+    assert(!findings.some((f) => f.severity === "error"));
+    assert.equal(snapshot.rows.length, 1);
+    assert.equal(snapshot.rows[0].sourceSheet, done ? archiveName : detailName);
+  }
+});
+
+test("Engineering never infers a parent across archive moves and flags unfinished automation for review", async () => {
+  const { snapshot, findings } = await parseArchive(
+    archiveWorkbook((detail) => {
+      delete detail.W4;
+      detail.M4 = { t: "s", v: "已完成" };
+      detail["!ref"] = "A1:W5";
+      detail.C5 = { t: "s", v: "orphan" };
+      detail.T5 = { t: "s", v: "P-1" };
+    }),
+  );
+  assert(!findings.some((f) => f.severity === "error"));
+  assert(snapshot.rows[0].review.includes("missingArchiveId"));
+  assert(snapshot.rows[0].review.includes("pendingArchive"));
+  assert(snapshot.rows[0].review.includes("missingCompletionDate"));
+  assert.equal(snapshot.rows[0].completedDate, null);
+  assert.equal(snapshot.rows[1].parentSourceRow, null);
+  assert(snapshot.rows[1].review.includes("unlinkedProjectRow"));
+  assert.equal(engineeringItems([snapshot], "2026-12-25").length, 2);
+});
+
+test("Engineering rejects incomplete archive pairs, duplicate identifiers and inconsistent completed records", async () => {
+  const template = "engineeringArchiveTemplate";
+  const invalid: [
+    string,
+    NonNullable<Parameters<typeof archiveWorkbook>[0]>,
+  ][] = [
+    [
+      template,
+      (detail) => {
+        delete detail.W3;
+      },
+    ],
+    [
+      template,
+      (_, archive) => {
+        delete archive.W3;
+      },
+    ],
+    [
+      template,
+      (_, archive) => {
+        archive.W3.v = "DIAM_ARCHIVE_V2";
+      },
+    ],
+    [
+      template,
+      (_, archive) => {
+        delete archive.H3;
+      },
+    ],
+    [
+      template,
+      (_, archive) => {
+        delete archive.F3;
+      },
+    ],
+    [
+      template,
+      (_, archive) => {
+        archive.W4.f = '"row-2"';
+      },
+    ],
+    [
+      template,
+      (_, __, book) => XLSX.utils.book_set_sheet_visibility(book, 1, 1),
+    ],
+    [
+      "engineeringArchiveDuplicate",
+      (_, archive) => {
+        archive.W4.v = " ROW-1 ";
+      },
+    ],
+    [
+      "engineeringArchiveDuplicate",
+      (detail) => {
+        detail["!ref"] = "A1:W5";
+        detail.A5 = { t: "s", v: "P-2" };
+        detail.W5 = { t: "s", v: "row-1" };
+      },
+    ],
+    [
+      "engineeringArchiveStage",
+      (_, archive) => {
+        archive.M4.v = "制作中";
+      },
+    ],
+  ];
+  for (const [error, configure] of invalid) {
+    const { snapshot, findings, photos } = await parseArchive(
+      archiveWorkbook(configure, "xlsx"),
+      "xlsx",
+    );
+    assert.equal(
+      findings.find((f) => f.severity === "error")?.code,
+      error,
+      configure.toString(),
+    );
+    assert.deepEqual(snapshot.rows, []);
+    assert.deepEqual(photos, []);
+  }
+  const unmarked = await parseArchive(workbook(detailName));
+  assert.equal(unmarked.findings[0].code, template);
+});
+
+test("Engineering photos at the same cell in different tabs stay on their own row", async () => {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(
+    Uint8Array.from(archiveWorkbook(undefined, "xlsx")).buffer,
+  );
+  for (const [name, width] of [
+    [detailName, 12],
+    [archiveName, 24],
+  ] as const) {
+    const buffer = await sharp({
+      create: { width, height: 16, channels: 3, background: "navy" },
+    })
+      .png()
+      .toBuffer();
+    const photo = book.addImage({
+      extension: "png",
+      base64: buffer.toString("base64"),
+    });
+    book.getWorksheet(name)!.addImage(photo, {
+      tl: { col: 4, row: 3 },
+      ext: { width: 12, height: 10 },
+    });
+  }
+  const { snapshot, photos, findings } = await parseArchive(
+    Buffer.from(await book.xlsx.writeBuffer()),
+    "xlsx",
+  );
+  assert(!findings.some((f) => f.severity === "error"));
+  assert.equal(photos.length, 2);
+  assert.notEqual(photos[0].id, photos[1].id);
+  for (const [index, row] of snapshot.rows.entries()) {
+    assert.deepEqual(row.photos, [{ cell: "E4", id: photos[index].id }]);
+    assert.equal(
+      (await sharp(photos[index].bytes).metadata()).width,
+      index ? 24 : 12,
+    );
+  }
+});
 
 test("Engineering detail retains duplicate row assignments, follows T and rejects dates without reliable evidence", async () => {
   const { snapshot, findings, sheets } = await parseEngineeringWorkbook(

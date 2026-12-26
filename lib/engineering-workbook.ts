@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as XLSX from "xlsx";
+import { engineeringWorkbookContentType } from "./engineering-upload";
 import { validateEngineeringWorkbookArchive } from "./engineering-archive";
 import {
   extractEngineeringPhotos,
@@ -206,6 +207,177 @@ type ParsedEngineeringWorkbook = {
   photos: EngineeringExtractedPhoto[];
 };
 
+const archiveSheetName = "已完成";
+const archiveTemplateError: Finding = {
+  severity: "error",
+  code: "engineeringArchiveTemplate",
+  message:
+    "The Engineering archive requires matching marked detail and completion sheets.",
+};
+
+function detailSources(name: string, sheet: XLSX.WorkSheet) {
+  return templateHeaders(sheet).map(([header, fields]) => ({
+    name,
+    sheet,
+    header,
+    ...fields,
+  }));
+}
+
+type DetailSource = ReturnType<typeof detailSources>[number];
+
+function matchingArchive(detail: DetailSource, archive: DetailSource) {
+  const marked = ({ sheet, header }: DetailSource) =>
+    header === 2 &&
+    sheet.W3?.v === "DIAM_ARCHIVE_V1" &&
+    !sheet.W3.f &&
+    !sheet.W3.F;
+  return (
+    marked(detail) &&
+    marked(archive) &&
+    detail.fields.get("projectNumber") === 0 &&
+    detail.fields.get("stage") === 12 &&
+    detail.fields.get("completed") === 17 &&
+    detail.fields.get("parentProjectNumber") === 19 &&
+    detail.fields.size === archive.fields.size &&
+    [...detail.fields].every(
+      ([field, col]) => archive.fields.get(field) === col,
+    ) &&
+    detail.photos.length === archive.photos.length &&
+    detail.photos.every((col) => archive.photos.includes(col))
+  );
+}
+
+function fieldCell(
+  source: DetailSource,
+  row: number,
+  field: Field,
+): XLSX.CellObject | undefined {
+  const column = source.fields.get(field);
+  return column === undefined
+    ? undefined
+    : source.sheet[XLSX.utils.encode_cell({ r: row, c: column })];
+}
+
+function readProjectRows(
+  source: DetailSource,
+  snapshot: EngineeringSnapshot,
+  date1904: boolean,
+  dual: boolean,
+) {
+  const { name, sheet, header, fields, photos: photoColumns } = source;
+  const { reportDate } = snapshot;
+  const get = (row: number, field: Field) => fieldCell(source, row, field);
+  const rowNumbers = new Set<number>();
+  const detailColumns = new Set(fields.values());
+  const photoIndexes = new Set(photoColumns.map((column) => column - 1));
+  for (const address of Object.keys(sheet)) {
+    if (!/^[A-Z]+\d+$/.test(address)) continue;
+    const { r, c } = XLSX.utils.decode_cell(address);
+    if (r > header && (detailColumns.has(c) || photoIndexes.has(c)))
+      rowNumbers.add(r);
+  }
+  const parents = new Map<string, number>();
+  let previousProject: string | null = null;
+  const rows: EngineeringRow[] = [];
+  const isMarker = (source: string | null) =>
+    source === "已完成" ||
+    source === "待定" ||
+    source === "暂停" ||
+    source === "—" ||
+    source === "-";
+  for (const index of [...rowNumbers].sort((a, b) => a - b)) {
+    const sourceRow = index + 1;
+    const value = (field: Field) => cellText(get(index, field));
+    const projectNumber = value("projectNumber");
+    const expandedCell = get(index, "parentProjectNumber");
+    const expanded = cellText(expandedCell);
+    const stage = value("stage");
+    const engineer = value("engineer");
+    const hasInput = detailInputs.some((field) => {
+      const cell = get(index, field);
+      return Boolean(cellText(cell)) && !cell?.f && !cell?.F;
+    });
+    if (!projectNumber && !hasInput && !(expanded && (stage || engineer)))
+      continue;
+    const previousParent =
+      !dual && expanded ? parents.get(expanded) : undefined;
+    const canUseParent =
+      previousParent !== undefined &&
+      (!expandedCell?.f ||
+        !/\bLOOKUP\s*\(/i.test(expandedCell.f) ||
+        previousProject === expanded);
+    const parentSourceRow =
+      !projectNumber && canUseParent ? previousParent : null;
+    const rowReview: string[] = [];
+    if (projectNumber) {
+      parents.set(projectNumber, sourceRow);
+      previousProject = projectNumber;
+      if (expanded && expanded !== projectNumber)
+        rowReview.push("projectLinkMismatch");
+    } else if (!parentSourceRow) rowReview.push("unlinkedProjectRow");
+
+    const bomCell = get(index, "bom");
+    const bomSource = cellText(bomCell);
+    const bomDate = workbookDate(bomCell, date1904);
+    if (bomCell?.t === "e" || (bomSource && !bomDate && !isMarker(bomSource)))
+      rowReview.push("invalidBomDate");
+    const milestoneCell = get(index, "milestone");
+    const milestoneSource = cellText(milestoneCell);
+    const milestoneDate = workbookDate(milestoneCell, date1904);
+    if (
+      milestoneCell?.t === "e" ||
+      (milestoneSource && !milestoneDate && !isMarker(milestoneSource))
+    ) {
+      rowReview.push("invalidMilestoneDate");
+    }
+    const completionCell = get(index, "completed");
+    const complete = isEngineeringComplete({ stage });
+    const completedDate =
+      complete && !completionCell?.f && !completionCell?.F
+        ? workbookDate(completionCell, date1904)
+        : null;
+    if (complete && !completedDate) rowReview.push("missingCompletionDate");
+    if (completedDate && completedDate > reportDate)
+      rowReview.push("completionAfterCutoff");
+    const archiveId = dual ? cellText(sheet[`W${sourceRow}`]) : null;
+    if (dual && projectNumber) {
+      if (!archiveId) rowReview.push("missingArchiveId");
+      if (name !== archiveSheetName && complete)
+        rowReview.push("pendingArchive");
+    }
+    rows.push({
+      id: `${snapshot.id}-${name === archiveSheetName ? "archive-" : ""}${sourceRow}`,
+      sourceSheet: name,
+      sourceRow,
+      ...(archiveId ? { archiveId } : {}),
+      projectNumber,
+      parentProjectNumber: projectNumber ? null : expanded,
+      parentSourceRow,
+      market: value("market"),
+      projectType: value("projectType"),
+      typeDescription: value("typeDescription"),
+      engineer,
+      weeklyUpdate: value("weeklyUpdate"),
+      td: value("td"),
+      vm: value("vm"),
+      bomDate,
+      bomSource,
+      stage,
+      milestoneDate,
+      milestoneSource,
+      completedDate,
+      notes: value("notes"),
+      sourceCountdown: value("sourceCountdown"),
+      sourceTiming: value("sourceTiming"),
+      sourceStatus: value("sourceStatus"),
+      photos: [],
+      review: rowReview,
+    });
+  }
+  return rows;
+}
+
 export async function parseEngineeringWorkbook(
   bytes: Buffer,
   fileName: string,
@@ -214,8 +386,8 @@ export async function parseEngineeringWorkbook(
 ): Promise<ParsedEngineeringWorkbook> {
   if (!engineeringReportDate(reportDate))
     throw new Error("Invalid engineering report date");
-  if (!/\.xlsx$/i.test(fileName) || fileName.startsWith("~$"))
-    throw new Error("Select an Engineering .xlsx workbook");
+  if (!engineeringWorkbookContentType(fileName))
+    throw new Error("Select an Engineering .xlsx or .xlsm workbook");
   validateEngineeringWorkbookArchive(bytes);
   const workbook = XLSX.read(bytes, {
     type: "buffer",
@@ -231,13 +403,7 @@ export async function parseEngineeringWorkbook(
       (!normalized.includes("项目明细") && normalized !== "项目进度明细(新版)")
     )
       return [];
-    const sheet = workbook.Sheets[name];
-    return templateHeaders(sheet).map(([header, fields]) => ({
-      name,
-      sheet,
-      header,
-      ...fields,
-    }));
+    return detailSources(name, workbook.Sheets[name]);
   });
   const findings: Finding[] = [];
   const snapshot: EngineeringSnapshot = {
@@ -277,8 +443,33 @@ export async function parseEngineeringWorkbook(
     return result;
   }
 
-  const { name, sheet, header, fields, photos: photoColumns } = candidates[0];
-  const sheetTeam = knownTeam(name);
+  const detail = candidates[0];
+  const sources = [detail];
+  const completed = workbook.Sheets[archiveSheetName];
+  // A legacy 已完成 is formula output and must never contribute extra rows.
+  // A macro-enabled file, or either marker after Save As, requires both tabs.
+  const dual =
+    /\.xlsm$/i.test(fileName) ||
+    [detail.sheet, completed].some((sheet) =>
+      cellText(sheet?.W3)?.startsWith("DIAM_ARCHIVE_"),
+    );
+  if (dual) {
+    const archiveIndex = workbook.SheetNames.indexOf(archiveSheetName);
+    const archives = completed
+      ? detailSources(archiveSheetName, completed)
+      : [];
+    if (
+      archives.length !== 1 ||
+      workbook.Workbook?.Sheets?.[archiveIndex]?.Hidden ||
+      !matchingArchive(detail, archives[0])
+    ) {
+      findings.push(archiveTemplateError);
+      return result;
+    }
+    sources.push(archives[0]);
+  }
+
+  const sheetTeam = knownTeam(detail.name);
   const fileTeam = knownTeam(fileName);
   if (
     (sheetTeam && sheetTeam !== teamId) ||
@@ -300,19 +491,15 @@ export async function parseEngineeringWorkbook(
         "The workbook does not identify a known Engineering Team. Verify the selected Team.",
     });
   const date1904 = workbook.Workbook?.WBProps?.date1904 === true;
-  const get = (row: number, field: Field): XLSX.CellObject | undefined => {
-    const column = fields.get(field);
-    return column === undefined
-      ? undefined
-      : sheet[XLSX.utils.encode_cell({ r: row, c: column })];
-  };
-  const title = cellText(sheet.A1) ?? "";
-  const weeklyHeader = cellText(get(header, "weeklyUpdate")) ?? "";
-  const countdownHeader = cellText(get(header, "sourceCountdown")) ?? "";
   const calculatedDates = [
     ...new Set(
-      [title, weeklyHeader, countdownHeader]
-        .map((value) => cachedDate(value, reportDate))
+      sources
+        .flatMap((source) => [
+          source.sheet.A1,
+          fieldCell(source, source.header, "weeklyUpdate"),
+          fieldCell(source, source.header, "sourceCountdown"),
+        ])
+        .map((cell) => cachedDate(cellText(cell) ?? "", reportDate))
         .filter((date): date is string => date !== null),
     ),
   ];
@@ -336,108 +523,49 @@ export async function parseEngineeringWorkbook(
     });
   }
 
-  const rowNumbers = new Set<number>();
-  const detailColumns = new Set(fields.values());
-  const photoIndexes = new Set(photoColumns.map((column) => column - 1));
-  for (const address of Object.keys(sheet)) {
-    if (!/^[A-Z]+\d+$/.test(address)) continue;
-    const { r, c } = XLSX.utils.decode_cell(address);
-    if (r > header && (detailColumns.has(c) || photoIndexes.has(c)))
-      rowNumbers.add(r);
-  }
-  const parents = new Map<string, number>();
-  let previousProject: string | null = null;
-  const identity = new Set<number>();
-  const rowByNumber = new Map<number, EngineeringRow>();
-  const isMarker = (source: string | null) =>
-    source === "已完成" ||
-    source === "待定" ||
-    source === "暂停" ||
-    source === "—" ||
-    source === "-";
-  for (const index of [...rowNumbers].sort((a, b) => a - b)) {
-    const sourceRow = index + 1;
-    const value = (field: Field) => cellText(get(index, field));
-    const projectNumber = value("projectNumber");
-    const expandedCell = get(index, "parentProjectNumber");
-    const expanded = cellText(expandedCell);
-    const stage = value("stage");
-    const engineer = value("engineer");
-    const hasInput = detailInputs.some((field) => {
-      const cell = get(index, field);
-      return Boolean(cellText(cell)) && !cell?.f && !cell?.F;
-    });
-    if (!projectNumber && !hasInput && !(expanded && (stage || engineer)))
-      continue;
-    const previousParent = expanded ? parents.get(expanded) : undefined;
-    const canUseParent =
-      previousParent !== undefined &&
-      (!expandedCell?.f ||
-        !/\bLOOKUP\s*\(/i.test(expandedCell.f) ||
-        previousProject === expanded);
-    const parentSourceRow =
-      !projectNumber && canUseParent ? previousParent : null;
-    const rowReview: string[] = [];
-    if (projectNumber) {
-      parents.set(projectNumber, sourceRow);
-      previousProject = projectNumber;
-      if (expanded && expanded !== projectNumber)
-        rowReview.push("projectLinkMismatch");
-    } else if (!parentSourceRow) rowReview.push("unlinkedProjectRow");
-    if (projectNumber || parentSourceRow) identity.add(sourceRow);
-
-    const bomCell = get(index, "bom");
-    const bomSource = cellText(bomCell);
-    const bomDate = workbookDate(bomCell, date1904);
-    if (bomCell?.t === "e" || (bomSource && !bomDate && !isMarker(bomSource)))
-      rowReview.push("invalidBomDate");
-    const milestoneCell = get(index, "milestone");
-    const milestoneSource = cellText(milestoneCell);
-    const milestoneDate = workbookDate(milestoneCell, date1904);
-    if (
-      milestoneCell?.t === "e" ||
-      (milestoneSource && !milestoneDate && !isMarker(milestoneSource))
-    ) {
-      rowReview.push("invalidMilestoneDate");
+  const tables = sources.map((source) => ({
+    source,
+    rows: readProjectRows(source, snapshot, date1904, dual),
+  }));
+  if (dual) {
+    const ids = new Set<string>();
+    for (const { source, rows } of tables) {
+      for (const row of rows) {
+        if (source.name === archiveSheetName && !isEngineeringComplete(row)) {
+          findings.push({
+            severity: "error",
+            code: "engineeringArchiveStage",
+            message:
+              "The archive contains a row whose Engineering stage is not complete.",
+          });
+          return result;
+        }
+        const idCell = source.sheet[`W${row.sourceRow}`];
+        if (
+          idCell?.f ||
+          idCell?.F ||
+          idCell?.t === "e" ||
+          (row.archiveId && idCell?.t !== "s")
+        ) {
+          findings.push(archiveTemplateError);
+          return result;
+        }
+        if (!row.archiveId) continue;
+        const key = row.archiveId.normalize("NFKC").toUpperCase();
+        if (ids.has(key)) {
+          findings.push({
+            severity: "error",
+            code: "engineeringArchiveDuplicate",
+            message:
+              "A row identifier in column W appears more than once in this workbook.",
+          });
+          return result;
+        }
+        ids.add(key);
+      }
     }
-    const completionCell = get(index, "completed");
-    const complete = isEngineeringComplete({ stage });
-    const completedDate =
-      complete && !completionCell?.f && !completionCell?.F
-        ? workbookDate(completionCell, date1904)
-        : null;
-    if (complete && !completedDate) rowReview.push("missingCompletionDate");
-    if (completedDate && completedDate > reportDate)
-      rowReview.push("completionAfterCutoff");
-    const row: EngineeringRow = {
-      id: `${snapshot.id}-${sourceRow}`,
-      sourceRow,
-      projectNumber,
-      parentProjectNumber: projectNumber ? null : expanded,
-      parentSourceRow,
-      market: value("market"),
-      projectType: value("projectType"),
-      typeDescription: value("typeDescription"),
-      engineer,
-      weeklyUpdate: value("weeklyUpdate"),
-      td: value("td"),
-      vm: value("vm"),
-      bomDate,
-      bomSource,
-      stage,
-      milestoneDate,
-      milestoneSource,
-      completedDate,
-      notes: value("notes"),
-      sourceCountdown: value("sourceCountdown"),
-      sourceTiming: value("sourceTiming"),
-      sourceStatus: value("sourceStatus"),
-      photos: [],
-      review: rowReview,
-    };
-    rowByNumber.set(sourceRow, row);
-    snapshot.rows.push(row);
   }
+  snapshot.rows = tables.flatMap(({ rows }) => rows);
   if (!snapshot.rows.some((row) => row.projectNumber !== null)) {
     findings.push({
       severity: "error",
@@ -448,28 +576,45 @@ export async function parseEngineeringWorkbook(
     return result;
   }
 
-  const extracted = await extractEngineeringPhotos(
-    bytes,
-    name,
-    photoColumns,
-    identity,
-  );
-  result.photos = extracted.photos;
-  for (const photo of result.photos) {
-    rowByNumber.get(photo.row)?.photos.push({ id: photo.id, cell: photo.cell });
-  }
-  for (const item of extracted.reviews) {
-    const address = item.cell?.match(/^[A-Z]+(\d+)$/);
-    if (address) {
-      rowByNumber.get(Number(address[1]))?.review.push("photoReview");
+  let photoReviews = 0;
+  for (const { source, rows } of tables) {
+    const inventory = sheets.find((entry) => entry.name === source.name);
+    if (inventory) {
+      inventory.rows = rows.length;
+      if (source.name === archiveSheetName)
+        inventory.kind = "Engineering archive";
+    }
+    const extracted = await extractEngineeringPhotos(
+      bytes,
+      source.name,
+      source.photos,
+      new Set(
+        rows
+          .filter((row) => row.projectNumber || row.parentSourceRow)
+          .map((row) => row.sourceRow),
+      ),
+    );
+    const rowByNumber = new Map(rows.map((row) => [row.sourceRow, row]));
+    photoReviews += extracted.reviews.length;
+    for (const photo of extracted.photos) {
+      result.photos.push(photo);
+      rowByNumber
+        .get(photo.row)
+        ?.photos.push({ id: photo.id, cell: photo.cell });
+    }
+    for (const item of extracted.reviews) {
+      const address = item.cell?.match(/^[A-Z]+(\d+)$/);
+      if (address) {
+        rowByNumber.get(Number(address[1]))?.review.push("photoReview");
+      }
     }
   }
-  if (extracted.reviews.length)
+  if (photoReviews)
     findings.push({
       severity: "review",
       code: "engineeringPhotoReview",
-      message: `${extracted.reviews.length} photo references need review and are omitted from the published list.`,
-      params: { count: extracted.reviews.length },
+      message: `${photoReviews} photo references need review and are omitted from the published list.`,
+      params: { count: photoReviews },
     });
   const knownRows = snapshot.rows.filter(
     (row) => row.projectNumber !== null,
@@ -495,7 +640,5 @@ export async function parseEngineeringWorkbook(
       photos: result.photos.length,
     },
   });
-  const detailInventory = sheets.find((entry) => entry.name === name);
-  if (detailInventory) detailInventory.rows = snapshot.rows.length;
   return result;
 }

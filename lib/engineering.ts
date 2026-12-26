@@ -21,6 +21,8 @@ export type EngineeringPhoto = { id: string; cell: string };
 export type EngineeringRow = {
   id: string;
   sourceRow: number;
+  sourceSheet?: string;
+  archiveId?: string;
   projectNumber: string | null;
   parentProjectNumber: string | null;
   parentSourceRow: number | null;

@@ -5,7 +5,9 @@ import {
 } from "./engineering-access";
 import {
   engineeringExcelContentType,
+  engineeringMacroContentType,
   engineeringUploadHeaders,
+  engineeringWorkbookContentType,
   engineeringWorkbookMaxBytes,
 } from "./engineering-upload";
 import { engineeringReportDate } from "./engineering-workbook";
@@ -19,11 +21,7 @@ function uploadMetadata(
   team: unknown,
   reportDate: unknown,
 ) {
-  if (
-    !/^.+\.xlsx$/i.test(fileName) ||
-    fileName.startsWith("~$") ||
-    /[\\/\u0000-\u001f\u007f]/.test(fileName)
-  )
+  if (!engineeringWorkbookContentType(fileName))
     throw new ApiError(400, "engineering.importFile");
   if (
     !isEngineeringTeamId(team) ||
@@ -63,7 +61,9 @@ function boundedBody(
 export async function readEngineeringUpload(request: Request, user: User) {
   const contentType = request.headers.get("content-type") ?? "";
   const mediaType = contentType.split(";", 1)[0].trim().toLowerCase();
-  const isRaw = mediaType === engineeringExcelContentType;
+  const isRaw =
+    mediaType === engineeringExcelContentType ||
+    mediaType === engineeringMacroContentType;
   if (!isRaw && mediaType !== "multipart/form-data")
     throw new ApiError(400, "engineering.importFile");
 
@@ -82,6 +82,8 @@ export async function readEngineeringUpload(request: Request, user: User) {
     } catch {
       throw new ApiError(400, "engineering.importFile");
     }
+    if (mediaType !== engineeringWorkbookContentType(fileName))
+      throw new ApiError(400, "engineering.importFile");
     const metadata = uploadMetadata(
       user,
       fileName,

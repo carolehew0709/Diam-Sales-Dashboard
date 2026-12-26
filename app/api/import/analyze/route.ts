@@ -14,6 +14,8 @@ import { parseCustomerAnalysisWorkbook } from "@/lib/customer-analysis-parser";
 import type { ImportBatch, User } from "@/lib/types";
 import { hasEngineeringImportAccess } from "@/lib/engineering-access";
 import { readEngineeringUpload } from "@/lib/engineering-upload-request";
+import { engineeringUploadHeaders, engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
+import { maxInflatedBytes } from "@/lib/engineering-zip";
 import { parseEngineeringWorkbook } from "@/lib/engineering-workbook";
 import { saveEngineeringPhotos } from "@/lib/engineering-photo-storage";
 import { storageStatus } from "@/lib/storage";
@@ -34,6 +36,18 @@ async function engineeringUpload(request: Request, user: User) {
   });
   const blocking = source.findings.find((finding) => finding.severity === "error");
   if (blocking) throw new ApiError(400, blocking.code ? `validation.${blocking.code}` : blocking.message);
+  const originalBytes = Number(request.headers.get(engineeringUploadHeaders.originalBytes));
+  if (Number.isInteger(originalBytes) && originalBytes > engineeringWorkbookMaxBytes && originalBytes <= maxInflatedBytes) {
+    source.findings.push({
+      severity: "info",
+      code: "engineeringRepacked",
+      message: "The browser reported a losslessly repacked upload. The archive contains the uploaded copy.",
+      params: {
+        originalMiB: (originalBytes / 1048576).toFixed(2),
+        uploadMiB: (bytes.length / 1048576).toFixed(2),
+      },
+    });
+  }
   const batch = await repository.createImportBatch({
     id: randomUUID(),
     fingerprint: source.snapshot.fingerprint,
@@ -50,7 +64,7 @@ async function engineeringUpload(request: Request, user: User) {
     submittedBy: user.id,
     submittedAt: new Date().toISOString(),
   }, user, async () => {
-    await archiveWorkbook(bytes);
+    await archiveWorkbook(bytes, /\.xlsm$/i.test(fileName) ? "xlsm" : "xlsx");
     await saveEngineeringPhotos(source.photos);
   }).catch((error: unknown) => {
     if (error instanceof ApiError && error.status < 500) throw error;

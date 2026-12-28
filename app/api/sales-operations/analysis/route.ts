@@ -1,3 +1,4 @@
+import { pipelineFx } from "@/lib/pipeline";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { canAccessModule, canView } from "@/lib/permissions";
 import { readOperationsAnalysis } from "@/lib/storage";
 import { workbookArchiveDirectory } from "@/lib/workbook-intake";
 import {
+  combinedTransit,
   allowedReports,
   analyzeReport,
   type ReportFile,
@@ -64,12 +66,19 @@ export async function GET(request: Request) {
       };
     }
     if (!active) return { ok: true, data: [] };
-    const data = await Promise.all(
-      scopes.map(async (report) => {
-        const source = await loadReport<ReportFile>(active.hashes[report]);
-        return analyzeReport(report, source, user, params.get("team") ?? "");
-      }),
+    const team = params.get("team") ?? "";
+    const sources = await Promise.all(
+      scopes.map((report) => loadReport<ReportFile>(active.hashes[report])),
     );
-    return { ok: true, data };
+    const data = scopes.map((report, i) =>
+      analyzeReport(report, sources[i], user, team),
+    );
+    const ddcSource = sources[scopes.indexOf("transitDDC")],
+      hkSource = sources[scopes.indexOf("transitDEHK")];
+    const combined =
+      ddcSource && hkSource
+        ? combinedTransit(ddcSource, hkSource, user, team, pipelineFx.RMB)
+        : null;
+    return { ok: true, data, combined };
   });
 }

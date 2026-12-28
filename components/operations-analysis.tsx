@@ -1,5 +1,8 @@
 "use client";
-import { formatStockValue, operationsThousands } from "@/lib/operations-analysis";
+import {
+  formatStockValue,
+  operationsThousands,
+} from "@/lib/operations-analysis";
 import { useState, useEffect, type ReactNode } from "react";
 import { OperationsCharts } from "./operations-charts";
 import {
@@ -15,6 +18,9 @@ import css from "./operations-analysis.module.css";
 type Section = "goods-on-the-way" | "finished-goods" | "freight";
 export function OperationsAnalysis({ section }: { section: Section }) {
   const { tr, locale } = useI18n();
+  const [combined, setCombined] = useState<(Analysis & { fx: number }) | null>(
+    null,
+  );
   const [reports, setData] = useState<Analysis[]>([]);
   const [entity, setEntity] = useState("");
   const data = reports.filter((d) => !entity || d.report === entity);
@@ -38,6 +44,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
           );
           return;
         }
+        setCombined(body.combined ?? null);
         setData(body.data);
         setStatus(
           body.data.some((a: Analysis) => a.series.length)
@@ -158,7 +165,8 @@ export function OperationsAnalysis({ section }: { section: Section }) {
       </header>
       {status && <p role="status">{tr(status)}</p>}
       {(!status || status === "ar.loadingShort") &&
-        data.map((d) => {
+        (combined && !entity ? [combined, ...data] : data).map((d) => {
+          const fx = d === combined ? combined.fx : null;
           const stock = d.report === "stock",
             freight = d.report === "freight",
             hk = d.report === "transitDEHK";
@@ -169,10 +177,16 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               : fmt(operationsThousands(v));
           const current = d.series.find((m) => m.month === selected);
           const prior = d.series.find((m) => m.month === selected - 1)?.stats;
-          const title = freight ? label("cost") : hk ? "DEHK" : "DDC";
+          const title = fx
+            ? "DDC + DEHK · 1 EUR = " + fx + " RMB"
+            : freight
+              ? label("cost")
+              : hk
+                ? "DEHK"
+                : "DDC";
           if (!current)
             return (
-              <p key={d.report}>
+              <p key={fx ? "combined" : d.report}>
                 {title} · {label("empty")}
               </p>
             );
@@ -185,17 +199,13 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             </div>
           );
           const risk = stock ? 180 : 90,
-            older = stock ? 365 : 180;
+            older = stock ? 360 : 180;
           const rate = (n: number) => ">" + n + " " + label("days");
           const headers = freight
             ? ["records", "cost", "invoice", "gap", "ratio", "average"].map(
                 label,
               )
-            : [
-                ...["amount", "qty", "avg", "age"].map(label),
-                rate(risk),
-                rate(older),
-              ];
+            : [label("amount"), rate(risk), rate(older)];
           const cells = (a: Stats) =>
             freight
               ? [
@@ -204,17 +214,14 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   amount(a.billed),
                   amount(a.delta),
                   pct(a.coverage),
-                  operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
+                  operationsThousands(a.unit)?.toLocaleString(locale, {
+                    maximumFractionDigits: 5,
+                  }) ?? "—",
                 ]
               : [
                   amount(a.value),
-                  fmt(a.quantity),
-                  stock
-                    ? formatStockValue(locale, "price", operationsThousands(a.unit))
-                    : operationsThousands(a.unit)?.toLocaleString(locale, { maximumFractionDigits: 5 }) ?? "—",
-                  stock ? formatStockValue(locale, "days", a.age) : fmt(a.age),
                   share(a.risk, a.value),
-                  share(a.older, a.value),
+                  share(stock ? a.over360 : a.older, a.value),
                 ];
           const ranked = (
             name: string,
@@ -226,16 +233,19 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                 name,
                 ...headers,
                 label("share"),
-                label("previous"),
-                label("change"),
+                ...(freight
+                  ? [label("previous"), label("change")]
+                  : stock
+                    ? [label("change")]
+                    : []),
               ],
               [
                 ...rows.map((r) => [
                   translate(r.label),
                   ...cells(r.stats),
                   share(r.stats.value, total.value),
-                  amount(r.previous),
-                  mom(r.stats.value, r.previous),
+                  ...(freight ? [amount(r.previous)] : []),
+                  ...(freight || stock ? [mom(r.stats.value, r.previous)] : []),
                 ]),
                 ...(freight
                   ? [
@@ -252,7 +262,12 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             );
           const flags = [10, 11, 12, 13, 44];
           return (
-            <section key={d.report} className={css.report} data-ux-report="" aria-busy={!!status}>
+            <section
+              key={fx ? "combined" : d.report}
+              className={css.report}
+              data-ux-report=""
+              aria-busy={!!status}
+            >
               <header>
                 <h2>
                   {title} · {d.year}-{String(selected).padStart(2, "0")}
@@ -308,33 +323,21 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                             currency,
                         )}
                         {metric(
-                          "qty",
-                          fmt(s.quantity),
-                          label("change") +
-                            " " +
-                            mom(s.quantity, prior?.quantity),
-                        )}
-                        {stock && metric("skus", fmt(s.skus), "SKU")}
-                        {metric(
                           stock ? "over180" : "over90",
                           share(s.risk, s.value),
-                          stock
-                            ? rate(365) +
-                                " · " +
-                                amount(s.older) +
-                                " " +
-                                currency +
-                                " · " +
-                                share(s.older, s.value)
-                            : label("age") + " · " + fmt(s.age),
+                          amount(s.risk) + " " + currency,
+                        )}
+                        {metric(
+                          stock ? "over360" : "over180",
+                          share(stock ? s.over360 : s.older, s.value),
+                          amount(stock ? s.over360 : s.older) + " " + currency,
                         )}
                       </>
                     )}
                   </div>
                   {!freight && (
                     <p>
-                      {label("note")} · {label("missing")} {s.missing} ·{" "}
-                      {label("11")} {s.noQty}
+                      {label("note")} · {label("missing")} {s.missing}
                     </p>
                   )}
                   {d.selectedTeam && (
@@ -348,6 +351,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               )}
               <OperationsCharts
                 d={d}
+                fx={fx}
                 current={current}
                 unit={currency}
                 label={label}
@@ -356,16 +360,9 @@ export function OperationsAnalysis({ section }: { section: Section }) {
               />
               {!freight && (
                 <details>
-                  <summary>
-                    {label("trend")} · {label("rows")}
-                  </summary>
+                  <summary>{label("trend")}</summary>
                   {table(
-                    [
-                      tr("common.month"),
-                      ...headers,
-                      label("change"),
-                      label("rows"),
-                    ],
+                    [tr("common.month"), ...headers, label("change")],
                     d.series.map((m) => [
                       m.month,
                       ...cells(m.stats),
@@ -374,65 +371,88 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                         d.series.find((a) => a.month === m.month - 1)?.stats
                           .value,
                       ),
-                      m.stats.count,
                     ]),
                   )}
                 </details>
               )}
-              <article>
-                <h3>{label("compare")}</h3>
-                <p>
-                  {d.selectedTeam ? translate(d.selectedTeam) : label("scope")}
-                </p>
-                {ranked(tr("team.label"), current.teams, s)}
-              </article>
-              {freight ? (
+              <div className={freight ? undefined : css.pair}>
+                <article>
+                  <h3>{label("compare")}</h3>
+                  <p>
+                    {d.selectedTeam
+                      ? translate(d.selectedTeam)
+                      : label("scope")}
+                  </p>
+                  {ranked(tr("team.label"), current.teams, s)}
+                </article>
+                {!freight && (
+                  <article>
+                    <h3>{label("brand")}</h3>
+                    <p>{currency}</p>
+                    {ranked(label("brand"), current.brands, s)}
+                  </article>
+                )}
+              </div>
+              {freight && (
                 <details open>
                   <summary>{label("matrix")}</summary>
                   <div className="ux-mobile">
-                    {(d.selectedTeam?[d.selectedTeam]:d.teams).map((t,i)=><details key={t}>
-                      <summary>{translate(t)} · {amount(current.teams.find(r=>r.label===t)?.stats.value??null)}</summary>
-                      {table([label("category"),translate(t)],current.matrix.map(r=>[translate(r.label),amount(r.values[i])]))}
-                    </details>)}
-                    <strong>{label("grand")} · {amount(s.value)}</strong>
-                  </div>
-                  <div className="ux-matrix">
-                  {table(
-                    [
-                      label("category"),
-                      ...(d.selectedTeam
-                        ? [translate(d.selectedTeam)]
-                        : d.teams.map(translate)),
-                      label("grand"),
-                    ],
-                    [
-                      ...current.matrix.map((r) => [
-                        translate(r.label),
-                        ...r.values.map(amount),
-                        amount(
-                          current.brands.find((b) => b.label === r.label)?.stats
-                            .value ?? null,
-                        ),
-                      ]),
-                      [
-                        label("grand"),
-                        ...(d.selectedTeam ? [d.selectedTeam] : d.teams).map(
-                          (t) =>
-                            amount(
+                    {(d.selectedTeam ? [d.selectedTeam] : d.teams).map(
+                      (t, i) => (
+                        <details key={t}>
+                          <summary>
+                            {translate(t)} ·{" "}
+                            {amount(
                               current.teams.find((r) => r.label === t)?.stats
                                 .value ?? null,
-                            ),
-                        ),
-                        amount(s.value),
-                      ],
-                    ],
-                  )}
+                            )}
+                          </summary>
+                          {table(
+                            [label("category"), translate(t)],
+                            current.matrix.map((r) => [
+                              translate(r.label),
+                              amount(r.values[i]),
+                            ]),
+                          )}
+                        </details>
+                      ),
+                    )}
+                    <strong>
+                      {label("grand")} · {amount(s.value)}
+                    </strong>
                   </div>
-                </details>
-              ) : (
-                <details>
-                  <summary>{label("brand")}</summary>
-                  {ranked(label("brand"), current.brands, s)}
+                  <div className="ux-matrix">
+                    {table(
+                      [
+                        label("category"),
+                        ...(d.selectedTeam
+                          ? [translate(d.selectedTeam)]
+                          : d.teams.map(translate)),
+                        label("grand"),
+                      ],
+                      [
+                        ...current.matrix.map((r) => [
+                          translate(r.label),
+                          ...r.values.map(amount),
+                          amount(
+                            current.brands.find((b) => b.label === r.label)
+                              ?.stats.value ?? null,
+                          ),
+                        ]),
+                        [
+                          label("grand"),
+                          ...(d.selectedTeam ? [d.selectedTeam] : d.teams).map(
+                            (t) =>
+                              amount(
+                                current.teams.find((r) => r.label === t)?.stats
+                                  .value ?? null,
+                              ),
+                          ),
+                          amount(s.value),
+                        ],
+                      ],
+                    )}
+                  </div>
                 </details>
               )}
               {stock && (
@@ -448,7 +468,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                             "brand",
                             ...(i === 0 ? ["skuTeam"] : []),
                             "amount",
-                            "qty",
+
                             "risk",
                             "share",
                           ].map(label),
@@ -458,10 +478,18 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                           r.name,
                           r.brand,
                           ...(i === 0
-                            ? [(r.skuTeams ?? []).map((name) => name ? translate(name) : label("unassigned")).join(" / ") || "—"]
+                            ? [
+                                (r.skuTeams ?? [])
+                                  .map((name) =>
+                                    name
+                                      ? translate(name)
+                                      : label("unassigned"),
+                                  )
+                                  .join(" / ") || "—",
+                              ]
                             : []),
                           amount(r.stats.value),
-                          fmt(r.stats.quantity),
+
                           amount(r.stats.risk),
                           share(
                             i ? r.stats.risk : r.stats.value,

@@ -62,6 +62,8 @@ export function pipelineOverview(
   const decided = won.length + lost.length;
   const total = pipelineIncomeKEUR(pipelineTotals(available).amounts);
   return {
+    development: projectTotals(available),
+    quotation: projectTotals(available.filter((r) => r.stage === "quote")),
     added: projectTotals(projectPeriodRows(available, reference, asOf, "ytd")),
     ongoing: projectTotals(available.filter((row) => row.status === "active")),
     won: { ...projectTotals(won), rate: decided ? won.length / decided : null },

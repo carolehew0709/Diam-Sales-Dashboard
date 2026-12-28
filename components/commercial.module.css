@@ -459,3 +459,7 @@
     padding: 13px;
   }
 }
+
+.stageBars {min-width:0}
+.stageBars :global(.graphic-plot){overflow-x:auto}
+.stageBars :global(.graphic-plot svg){min-width:1040px}

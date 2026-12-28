@@ -1,5 +1,7 @@
 "use client";
 
+import { GraphicCard } from "./graphic-card";
+import { ChartMark } from "./chart-interaction";
 import { useState, type ReactNode } from "react";
 import {
   isPipelineExternalCustomer,
@@ -107,10 +109,12 @@ function useFormats() {
   };
 }
 
-export function PipelineStageTeamTable({
+export function PipelineStageTeamChart({
+  context,
   rows,
   title,
 }: {
+  context: string;
   rows: Opportunity[];
   title: string;
 }) {
@@ -121,36 +125,131 @@ export function PipelineStageTeamTable({
   );
   const stages: (PipelineStage | "")[] = [...pipelineStages];
   if (rows.some((row) => !row.stage)) stages.push("");
+  const data = teams.map(([team, records]) => ({
+    name: team || tr("pipeline.unspecified"),
+    ...stageTeamTotals(records, stages),
+  }));
+  const labels = stages.map((stage) =>
+    stage ? tr(`pipeline.stage.${stage}`) : tr("pipeline.unspecified"),
+  );
+  const colors = [
+    "#b4843e",
+    "#728ca3",
+    "#967795",
+    "#548b7f",
+    "#235c50",
+    "#a29b90",
+  ];
+  const max = Math.max(1, ...data.flatMap((t) => t.byStage));
+  const width = 1250,
+    step = 650 / stages.length;
+  const columns = [
+    tr("pipeline.salesTeam"),
+    ...labels,
+    tr("pipeline.projects"),
+    tr("pipeline.detail.amount"),
+    tr("pipeline.detail.winRate"),
+  ];
+  if (!data.length) return <p>{tr("pipeline.noResults")}</p>;
   return (
-    <>
-      <Table
+    <div className={styles.stageBars}>
+      <GraphicCard
         title={title}
-        sticky
-        columns={[
-          tr("pipeline.salesTeam"),
-          ...stages.map((stage) =>
-            stage ? tr(`pipeline.stage.${stage}`) : tr("pipeline.unspecified"),
-          ),
-          tr("pipeline.projects"),
-          tr("pipeline.detail.amount"),
-          tr("pipeline.detail.winRate"),
-        ]}
-        rows={teams.map(([team, records]) => {
-          const value = stageTeamTotals(records, stages);
-          return {
-            key: team,
-            cells: [
-              team || tr("pipeline.unspecified"),
-              ...value.byStage,
-              value.projects,
-              amount(value.kEUR),
-              rate(value.winRate),
-            ],
-          };
-        })}
-      />
-      <p className={styles.note}>{tr("pipeline.detail.stageBasis")}</p>
-    </>
+        context={context}
+        note={tr("pipeline.detail.stageBasis")}
+        width={width}
+        height={60 + data.length * 46}
+        exportTable={{
+          columns: columns.map((label, i) => ({
+            label,
+            format: i === columns.length - 1 ? "0.00%" : undefined,
+          })),
+          rows: data.map((t) => [
+            t.name,
+            ...t.byStage,
+            t.projects,
+            t.kEUR,
+            t.winRate,
+          ]),
+        }}
+      >
+        <g fontSize={14} fontWeight={600}>
+          <text x={8} y={25}>
+            {columns[0]}
+          </text>
+          {labels.map((label, i) => (
+            <text key={label} x={194 + step * i} y={25}>
+              {label}
+            </text>
+          ))}
+          {columns.slice(-3).map((label, i) => (
+            <text key={label} x={[918, 1120, 1238][i]} y={25} textAnchor="end">
+              {label}
+            </text>
+          ))}
+        </g>
+        {data.map((t, i) => (
+          <ChartMark
+            key={t.name}
+            lift={[0, 0]}
+            color="#ad8139"
+            data={{
+              title: t.name,
+              rows: [
+                ...t.byStage.map((n, j) => ({
+                  label: labels[j],
+                  value: String(n),
+                })),
+                { label: columns.at(-2)!, value: amount(t.kEUR) },
+                { label: columns.at(-1)!, value: rate(t.winRate) },
+              ],
+            }}
+          >
+            <g transform={`translate(0 ${40 + i * 46})`} fontSize={15}>
+              <rect
+                width={width}
+                height={45}
+                rx={5}
+                fill={i % 2 ? "#fffefa" : "#f7f5ef"}
+              />
+              <text x={8} y={28} fontWeight={600}>
+                {t.name.length > 21 ? t.name.slice(0, 20) + "…" : t.name}
+              </text>
+              {t.byStage.map((n, j) => (
+                <g key={j} transform={`translate(${194 + step * j} 0)`}>
+                  <rect
+                    y={15}
+                    height={15}
+                    rx={4}
+                    width={n ? ((step - 47) * n) / max : 0}
+                    fill={colors[j]}
+                  />
+                  <text
+                    x={step - 19}
+                    y={28}
+                    textAnchor="end"
+                    fill={n ? "#21221d" : "#918e86"}
+                  >
+                    {n}
+                  </text>
+                </g>
+              ))}
+              <g textAnchor="end" fontWeight={600}>
+                <text x={918} y={28}>
+                  {t.projects}
+                </text>
+                <text x={1120} y={28}>
+                  {amount(t.kEUR)}
+                </text>
+                <text x={1238} y={28} fill="#235c50">
+                  {rate(t.winRate)}
+                </text>
+              </g>
+            </g>
+          </ChartMark>
+        ))}
+      </GraphicCard>
+    </div>
   );
 }
 

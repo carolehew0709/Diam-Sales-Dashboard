@@ -1,5 +1,5 @@
 "use client";
-import {FilterTools} from "./ux-controls";
+import { FilterTools } from "./ux-controls";
 
 import { useEffect, useState } from "react";
 import { matchesRegion, regions } from "@/lib/entities";
@@ -99,7 +99,13 @@ function FilterBar({
       className={`filter-bar ${styles.filters}`}
       aria-label={tr("filters.global")}
     >
-      <FilterTools summary={Object.values(filters).filter(Boolean).join(" · ") || tr("filters.apac")} reset={()=>onChange(pipelineFilters)}/>
+      <FilterTools
+        summary={
+          Object.values(filters).filter(Boolean).join(" · ") ||
+          tr("filters.apac")
+        }
+        reset={() => onChange(pipelineFilters)}
+      />
       {filterKeys.map((key, index) => {
         if (key === "group" && !showGroup) return null;
         const values = options(key, index);
@@ -371,6 +377,50 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
             </details>
             {section === "overview" && (
               <>
+                <div className={styles.metrics}>
+                  {(
+                    [
+                      ["development", overview.development],
+                      ["quotation", overview.quotation],
+                    ] as const
+                  ).flatMap(([key, total]) =>
+                    (["projects", "kEUR"] as const).map((field) => {
+                      const value = total[field];
+                      const share = (part: number | null) =>
+                        rate(value && part != null ? part / value : null);
+                      return (
+                        <article className={styles.metric} key={key + field}>
+                          <h2 className={styles.metricTitle}>
+                            {tr(`pipeline.${key}.${field}`)}
+                          </h2>
+                          <div className={styles.metricIncome}>
+                            <strong>
+                              {field === "projects"
+                                ? number.format(total.projects)
+                                : amount(total.kEUR)}
+                            </strong>
+                            {field === "kEUR" && <small>kEUR</small>}
+                          </div>
+                          {key === "development" && (
+                            <b className={styles.metricDetail}>
+                              {tr("pipeline.split", {
+                                won: share(overview.won[field]),
+                                lost: share(overview.lost[field]),
+                              })}
+                            </b>
+                          )}
+                          {field === "kEUR" && total.missing > 0 && (
+                            <small className={styles.note}>
+                              {tr("pipeline.incomeMissing", {
+                                count: total.missing,
+                              })}
+                            </small>
+                          )}
+                        </article>
+                      );
+                    }),
+                  )}
+                </div>
                 <div className={styles.metrics}>
                   {(
                     [

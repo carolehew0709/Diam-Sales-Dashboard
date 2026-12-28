@@ -12,7 +12,7 @@ import { useI18n } from "./i18n-provider";
 import { GraphicCard } from "./graphic-card";
 import { ChartMark } from "./chart-interaction";
 import { useWorkbookGroup } from "./use-workbook-group";
-import { PipelineStageTeamTable } from "./pipeline-workspace";
+import { PipelineStageTeamChart } from "./pipeline-workspace";
 import { usePipelineTrendAmounts } from "./pipeline-trend";
 import styles from "./commercial.module.css";
 
@@ -260,16 +260,26 @@ export function PipelineSalesStatusPanel({
   const { tr } = useI18n();
   const [period, setPeriod] = useState<PipelinePeriod>("weekly");
   const title = tr("pipeline.salesStages");
+  const root = useRef<HTMLDivElement>(null);
+  const chart = () => (
+    <PipelineStageTeamChart
+      context={
+        tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd") +
+        " · " +
+        asOf
+      }
+      rows={projectPeriodRows(rows, reference, asOf, period)}
+      title={tr("pipeline.teamStages")}
+    />
+  );
+  useWorkbookGroup(root, chart);
   return (
     <section className={styles.panel} data-pipeline-status="stage">
       <div className={styles.sectionHeading}>
         <h2>{title}</h2>
         <StatusPeriodControl period={period} onChange={setPeriod} />
       </div>
-      <PipelineStageTeamTable
-        rows={projectPeriodRows(rows, reference, asOf, period)}
-        title={title}
-      />
+      <div ref={root}>{chart()}</div>
     </section>
   );
 }

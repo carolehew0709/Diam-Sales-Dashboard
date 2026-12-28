@@ -172,3 +172,63 @@
 .report[aria-busy="true"] {
   opacity: 0.6;
 }
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.pair table {
+  table-layout: fixed;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 490px;
+}
+.pair :is(th, td) {
+  padding: 10px 5px;
+}
+.pair :is(th, td):first-child {
+  width: 26%;
+}
+.pair th {
+  height: 54px;
+}
+.pair .scroll {
+  max-height: 480px;
+}
+.pair thead,
+.brandDialog thead {
+  position: sticky;
+  top: 0;
+}
+.brandDialog {
+  width: min(580px, 94vw);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  border-radius: 18px;
+  padding: 0;
+}
+.brandDialog > div {
+  padding: 22px;
+}
+.brandDialog::backdrop {
+  background: #19191477;
+  backdrop-filter: blur(4px);
+}
+.brandDialog button {
+  cursor: pointer;
+  padding: 8px 14px;
+  background: #21221d;
+  color: white;
+  border-radius: 9px;
+  border: none;
+}
+.brandDialog .scroll {
+  max-height: 60vh;
+}
+@media (max-width: 1160px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

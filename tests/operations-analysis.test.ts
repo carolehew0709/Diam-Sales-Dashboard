@@ -6,6 +6,7 @@ import {
   composition,
   periodShare,
   allowedReports,
+  combinedTransit,
   analyzeReport,
   summary,
   type Entry,
@@ -118,13 +119,19 @@ test("operations display scales source currency once and preserves absent amount
 });
 
 test("Top SKUs keep one row per SKU with distinct teams in the selected month and scope", () => {
-  const rows = [row, row, { ...row, team: "Elly Team" }, { ...row, month: 10, team: "Other" }];
-  const report = (team: string) => analyzeReport(
-    "stock",
-    { file: "test", sheet: "sheet", source: "test", year: 2026, rows },
-    {} as User,
-    team,
-  ).series[0].sku;
+  const rows = [
+    row,
+    row,
+    { ...row, team: "Elly Team" },
+    { ...row, month: 10, team: "Other" },
+  ];
+  const report = (team: string) =>
+    analyzeReport(
+      "stock",
+      { file: "test", sheet: "sheet", source: "test", year: 2026, rows },
+      {} as User,
+      team,
+    ).series[0].sku;
   const all = report("");
   assert.equal(all.length, 1);
   assert.deepEqual(all[0].skuTeams, ["Elly Team", "Lynn Team"]);
@@ -142,4 +149,44 @@ test("stock values show fixed precision without replacing absent amounts", () =>
     assert.equal(formatStockValue(locale, "days", 101.5), "102");
     assert.equal(formatStockValue(locale, "amount", null), "—");
   }
+});
+
+test("Shared transit months use authorized rows once and exact stock days distinguish 360 from 361", () => {
+  const source = {
+    file: "a",
+    sheet: "b",
+    year: 2026,
+    source: "test",
+    rows: [row],
+  };
+  const result = combinedTransit(
+    {
+      ...source,
+      rows: [
+        { ...row, value: 770 },
+        { ...row, month: 10 },
+        { ...row, team: "Other" },
+      ],
+    },
+    source,
+    { salesTeamPermissions: ["Lynn Team"] } as User,
+    "",
+    7.7,
+  )!;
+  assert.deepEqual(
+    result.series.map((m) => m.stats.value),
+    [200],
+  );
+  assert.equal(result.series[0].brands[0].stats.value, 200);
+  assert.equal(
+    summary(
+      [
+        { ...row, days: 360 },
+        { ...row, days: 361 },
+      ],
+      true,
+    ).over360,
+    100,
+  );
+  assert.equal(summary([{ ...row, days: undefined }], true).over360, null);
 });

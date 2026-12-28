@@ -76,6 +76,15 @@ export function summary(rows: Entry[], stock: boolean) {
         : null,
     risk: aged(stock ? 2 : 3),
     older: aged(4),
+    over360:
+      stock &&
+      value !== null &&
+      rows.every((r) => r.days != null || r.value === null)
+        ? rows.reduce(
+            (n, r) => n + ((r.days ?? 0) > 360 ? (r.value ?? 0) : 0),
+            0,
+          )
+        : null,
   };
 }
 export type Stats = ReturnType<typeof summary>;
@@ -116,9 +125,10 @@ export function analyzeReport(
             label,
             name: part[0].name,
             brand: part[0].brand,
-            skuTeams: key === "sku"
-              ? [...new Set(part.map((r) => r.team.trim()))].sort()
-              : undefined,
+            skuTeams:
+              key === "sku"
+                ? [...new Set(part.map((r) => r.team.trim()))].sort()
+                : undefined,
             stats: measure(part),
             previous: sum(old.get(label) ?? [], "value"),
           }))
@@ -198,11 +208,53 @@ export function operationsThousands(value: number | null) {
 }
 
 /** Display precision only. Money and unit prices here are already in kRMB. */
-export function formatStockValue(locale: string, field: "amount" | "price" | "days", value: number | null) {
+export function formatStockValue(
+  locale: string,
+  field: "amount" | "price" | "days",
+  value: number | null,
+) {
   if (value == null) return "—";
   const digits = { amount: 1, price: 2, days: 0 }[field];
   return value.toLocaleString(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
+}
+
+export function combinedTransit(
+  ddc: ReportFile,
+  hk: ReportFile,
+  user: User,
+  team: string,
+  rate: number,
+) {
+  if (ddc.year !== hk.year) return null;
+  const months = (file: ReportFile) =>
+    new Set(
+      file.rows
+        .filter((r) => canViewSalesTeam(user, r.team))
+        .map((r) => r.month),
+    );
+  const cn = months(ddc),
+    de = months(hk);
+  const rows = [
+    ...ddc.rows
+      .filter((r) => de.has(r.month))
+      .map((r) => ({ ...r, value: r.value === null ? null : r.value / rate })),
+    ...hk.rows.filter((r) => cn.has(r.month)),
+  ];
+  return {
+    ...analyzeReport(
+      "transitDEHK",
+      {
+        ...hk,
+        rows,
+        file: [...new Set([ddc.file, hk.file])].join(" + "),
+        sheet: ddc.sheet + " + " + hk.sheet,
+      },
+      user,
+      team,
+    ),
+    fx: rate,
+  };
 }

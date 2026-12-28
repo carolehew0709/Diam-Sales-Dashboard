@@ -58,13 +58,17 @@ export function contributionRanking(
 
 export function stageTeamTotals(rows: Opportunity[], stages: string[]) {
   const groups = groupPipelineRows(rows, (row) => row.stage ?? "");
-  const won = rows.filter((row) => row.status === "won").length;
-  const closed = won + rows.filter((row) => row.status === "lost").length;
+  const totals = projectTotals(rows);
+  const advanced = new Set(
+    rows
+      .filter((r) => r.stage === "production" || r.stage === "complete")
+      .map(projectKey),
+  );
   return {
     byStage: stages.map(
       (stage) => new Set(groups.get(stage)?.map(projectKey)).size,
     ),
-    ...projectTotals(rows),
-    winRate: closed ? won / closed : null,
+    ...totals,
+    winRate: totals.projects ? advanced.size / totals.projects : null,
   };
 }

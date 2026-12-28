@@ -81,7 +81,7 @@ test("project and brand rankings keep opportunity amounts at source grain and di
       projects: 2,
       kEUR: 1,
       missing: 1,
-      winRate: 1,
+      winRate: 0,
     },
   );
 });
@@ -94,6 +94,18 @@ test("Pipeline overview separates project counts from opportunity rates and incl
     row("lost", { project: "P3", status: "lost", amount: 2000 }),
   ];
   const overview = pipelineOverview(rows, "2026-11-30");
+  assert.equal(overview.development.projects, 3);
+  assert.equal(overview.development.kEUR, 8);
+  const multi = [
+    row("a", { project: "same", stage: "production" }),
+    row("b", { project: "same", stage: "complete" }),
+    row("c", { project: "other", stage: "quote" }),
+  ];
+  assert.equal(
+    stageTeamTotals(multi, ["production", "complete", "quote"]).winRate,
+    0.5,
+  );
+  assert.equal(pipelineOverview(multi, "2026-11-30").quotation.projects, 1);
   assert.deepEqual(overview.added, { projects: 3, kEUR: 8, missing: 1 });
   assert.equal(overview.ongoing.projects, 1);
   assert.deepEqual(overview.won, {

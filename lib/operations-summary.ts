@@ -13,6 +13,7 @@ type Tuple = [
   Row["amount"],
   Row["currency"],
   number,
+  number?,
 ];
 export function packOverview(workflow: Workflow) {
   const ids = new Map<string, number>();
@@ -33,6 +34,7 @@ export function packOverview(workflow: Workflow) {
         r.amount,
         r.currency,
         r.sourceRow,
+        r.brand ? id(r.brand) : undefined,
       ]),
     };
   };
@@ -54,7 +56,18 @@ export function unpackOverview({
     return {
       ...source,
       records: source.records.map(
-        ([entity, doc, date, customer, team, amount, currency, sourceRow]) => ({
+        ([
+          entity,
+          doc,
+          date,
+          customer,
+          team,
+          amount,
+          currency,
+          sourceRow,
+          brand,
+        ]) => ({
+          ...(brand == null ? {} : { brand: labels[brand] }),
           entity,
           document: labels[doc],
           date: labels[date],

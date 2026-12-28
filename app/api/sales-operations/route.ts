@@ -1,3 +1,7 @@
+import {matchOrderBrands} from "@/lib/operations-order-brands";
+import {loadReport} from "@/lib/operations-archive";
+import type {ReportFile} from "@/lib/operations-analysis";
+import {readOperationsAnalysis} from "@/lib/storage";
 import {packOverview} from "@/lib/operations-summary";
 import {operationsRegister} from "@/lib/operations-register";
 import {filterOperationsWorkflow,operationsReportingWeeks} from "@/lib/sales-operations-workflow";
@@ -111,6 +115,14 @@ export async function GET(request: Request) {
       );
     }
     if (workflow) {
+      if(params.has("summary") && canSeeDdc && workflow.stages.orders.records.length){
+        const active=await readOperationsAnalysis().catch(()=>null);
+        if(active){
+          // Only the DDC transit and stock reports carry SKU identifiers.
+          const reports=await Promise.all([active.hashes.transitDDC,active.hashes.stock].filter(Boolean).map(hash=>loadReport<ReportFile>(hash))).catch(()=>[]);
+          workflow.stages.orders.records=matchOrderBrands(workflow.stages.orders.records,reports,user);
+        }
+      }
       return {
         ok: true,
         publishable,

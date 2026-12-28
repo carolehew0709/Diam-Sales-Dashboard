@@ -67,3 +67,6 @@ Project Status omits won records from its rows, total and trend. Sales Status re
 CRM imports may retain a blank opportunity name when the project name is supplied. Both identifiers remain required. Keep the original names separate and retain the original source row.
 
 Development cards count distinct visible projects and sum known expected income. Won and lost shares use the CRM status divided by all visible projects or all known income respectively. Quotation uses only quote rows. These snapshot shares are independent of the Sales Status production/complete calculation.
+
+### New orders by brand
+The order overview uses the same authorized lines, period, Entity and local filters in both panels. Only DDC transit and finished inventory provide SKU keys. Use permitted team rows from those sources to match the entire trimmed SKU, regardless of order entity. No DDC access means no lookup. Conflicting or absent matches remain unidentified. No prefix or customer inference. Top six by known kEUR, remaining brands and unidentified reconcile to the left chart before rounding. The full list includes each brand's distinct documents, which are not additive across brands. This enrichment is display-only.

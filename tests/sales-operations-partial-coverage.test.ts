@@ -144,3 +144,17 @@ test("compact overview preserves KPIs and register pages group before slicing",(
  assert.equal(page("query=inv001").count.documents,1);
  assert.equal(page("query=absent").rows.length,0);
 });
+
+import {matchOrderBrands,orderBrands} from "../lib/operations-order-brands";
+test("Brand overview uses exact authorized SKUs, keeps conflicts and missing as unknown and reconciles",()=>{
+ const date="2026-11-30";
+ const orders=["ABC","ABC1","AB","XYZ"].map((item,i)=>({...record("DDC","ORD"+i,date,1000,i+1),item}));
+ const rows=["ABC","ABC","ABC1","ABC1","XYZ"].map((sku,i)=>({sku,brand:["A","Private","B","C","D"][i],team:i===1?"Other":"Lynn Team",month:11,value:null,quantity:null}));
+ const matched=matchOrderBrands(orders,[{rows,sheet:"a",year:2026,file:"a",source:"a"}],{salesTeamPermissions:["Lynn Team"]} as import("../lib/types").User);
+ assert.deepEqual(matched.map(r=>r.brand),["A",undefined,undefined,"D"]);
+ const raw=operationsWorkflowView({orders:[dataset("DDC","orders","2026-07-01",date,matched)],invoices:[],receipts:[]},undefined,["DDC"])!;
+ const {visible}=orderBrands(unpackOverview(packOverview(raw)).stages.orders.records,1);
+ assert.deepEqual(visible.map(r=>r.kEUR),[1,1,2]);
+ assert.equal(visible[1].other,true);
+ assert.equal(visible[2].key,"");
+});

@@ -21,6 +21,7 @@ export type OperationsWorkflowRecord = {
   /** Order and outbound quantities are kept at source row grain. */
   quantity?: number;
   item?: string;
+  brand?: string;
   order?: string;
   originalOrder?: string;
   division?: "internal" | "external" | "unknown";

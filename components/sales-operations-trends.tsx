@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { orderBrands } from "@/lib/operations-order-brands";
 import { integerAxis } from "@/lib/chart-axis";
 import type { OperationsWorkflowView } from "@/lib/sales-operations-workflow";
 import {
@@ -161,8 +162,18 @@ export function SalesOperationsTrend({
       ),
     ),
   ].join("\n");
+  const brands = stage === "orders" ? orderBrands(filtered) : null;
+  const name = (r: { key: string; other: boolean }) =>
+    r.other ? tr("opsAnalysis.others") : r.key || tr("salesOps.unknownBrand");
+  const values = brands?.visible.map((r) => r.kEUR ?? 0) ?? [];
+  const low = Math.min(0, ...values),
+    high = Math.max(0, ...values);
+  const bx = (v: number) => 210 + (440 * (v - low)) / (high - low || 1);
   return (
-    <section data-ops-trend={stage}>
+    <section
+      data-ops-trend={stage}
+      className={brands ? ops.orderPair : undefined}
+    >
       <SalesChartPresentation.Provider value={true}>
         <GraphicCard
           title={title}
@@ -232,7 +243,10 @@ export function SalesOperationsTrend({
               {rows.map(({ key, label, kEUR }, index) => {
                 const center = 68 + slot * (index + 0.5);
                 const rowY = 20 + index * 34;
-                const width = Math.min(slot * 0.6, 54);
+                const width = Math.min(
+                  slot * 0.34,
+                  stage === "orders" ? 38 : 28,
+                );
                 return (
                   <g key={key}>
                     {byMonth ? (
@@ -315,6 +329,94 @@ export function SalesOperationsTrend({
             </>
           )}
         </GraphicCard>
+        {brands && (
+          <GraphicCard
+            title={tr("salesOps.ordersByBrand")}
+            context={[
+              data.entities.join(" + "),
+              scope,
+              start + " – " + through,
+              "kEUR",
+            ].join(" · ")}
+            height={Math.max(280, brands.visible.length * 35 + 32)}
+            note={[tr("salesOps.brandBasis"), evidence].join("\n")}
+            notice={
+              brands.detail.length ? undefined : tr("salesOps.chartNoData")
+            }
+            exportTable={{
+              columns: [
+                { label: tr("opsAnalysis.brand") },
+                { label: tr("salesOps.workflowAmount"), format: "0.00" },
+                { label: tr("salesOps.document") },
+              ],
+              rows: brands.detail.map((r) => [name(r), r.kEUR, r.documents]),
+            }}
+          >
+            {brands.visible.map((r, i) => {
+              const label = name(r),
+                value = r.kEUR == null ? "—" : number.format(r.kEUR);
+              const fill = r.other ? "#adac9e" : r.key ? "#a77a35" : "#718699";
+              const py = 18 + i * 35;
+              return (
+                <ChartMark
+                  key={i}
+                  color={fill}
+                  lift={[0, 0]}
+                  hit={
+                    <rect
+                      x={0}
+                      y={py - 8}
+                      width={800}
+                      height={34}
+                      fill="white"
+                    />
+                  }
+                  data={{
+                    title: label,
+                    rows: [
+                      { label: tr("salesOps.workflowAmount"), value },
+                      {
+                        label: tr("salesOps.document"),
+                        value: String(r.documents),
+                      },
+                    ],
+                  }}
+                >
+                  <text x={196} y={py + 14} textAnchor="end" fontSize={16}>
+                    {label.length > 21 ? label.slice(0, 20) + "…" : label}
+                  </text>
+                  <rect
+                    x={210}
+                    y={py}
+                    width={440}
+                    height={16}
+                    rx={4}
+                    fill="#f5f1e9"
+                  />
+                  {r.kEUR != null && (
+                    <rect
+                      x={Math.min(bx(0), bx(r.kEUR))}
+                      y={py}
+                      width={Math.abs(bx(r.kEUR) - bx(0))}
+                      height={16}
+                      rx={4}
+                      fill={fill}
+                    />
+                  )}
+                  <text
+                    x={784}
+                    y={py + 14}
+                    textAnchor="end"
+                    fontSize={16}
+                    fontWeight={600}
+                  >
+                    {value}
+                  </text>
+                </ChartMark>
+              );
+            })}
+          </GraphicCard>
+        )}
       </SalesChartPresentation.Provider>
     </section>
   );

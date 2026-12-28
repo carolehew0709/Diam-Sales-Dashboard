@@ -17,6 +17,7 @@ import {
   type QuoteLine,
 } from "../lib/quotation-workbook";
 import { createEmptyCostSheet } from "../lib/quotation-template";
+import { priceFee, quotationTotal } from "../lib/quotation-fees";
 
 test("part classification follows recognized materials and preserves manual choices", () => {
   assert.deepEqual(inferPartClassification("Stainless steel clip （网购）", undefined), { category: "stainless-steel" });
@@ -203,6 +204,61 @@ test("each quote line uses its own multiplier or the default markup", () => {
   assert.equal(quoteAmounts(sheet, { ...override, priceFactor: "" }, "5", "1").unit, 22.79);
   assert.equal(quoteAmounts(sheet, { ...line, priceFactor: "1.01" }, "5", "1").unit, 21.61);
   assert.deepEqual(quoteAmounts(sheet, { ...line, priceFactor: "0" }, "5", "1"), { cost: 21.4, unit: null, cents: null });
+});
+
+test("links numeric cells and formula ranges with independent per-source usage and factors", () => {
+  const source = { ...sheet, cells: { ...sheet.cells, D23: { value: 2.1 }, E23: { value: 6.13 } } };
+  const entry = {
+    ...line, source: "$D$23", usage: "3", coefficient: "1.2",
+    additionalSources: [{ sheet: source.name, source: "D60:D61", costUnits: "2", usage: "4", coefficient: "1.5" }],
+  };
+  const sheets = new Map([[source.name, source]]);
+  const edits = new Map([[source.name, { inputs: { D23: "2.5" } }]]);
+  const prices = quoteSourceCosts(entry, sheets, "2", edits);
+  assert.equal(prices[0].cost, 18);
+  assert.ok(Math.abs(prices[1].cost! - 128.4) < 1e-10);
+  assert.equal(quoteCostBasis(source, { ...line, source: "d23:e23" }, "1").cost, 8.23);
+  assert.equal(quoteCostBasis(source, { ...entry, inputs: { D23: "0" } }, "1").cost, 0);
+  for (const ref of ["D22", "A7", "D23:XFD23", "XFE1", "D1048577", "D2$3"])
+    assert.throws(() => quoteCostBasis(source, { ...line, source: ref }, "1"), /costSource/);
+  assert.throws(() => quoteCostBasis(source, { ...entry, usage: "" }, "1"), /usage/);
+  assert.throws(() => quoteCostBasis(source, { ...entry, coefficient: "-1" }, "1"), /coefficient/);
+  const blank = createEmptyCostSheet();
+  assert.equal(quoteCostBasis(blank, { ...line, source: "D23", inputs: { D23: "2.1" } }, "1").cost, 2.1);
+  const partInputs = { D7: "Acrylic", E7: "Steel", F7: "Wood" };
+  const linked = quotationParts(blank, partInputs, {}, new Map(), {}, ["D23", "E60", "D60"]);
+  assert.deepEqual(linked.map((part) => part.column), ["D", "E"]);
+  assert.equal(quotationParts(blank, partInputs, {}, new Map(), {}, ["D69"]).length, 3);
+  assert.equal(quoteCostBasis(blank, { ...line, source: "D60", inputs: { D10: "1", D23: "2.1", E10: "2", E49: "3" } }, "1").cost, 2.1);
+});
+
+test("fixed fees retain the original split total and put alternatives outside the Excel sum", async () => {
+  const sea = { name: "Sea", amount: "1899", quantity: "3", basis: "unit", included: true } as const;
+  const fees = [
+    priceFee(sea)!,
+    priceFee({ ...sea, name: "Air", amount: "4236", included: false })!,
+    priceFee({ ...sea, name: "Tooling", amount: "100", basis: "total" })!,
+  ];
+  assert.equal(fees[2].unit, 100 / 3);
+  assert.equal(priceFee({ ...sea, amount: "" }), null);
+  assert.equal(priceFee({ ...sea, quantity: "0" }), null);
+  assert.equal(quotationTotal([{ cents: 4241394 }], fees), 48210.94);
+  const bytes = await buildQuotationWorkbook([], {
+    title: "Quote", headers: ["Item", "Description", "PIC", "Size", "Qty", "Cost", "Price", "Amount"],
+    markup: null, markupLabel: "Markup", currency: "USD", totalLabel: "Total", fees,
+    project: "Demo", projectLabel: "Project", versionLabel: "Version", version: "AB", optionalLabel: "Optional", splitLabel: "Split",
+  });
+  const exported = read(bytes).Sheets.Quote;
+  assert.equal(exported.B2.v, "Demo");
+  assert.equal(exported.E2.v, "AB");
+  assert.equal(exported.G4.v, 1899);
+  assert.equal(exported.H4.v, 5697);
+  assert.equal(exported.H5.v, 100);
+  assert.match(exported.G5.f!, /H5\/E5/);
+  assert.equal(exported.H6.f, "SUM(H4:H5)");
+  assert.equal(exported.H6.v, 5797);
+  assert.equal(exported.A7.v, "Optional");
+  assert.equal(exported.H8.v, 12708);
 });
 
 test("combines cost sheets using each source range and unit count", () => {

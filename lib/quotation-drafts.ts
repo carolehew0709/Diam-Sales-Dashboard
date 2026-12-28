@@ -1,11 +1,16 @@
 import { quotationPartCategories, quotationPartDetails, type PartClassifications } from "./quotation-parts";
 import type { CostSheetEdits, QuoteLine } from "./quotation-workbook";
+import type { QuotationFee } from "./quotation-fees";
 
 export const quotationCurrencies = ["EUR", "SGD", "USD", "CNY", "HKD"] as const;
 export const quotationWorkbookLimit = 20 * 1024 * 1024;
 export const quotationStateLimit = 20 * 1024 * 1024;
 export type QuotationCurrency = (typeof quotationCurrencies)[number];
 export type QuotationDraftState = {
+  project?: string;
+  version?: string;
+  seriesId?: string;
+  fees?: QuotationFee[];
   fileName: string;
   lines: QuoteLine[];
   edits: [string, NonNullable<ReturnType<CostSheetEdits["get"]>>][];
@@ -14,8 +19,41 @@ export type QuotationDraftState = {
   currency: QuotationCurrency;
   exchange: string;
 };
-export type QuotationDraftSummary = { id: string; title: string; revision: number; updatedAt: string };
+export type QuotationDraftSummary = {
+  id: string; title: string; revision: number; updatedAt: string;
+  project?: string; version?: string; seriesId?: string; fileName?: string;
+};
 export type QuotationDraft = QuotationDraftSummary & { state: QuotationDraftState; workbook: string | null };
+
+export function quotationIdentity(title: string, state: Pick<QuotationDraftState, "project" | "version" | "fileName">) {
+  const text = (title + " " + state.fileName).toUpperCase();
+  return {
+    project: state.project ?? text.match(/(?:^|[^A-Z0-9])([A-Z]{2,6}\d{2}[A-Z]{2,5}\d{3,6})(?![A-Z0-9])/)?.[1] ?? "",
+    version: state.version ?? text.match(/(?:^|\s)\d{8}([A-Z]{1,8})(?=[\s_.-]|$)/)?.[1] ?? "A",
+  };
+}
+
+export function nextQuotationVersion(current: string, taken: string[]) {
+  const letters = current.split("");
+  do {
+    let position = letters.length - 1;
+    while (position >= 0 && letters[position] === "Z") {
+      letters[position--] = "A";
+    }
+    if (position < 0) letters.unshift("A");
+    else letters[position] = String.fromCharCode(letters[position].charCodeAt(0) + 1);
+  } while (taken.includes(letters.join("")));
+  return letters.join("");
+}
+
+export function filterQuotations(drafts: QuotationDraftSummary[], search: string, version: string) {
+  const terms = search.toLowerCase().trim().split(/\s+/);
+  return drafts.filter((draft) => {
+    if (version && version !== draft.version) return false;
+    const text = [draft.project, draft.title, draft.fileName].join(" ").toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -27,7 +65,12 @@ function inputs(value: unknown) {
   return record(value) && Object.entries(value).every(([key, text]) => cell.test(key) && typeof text === "string");
 }
 function costSource(value: unknown): value is Record<string, unknown> {
-  return record(value) && ["sheet", "source", "costUnits"].every((key) => typeof value[key] === "string");
+  return record(value) && ["sheet", "source", "costUnits"].every((key) => typeof value[key] === "string") &&
+    ["usage", "coefficient"].every((key) => value[key] === undefined || typeof value[key] === "string");
+}
+function fee(value: unknown) {
+  return record(value) && typeof value.name === "string" && (value.basis === "unit" || value.basis === "total") &&
+    typeof value.amount === "string" && typeof value.quantity === "string" && typeof value.included === "boolean";
 }
 function picture(value: unknown) {
   return value === null || (
@@ -55,6 +98,10 @@ function partClassifications(value: unknown) {
 
 export function isQuotationDraftState(value: unknown): value is QuotationDraftState {
   return record(value) && typeof value.fileName === "string" && typeof value.markup === "string" &&
+    (value.project === undefined || (typeof value.project === "string" && value.project.length <= 100)) &&
+    (value.version === undefined || (typeof value.version === "string" && /^[A-Z]{1,12}$/.test(value.version))) &&
+    (value.seriesId === undefined || (typeof value.seriesId === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.seriesId))) &&
+    (value.fees === undefined || (Array.isArray(value.fees) && value.fees.every(fee))) &&
     typeof value.exchange === "string" && quotationCurrencies.some((currency) => currency === value.currency) &&
     Array.isArray(value.lines) && value.lines.every(line) &&
     new Set(value.lines.map((entry) => entry.id)).size === value.lines.length &&

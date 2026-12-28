@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { QuotationDraft, QuotationDraftState, QuotationDraftSummary } from "./quotation-drafts";
+import { quotationIdentity, type QuotationDraft, type QuotationDraftState, type QuotationDraftSummary } from "./quotation-drafts";
 import { database } from "./storage";
 
 type SavedDraft = QuotationDraftSummary & { state: QuotationDraftState; workbook: Buffer | null };
@@ -20,13 +20,18 @@ async function draftsDatabase() {
       state jsonb NOT NULL,
       workbook bytea,
       PRIMARY KEY (owner_id, id)
-    )
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS diam_quote_series_version
+      ON diam_quotation_drafts (owner_id, (state->>'seriesId'), (state->>'version'))
+      WHERE state ? 'seriesId' AND state ? 'version'
   `).catch((error) => { ready = undefined; throw error; });
   await ready;
   return db;
 }
 
-const columns = 'id, title, revision, updated_at AS "updatedAt"';
+const columns = `id, title, revision, updated_at AS "updatedAt",
+  state->>'project' AS project, state->>'version' AS version,
+  state->>'seriesId' AS "seriesId", state->>'fileName' AS "fileName"`;
 const ownerFolder = (ownerId: string) => path.join(
   path.dirname(path.resolve(process.env.DIAM_DATA_PATH ?? ".local/dashboard-store.json")),
   "quotation-drafts", "account-" + encodeURIComponent(ownerId),
@@ -34,8 +39,11 @@ const ownerFolder = (ownerId: string) => path.join(
 const draftsFile = (ownerId: string, id: string) => path.join(ownerFolder(ownerId), id + ".json");
 const queue = new Map<string, Promise<unknown>>();
 
-function summary({ id, title, revision, updatedAt }: QuotationDraftSummary): QuotationDraftSummary {
-  return { id, title, revision, updatedAt };
+function summary(draft: QuotationDraftSummary & { state?: QuotationDraftState }): QuotationDraftSummary {
+  const { id, title, revision, updatedAt } = draft;
+  const { project, version, seriesId, fileName = "" } = draft.state ?? draft;
+  return { id, title, revision, updatedAt, fileName, seriesId: seriesId ?? id,
+    ...quotationIdentity(title, { project, version, fileName }) };
 }
 
 async function readLocal(ownerId: string, id: string): Promise<QuotationDraft | null> {
@@ -54,7 +62,7 @@ export async function listQuotationDrafts(ownerId: string): Promise<QuotationDra
       `SELECT ${columns} FROM diam_quotation_drafts WHERE owner_id=$1 ORDER BY updated_at DESC, id`,
       [ownerId],
     );
-    return result.rows;
+    return result.rows.map(summary);
   }
   if (process.env.VERCEL) return [];
   let files: string[];
@@ -64,8 +72,13 @@ export async function listQuotationDrafts(ownerId: string): Promise<QuotationDra
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
-  const drafts = await Promise.all(files.filter((file) => file.endsWith(".json")).map((file) => readLocal(ownerId, file.slice(0, -5))));
-  return drafts.flatMap((draft) => draft ? [summary(draft)] : []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const drafts: QuotationDraftSummary[] = [];
+  for (const file of files) {
+    if (!file.endsWith(".json")) continue;
+    const draft = await readLocal(ownerId, file.slice(0, -5));
+    if (draft) drafts.push(summary(draft));
+  }
+  return drafts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function getQuotationDraft(ownerId: string, id: string): Promise<QuotationDraft | null> {
@@ -95,13 +108,17 @@ export async function saveQuotationDraft(ownerId: string, draft: DraftWrite): Pr
          WHERE owner_id=$1 AND id=$2 AND revision=$6 RETURNING ${columns}`,
         [...params, draft.revision],
       );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? summary(result.rows[0]) : null;
   }
   if (process.env.VERCEL) throw new Error("Persistent quotation storage is unavailable");
   const destination = draftsFile(ownerId, draft.id);
-  const pending = (queue.get(destination) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+  const pending = (queue.get(ownerId) ?? Promise.resolve()).catch(() => undefined).then(async () => {
     const previous = await readLocal(ownerId, draft.id);
     if ((previous?.revision ?? 0) !== draft.revision) return null;
+    if (!previous && draft.state.seriesId && draft.state.seriesId !== draft.id) {
+      const existing = await listQuotationDrafts(ownerId);
+      if (existing.some((item) => item.seriesId === draft.state.seriesId && item.version === draft.state.version)) return null;
+    }
     const next: QuotationDraft = {
       id: draft.id, title: draft.title, revision: draft.revision + 1, updatedAt: new Date().toISOString(),
       state: draft.state, workbook: draft.workbook?.toString("base64") ?? previous?.workbook ?? null,
@@ -112,10 +129,10 @@ export async function saveQuotationDraft(ownerId: string, draft: DraftWrite): Pr
     await fs.rename(temp, destination);
     return summary(next);
   });
-  queue.set(destination, pending);
+  queue.set(ownerId, pending);
   try {
     return await pending;
   } finally {
-    if (queue.get(destination) === pending) queue.delete(destination);
+    if (queue.get(ownerId) === pending) queue.delete(ownerId);
   }
 }

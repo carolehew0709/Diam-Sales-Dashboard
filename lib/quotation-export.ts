@@ -1,6 +1,7 @@
 import type { Row } from "exceljs";
 import type { QuotationPart, QuotationPartCategory, QuotationPartDetail } from "./quotation-parts";
 import type { QuoteLine } from "./quotation-workbook";
+import { quotationTotal, type PricedFee } from "./quotation-fees";
 
 function styleHeader(row: Row) {
   row.height = 30;
@@ -16,6 +17,8 @@ export async function buildQuotationWorkbook(
   options: {
     title: string; headers: string[]; markup: number | null; markupLabel: string; currency: string; totalLabel: string;
     additionalChargeLabel?: string; remarkLabel?: string; priceFactorLabel?: string;
+    project?: string; version?: string; projectLabel?: string; versionLabel?: string;
+    fees?: PricedFee[]; optionalLabel?: string; splitLabel?: string;
   },
 ) {
   const { default: ExcelJS } = await import("exceljs");
@@ -24,7 +27,7 @@ export async function buildQuotationWorkbook(
   sheet.views = [{ state: "frozen", ySplit: 3 }];
   sheet.addRow([options.markupLabel, options.markup === null ? null : options.markup / 100, options.currency]);
   sheet.getCell("B1").numFmt = "0.00%";
-  sheet.addRow([]);
+  sheet.addRow(options.version ? [options.projectLabel, options.project || null, null, options.versionLabel, options.version] : []);
   const hasAdditionalCharge = lines.some(({ line }) => Number(line.additionalCharge ?? 0) !== 0);
   const hasRemark = lines.some(({ line }) => !!line.remark);
   const hasPriceFactor = lines.some(({ line }) => !!line.priceFactor?.trim());
@@ -80,11 +83,36 @@ export async function buildQuotationWorkbook(
       sheet.addImage(id, { tl: { col: 2.08, row: r - 0.94 }, ext: { width: width * scale, height: height * scale }, editAs: "oneCell" });
     }
   }
+  function appendFee({ fee, unit, cents }: PricedFee) {
+    const row = sheet.addRow([fee.name, fee.basis === "total" ? options.splitLabel : null, null, null, Number(fee.quantity)]);
+    const index = row.number;
+    const price = row.getCell(7);
+    const amount = row.getCell(8);
+    if (fee.basis === "total") {
+      price.value = { formula: `IF(E${index}>0,H${index}/E${index},"")`, result: unit };
+      amount.value = cents / 100;
+      price.numFmt = money + "####";
+    } else {
+      price.value = unit;
+      price.numFmt = money;
+      amount.value = { formula: `ROUND(G${index},2)*E${index}`, result: cents / 100 };
+    }
+    amount.numFmt = money;
+    row.height = Math.max(28, Math.ceil(fee.name.length / 27) * 16);
+    row.alignment = { vertical: "middle", wrapText: true };
+  }
+  const fees = options.fees ?? [];
+  fees.filter(({ fee }) => fee.included).forEach(appendFee);
   const total = sheet.addRow([options.totalLabel]);
   total.font = { bold: true };
   const cell = total.getCell(8);
   cell.numFmt = money;
-  cell.value = { formula: `SUM(H4:H${total.number - 1})`, result: lines.reduce((sum, row) => sum + row.cents, 0) / 100 };
+  cell.value = { formula: `SUM(H4:H${total.number - 1})`, result: quotationTotal(lines, fees)! };
+  const optional = fees.filter(({ fee }) => !fee.included);
+  if (optional.length) {
+    styleHeader(sheet.addRow([options.optionalLabel ?? "Options", null, null, null, headers[4], null, headers[6], headers[7]]));
+    optional.forEach(appendFee);
+  }
   return workbook.xlsx.writeBuffer();
 }
 

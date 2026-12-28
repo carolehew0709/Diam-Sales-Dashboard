@@ -16,7 +16,13 @@ export type CostSheet = {
 };
 export type CostInputs = Record<string, string>;
 export type CostSheetEdits = ReadonlyMap<string, { inputs?: CostInputs; standards?: CostInputs }>;
-export type QuoteCostSource = { sheet: string; source: string; costUnits: string };
+export type QuoteCostSource = {
+  sheet: string;
+  source: string;
+  costUnits: string;
+  usage?: string;
+  coefficient?: string;
+};
 export type QuoteLine = QuoteCostSource & {
   id: number;
   item: string;
@@ -328,25 +334,45 @@ function calculateSheet(
   return value;
 }
 
-export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { inputs: CostInputs }, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
-  const source = line.source.trim().replace(/\$/g, "").toUpperCase();
-  if (!/^[A-Z]{1,3}(?:[1-9]|[1-6]\d|70)(?::[A-Z]{1,3}(?:[1-9]|[1-6]\d|70))?$/.test(source))
+function costAddresses(reference: string) {
+  const source = reference.trim().toUpperCase();
+  if (!/^\$?[A-Z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Z]{1,3}\$?[1-9]\d{0,6})?$/.test(source))
     throw new Error("costSource");
-  let addresses: string[];
   try {
-    addresses = rangeAddresses(source, 300);
+    return rangeAddresses(source.replace(/\$/g, ""), 300);
   } catch {
     throw new Error("costSource");
   }
-  if (!addresses.some((address) => sheet.cells[address]?.formula))
-    throw new Error("costSource");
+}
+
+// A row in a part column can select one component. A sheet summary such as
+// D69 can depend on every component, even though it sits in column D.
+export function linkedPartColumns(partColumns: string[], sources: string[]) {
+  const selected = new Set<string>();
+  for (const source of sources) {
+    for (const address of costAddresses(source)) {
+      const { column, row } = decodeAddress(address);
+      const name = columnName(column);
+      if (row < 10 || row > 60 || !partColumns.includes(name)) return partColumns;
+      selected.add(name);
+    }
+  }
+  return partColumns.filter((column) => selected.has(column));
+}
+
+export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { inputs: CostInputs }, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
+  const addresses = costAddresses(line.source);
   const count = Number(line.costUnits);
   if (!Number.isSafeInteger(count) || count <= 0) throw new Error("costUnits");
+  const usage = Number(line.usage ?? 1);
+  const coefficient = Number(line.coefficient ?? 1);
+  if (!Number.isFinite(usage) || usage <= 0) throw new Error("usage");
+  if (!Number.isFinite(coefficient) || coefficient <= 0) throw new Error("coefficient");
   const fx = Number(exchange);
   if (!Number.isFinite(fx) || fx <= 0) throw new Error("exchange");
   const calc = calculateCosts(sheet, line.inputs, standards, Date.now(), edits);
-  if (sheet.template) {
-    const partColumns = [..."CDEFGHIJKLMNOPQR"];
+  if (sheet.template && addresses.some((address) => sheet.cells[address]?.formula)) {
+    const partColumns = linkedPartColumns([..."CDEFGHIJKLMNOPQR"], [line.source]);
     const activeParts = partColumns.filter((column) => Number(calc.value(column + "10")) > 0);
     if (!activeParts.length) throw new Error("costParts");
     for (const row of [32, 33, 34, 38, 40, 45, 46, 47, 48, 49, 50, 51, 53, 54]) {
@@ -358,10 +384,19 @@ export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { input
       }
     }
   }
-  const sourceCost = addresses.reduce((sum, address) => sum + toNumber(calc.value(address)), 0);
-  const cost = sourceCost * fx / count;
+  let sourceCost = 0;
+  let hasNumber = false;
+  for (const address of addresses) {
+    const value = calc.value(address);
+    if (value === null || value === "") continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("costSource");
+    hasNumber = true;
+    sourceCost += value;
+  }
+  if (!hasNumber) throw new Error("costSource");
+  const cost = sourceCost / count * usage * coefficient * fx;
   if (!Number.isFinite(cost) || cost < 0) throw new Error("costSource");
-  return { sourceCost, costUnits: count, exchange: fx, cost };
+  return { sourceCost, costUnits: count, exchange: fx, usage, coefficient, cost };
 }
 
 export function quotePriceFactor(line: Pick<QuoteLine, "priceFactor">, markup: string): number | null {
@@ -379,7 +414,8 @@ export function quoteAmounts(sheet: CostSheet, line: QuoteLine, markup: string, 
 }
 
 export function quoteCostSources(line: QuoteLine): QuoteCostSource[] {
-  return [{ sheet: line.sheet, source: line.source, costUnits: line.costUnits }, ...(line.additionalSources ?? [])];
+  const { sheet, source, costUnits, usage, coefficient } = line;
+  return [{ sheet, source, costUnits, usage, coefficient }, ...(line.additionalSources ?? [])];
 }
 
 export function quoteSourceCosts(

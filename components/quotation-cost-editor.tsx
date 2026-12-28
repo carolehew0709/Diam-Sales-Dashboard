@@ -161,6 +161,7 @@ export function QuotationCostEditor({
 }) {
   const { tr, locale } = useI18n();
   const [view, setView] = useState<"form" | "sheet">("form");
+  const [picking, setPicking] = useState(false);
   const [selectedColumn, setSelectedColumn] = useState<string>();
   const { columns, partColumns, summaryColumn } = useMemo(() => costSheetLayout(sheet), [sheet]);
   const partColumnSet = new Set(partColumns);
@@ -238,6 +239,8 @@ export function QuotationCostEditor({
     const errors: Record<string, MessageKey> = {
       costSource: "quote.badCostSource",
       costUnits: "quote.badCostUnits",
+      usage: "quote.badUsage",
+      coefficient: "quote.badCoefficient",
       exchange: "quote.badExchange",
       additionalCharge: "quote.badAdditionalCharge",
       costParts: "quote.missingParts",
@@ -260,6 +263,23 @@ export function QuotationCostEditor({
   function numberText(address: string) {
     const value = readValue(address);
     return typeof value === "number" ? euro.format(value) : "—";
+  }
+  function selectCost(address: string) {
+    update({ source: address });
+    setPicking(false);
+  }
+  function renderPicker(column: string, row: number) {
+    const address = column + row;
+    const value = readValue(address);
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+      return <span>{value == null ? "" : String(value)}</span>;
+    return (
+      <button type="button" className={styles.pickCell}
+        aria-label={tr("quote.linkCell", { address })} aria-pressed={line.source === address}
+        onClick={() => selectCost(address)}>
+        {formatter.format(value)}
+      </button>
+    );
   }
   function renderCell(column: string, row: number) {
     const address = column + row;
@@ -374,7 +394,7 @@ export function QuotationCostEditor({
           <button
             type="button"
             aria-pressed={view === "form"}
-            onClick={() => setView("form")}
+            onClick={() => { setPicking(false); setView("form"); }}
           >
             {tr("quote.formView")}
           </button>
@@ -407,6 +427,8 @@ export function QuotationCostEditor({
             {combined ? tr("quote.combinedCostHint") : basis
               ? tr("quote.conversionStep", {
                   units: basis.costUnits,
+                  usage: formatter.format(basis.usage),
+                  factor: formatter.format(basis.coefficient),
                   rate: formatter.format(basis.exchange),
                 })
               : tr("quote.completeCostSettings")}
@@ -428,6 +450,7 @@ export function QuotationCostEditor({
       {basis && (
         <p className={styles.conversionFormula}>
           EUR {formatter.format(basis.sourceCost)} ÷ {basis.costUnits} ×{" "}
+          {formatter.format(basis.usage)} × {formatter.format(basis.coefficient)} ×{" "}
           {formatter.format(basis.exchange)} = {money.format(basis.cost)}
         </p>
       )}
@@ -487,6 +510,14 @@ export function QuotationCostEditor({
                     {tr("quote.addPart")}
                   </button>
                 )}
+              </div>
+              <div className={styles.linkPart}>
+                <button className="apac-button" type="button" onClick={() => selectCost(activeColumn + "60")}>
+                  {tr("quote.linkPart", { address: activeColumn + "60" })} · {numberText(activeColumn + "60")}
+                </button>
+                <button type="button" className={styles.textButton} onClick={() => { setView("sheet"); setPicking(true); }}>
+                  {tr("quote.pickCost")}
+                </button>
               </div>
               <div className={styles.primaryFields}>
                 {[7, 10].map((row) =>
@@ -591,9 +622,12 @@ export function QuotationCostEditor({
             </>
           ) : (
             <>
-              <p className={styles.note}>
-                {tr("quote.costEditorHint", { sheet: sheet.name })}
-              </p>
+              <div className={styles.linkPart}>
+                <button type="button" className="apac-button" onClick={() => setPicking(!picking)} aria-pressed={picking}>
+                  {tr(picking ? "quote.cancel" : "quote.pickCost")}
+                </button>
+                <p className={styles.note}>{tr(picking ? "quote.pickHint" : "quote.costEditorHint", { sheet: sheet.name })}</p>
+              </div>
               <div
                 className={styles.scroll}
                 role="region"
@@ -618,13 +652,14 @@ export function QuotationCostEditor({
                         {columns.map((column) => (
                           <td
                             key={column}
+                            data-linked={line.source.toUpperCase().replace(/\$/g, "") === column + row}
                             className={
                               sheet.cells[column + row]?.formula
                                 ? styles.formula
                                 : undefined
                             }
                           >
-                            {renderCell(column, row)}
+                            {picking ? renderPicker(column, row) : renderCell(column, row)}
                           </td>
                         ))}
                       </tr>

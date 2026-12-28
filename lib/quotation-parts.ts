@@ -1,6 +1,7 @@
 import {
   calculateCosts,
   costSheetLayout,
+  linkedPartColumns,
   type CostInputs,
   type CostSheet,
   type CostSheetEdits,
@@ -97,6 +98,7 @@ export function quotationParts(
   standards: CostInputs | undefined,
   edits: CostSheetEdits,
   classifications: PartClassifications,
+  sources?: string[],
 ): QuotationPart[] {
   const calc = calculateCosts(sheet, inputs, standards, Date.now(), edits);
   function read(address: string) {
@@ -110,7 +112,9 @@ export function quotationParts(
     const value = read(address);
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   }
-  return costSheetLayout(sheet).partColumns.flatMap((column) => {
+  const { partColumns } = costSheetLayout(sheet);
+  const columns = sources ? linkedPartColumns(partColumns, sources) : partColumns;
+  return columns.flatMap((column) => {
     const rawName = read(column + "7");
     const label = typeof rawName === "number" || typeof rawName === "string" ? String(rawName).trim() : "";
     const name = label === "0" ? "" : label;

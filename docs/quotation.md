@@ -13,6 +13,20 @@ projects with **Saved quotations**, or use **New quotation** to begin a
 separate draft. The store checks the draft revision before updating a quote
 edited in another session.
 
+**Saved quotations** opens a searchable list. Search by project number,
+quotation name or workbook name and filter by version. The project field
+accepts manual entries. On import or for an older record, matching project
+codes and a version after an eight-digit date are suggested from the title
+or filename. The initial version defaults to A.
+
+After saving once, choose **Save as new version** to keep current edits in
+a separate quotation. Confirm or edit the proposed letter sequence (Z, AA,
+AB and so on). Each version has its own ID, revision and workbook copy.
+**Save quotation** updates only the open version. A copy reads the workbook
+from the same owner's source ID and checks its revision. A version label is
+unique within a quotation series. Old drafts can be opened without a data
+migration.
+
 Saved quotations are private to the owner account. The AWS database stores
 them in `diam_quotation_drafts`, separate from dashboard data. Local
 development stores them beside the dashboard data file. Existing users can
@@ -63,16 +77,26 @@ the overrides for that sheet. Same-workbook material tables support exact
 `VLOOKUP` formulas. An active reference to an unavailable lookup table or
 broken cell surfaces a calculation error. External workbooks are not fetched.
 
-Choose the source cost cell or range for each line. D69 is the default and the
+Choose the source cost cell or range for each line. **Pick from worksheet**
+links a number or formula result to the active source. **Link part subtotal**
+selects row 60 for the current part. A typed cell address can also reference
+rows beyond the editor. A range sums up to 300 cells, skipping empty cells.
+Text, calculation errors and an entirely empty range leave the cost pending.
+Use another source for a non-adjacent cell on the same sheet.
+
+D69 is the default and the
 cost basis defaults to one unit. If the chosen amount covers more than one
 chargeable unit, enter the corresponding unit count. The quotation quantity
 only affects the line amount. For a product made up of multiple cost
 details, use **Edit cost** and **Add cost sheet** on its quotation line.
-Choose each sheet and edit its cost cell or range and unit count as needed.
+Each source contributes `EUR value ÷ units covered × usage × cost factor × exchange rate`.
+Usage and cost factor accept positive decimals and default to 1.
 The converted unit costs are added before applying the line's multiplier
 and any per-unit charge. A missing cost source leaves the combined quote
-pending. The analysis export lists parts from each selected cost sheet once
-per quotation line.
+pending. For links within part columns on rows 10–60 the analysis export
+lists only the selected columns, once per sheet and quotation line. A sheet
+summary includes all its parts. Analysis quantities and subtotals retain
+their original cost sheet basis.
 
 Enter a default cost markup for the quote.
 Each line can override it with a quote multiplier, such as 1.05 for
@@ -80,7 +104,14 @@ Each line can override it with a quote multiplier, such as 1.05 for
 `unit cost × (1 + default markup / 100)`. The workbook template uses EUR for its
 cost totals. If the quotation uses a different currency, enter its conversion
 rate per EUR. Line amounts use the two-decimal quoted price, and the quotation
-total is the sum of the line amounts.
+total includes the line amounts and any included fixed fees.
+
+Use **Add fixed fee** for freight, tooling or other amounts entered directly
+in the quotation currency. Fees bypass exchange and markup. Choose **Unit
+price × quantity** or **Split total**. The latter displays a per-unit split
+and counts the original total once, even if the split has a rounding remainder.
+Fees start included. Uncheck an alternative to display it below the Excel
+total. The export also carries project number and version on row 2.
 
 An optional additional quoted amount per unit uses the quotation currency and
 is added after the cost markup, before rounding the unit price to two decimals.

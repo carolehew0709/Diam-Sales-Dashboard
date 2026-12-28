@@ -4,10 +4,13 @@ import {useDraftGuard} from "./ux-controls";
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ExportAccess } from "./export-access";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Copy, Download, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
-import { quotationCurrencies, quotationWorkbookLimit, type QuotationCurrency, type QuotationDraft, type QuotationDraftState, type QuotationDraftSummary } from "@/lib/quotation-drafts";
+import { quotationCurrencies, quotationIdentity, quotationWorkbookLimit, type QuotationCurrency, type QuotationDraft, type QuotationDraftState, type QuotationDraftSummary } from "@/lib/quotation-drafts";
+import { priceFee, quotationTotal, type QuotationFee } from "@/lib/quotation-fees";
+import { QuotationLibrary, VersionDialog } from "./quotation-library";
+import { QuotationFees } from "./quotation-fees";
 import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
 import {
   quoteAmountsFromCost, quoteCostSources, quotePriceFactor, quoteSourceCosts, readCostSheets,
@@ -31,8 +34,8 @@ const blank = (id: number, sheet: string): QuoteLine => ({
 });
 
 const draftEndpoint = "/api/quotation/drafts";
-function serializeDraft({ fileName, lines, edits, classifications, markup, currency, exchange }: QuotationDraftState) {
-  return JSON.stringify({ fileName, lines, edits, classifications, markup, currency, exchange });
+function serializeDraft({ fileName, lines, edits, classifications, markup, currency, exchange, project, version, fees = [] }: QuotationDraftState) {
+  return JSON.stringify({ fileName, lines, edits, classifications, markup, currency, exchange, project, version, fees });
 }
 
 async function workbookSheets(bytes: ArrayBuffer | Uint8Array) {
@@ -78,6 +81,11 @@ export default function QuotationApp() {
   const [drafts, setDrafts] = useState<QuotationDraftSummary[]>([]);
   const [draft, setDraft] = useState<QuotationDraftSummary | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
+  const [project, setProject] = useState("");
+  const [version, setVersion] = useState("A");
+  const [fees, setFees] = useState<QuotationFee[]>([]);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [draftAction, setDraftAction] = useState<"opening" | "saving" | null>("opening");
   const [draftWritable, setDraftWritable] = useState(true);
   const [saved, setSaved] = useState<{ title: string; state: string } | null>(null);
@@ -85,9 +93,10 @@ export default function QuotationApp() {
   const draftId = useRef<string | null>(null);
   const editor = useRef<HTMLDivElement>(null);
 
-  const serialized = useMemo(() => serializeDraft({
-    fileName, lines, edits: [...edits], classifications: [...classifications], markup, currency, exchange,
-  }), [fileName, lines, edits, classifications, markup, currency, exchange]);
+  const state = useMemo<QuotationDraftState>(() => ({
+    fileName, lines, edits: [...edits], classifications: [...classifications], markup, currency, exchange, project, version, fees,
+  }), [fileName, lines, edits, classifications, markup, currency, exchange, project, version, fees]);
+  const serialized = useMemo(() => serializeDraft(state), [state]);
   const pristine = useRef(serialized);
   const dirty = saved
     ? saved.title !== draftTitle.trim() || saved.state !== serialized
@@ -108,9 +117,13 @@ export default function QuotationApp() {
     if (!found.length) throw new Error("Missing workbook");
     if (signal?.aborted) return;
     const { id: storedId, title, revision, updatedAt } = record;
-    setDraft({ id: storedId, title, revision, updatedAt });
+    const identity = quotationIdentity(title, state);
+    setDraft({ id: storedId, title, revision, updatedAt, ...identity, seriesId: state.seriesId ?? storedId });
     setDraftTitle(title);
-    setSaved({ title, state: serializeDraft(state) });
+    setProject(identity.project);
+    setVersion(identity.version);
+    setFees(state.fees ?? []);
+    setSaved({ title, state: serializeDraft({ ...state, ...identity }) });
     draftId.current = storedId;
     pendingWorkbook.current = null;
     setSheets(found);
@@ -126,20 +139,23 @@ export default function QuotationApp() {
     nextId.current = Math.max(nextId.current, ...state.lines.map((line) => line.id + 1));
   }, []);
 
+  const refreshLibrary = useCallback(async (signal: AbortSignal) => {
+    const response = await fetch(draftEndpoint, { cache: "no-store", signal: requestSignal(12000, signal) });
+    if (!response.ok) throw new Error("Draft list unavailable");
+    const { drafts: available, writable } = await response.json() as { drafts: QuotationDraftSummary[]; writable: boolean };
+    if (signal.aborted) return;
+    setDrafts(available);
+    setDraftWritable(writable);
+    return available[0];
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
       try {
-        const response = await fetch(draftEndpoint, {
-          cache: "no-store", signal: requestSignal(12000, signal),
-        });
-        if (!response.ok) throw new Error("Draft list unavailable");
-        const { drafts: available, writable } = await response.json() as { drafts: QuotationDraftSummary[]; writable: boolean };
-        if (signal.aborted) return;
-        setDrafts(available);
-        setDraftWritable(writable);
-        if (available[0]) await restoreDraft(available[0].id, signal);
+        const latest = await refreshLibrary(signal);
+        if (latest && !signal.aborted) await restoreDraft(latest.id, signal);
       } catch {
         if (!signal.aborted) setNotice("quote.draftOpenError");
       } finally {
@@ -147,7 +163,15 @@ export default function QuotationApp() {
       }
     })();
     return () => controller.abort();
-  }, [restoreDraft]);
+  }, [refreshLibrary, restoreDraft]);
+
+  useEffect(() => {
+    if (!libraryOpen) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void refreshLibrary(signal).catch(() => { if (!signal.aborted) setNotice("quote.draftOpenError"); });
+    return () => controller.abort();
+  }, [libraryOpen, refreshLibrary]);
 
   const sheetByName = useMemo(() => new Map(sheets.map((sheet) => [sheet.name, sheet])), [sheets]);
   const active = lines.find((line) => line.id === activeId);
@@ -174,8 +198,13 @@ export default function QuotationApp() {
       ? [{ line: row.line, cost: row.cost, unit: row.unit, cents: row.cents }]
       : [],
   );
-  const sum = complete.reduce((total, row) => total + row.cents, 0);
-  const total = complete.length > 0 && complete.length === lines.length && Number.isSafeInteger(sum) ? sum / 100 : null;
+  const pricedFees = fees.flatMap((fee) => {
+    const priced = priceFee(fee);
+    return priced && fee.name.trim() ? [priced] : [];
+  });
+  const total = (complete.length || pricedFees.some(({ fee }) => fee.included)) &&
+    complete.length === lines.length && pricedFees.length === fees.length
+    ? quotationTotal(complete, pricedFees) : null;
   const money = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" });
   const price = (value: number | null | undefined) => value == null ? "—" : money.format(value);
   const defaultFactor = quotePriceFactor({}, markup);
@@ -204,8 +233,8 @@ export default function QuotationApp() {
     const remaining = quoteCostSources(line).filter((_, i) => i !== index);
     const [first, ...additionalSources] = remaining;
     if (!first) return;
-    updateLine(line.id, { ...first, additionalSources });
-    setActiveSourceIndex((current) => current >= index ? Math.max(0, current - 1) : current);
+    updateLine(line.id, { ...first, usage: first.usage, coefficient: first.coefficient, additionalSources });
+    setActiveSourceIndex((current) => current > index ? current - 1 : Math.min(current, remaining.length - 1));
   }
 
   function updateSheet(name: string, patch: { inputs?: CostInputs; standards?: CostInputs }) {
@@ -232,6 +261,10 @@ export default function QuotationApp() {
     const first = blank(nextId.current++, initialSheet.name);
     setDraft(null);
     setDraftTitle("");
+    setProject("");
+    setVersion("A");
+    setFees([]);
+    setLibraryOpen(false);
     setSaved(null);
     draftId.current = null;
     pendingWorkbook.current = null;
@@ -246,15 +279,20 @@ export default function QuotationApp() {
     setActiveId(first.id);
     setActiveSourceIndex(0);
     setNotice(undefined);
-    pristine.current = serializeDraft({ fileName: "", lines: [first], edits: [], classifications: [], markup: "", currency: "EUR", exchange: "" });
+    pristine.current = serializeDraft({ fileName: "", lines: [first], edits: [], classifications: [], markup: "", currency: "EUR", exchange: "", project: "", version: "A" });
   }
 
   async function openDraft(id: string) {
+    if (draft && id === draft.id && drafts.find((record) => record.id === id)?.revision === draft.revision) {
+      setLibraryOpen(false);
+      return;
+    }
     if (!guardUnsaved()) return;
     setDraftAction("opening");
     setNotice(undefined);
     try {
       await restoreDraft(id);
+      setLibraryOpen(false);
     } catch {
       setNotice("quote.draftOpenError");
     } finally {
@@ -262,26 +300,34 @@ export default function QuotationApp() {
     }
   }
 
-  async function saveDraft() {
+  async function saveDraft(copy?: { version: string; title: string }) {
     if (draftAction || busy || !draftWritable) return;
+    if (!/^[A-Z]{1,12}$/.test(version)) {
+      setNotice("quote.badVersion");
+      return;
+    }
     if (pendingWorkbook.current && pendingWorkbook.current.size > quotationWorkbookLimit) {
       setNotice("quote.draftTooLarge");
       return;
     }
     setDraftAction("saving");
     setNotice(undefined);
-    const title = (draftTitle.trim() || lines.find((line) => line.item.trim())?.item.trim() || fileName || tr("quote.untitledDraft")).slice(0, 200);
-    draftId.current ??= crypto.randomUUID();
-    const form = new FormData();
-    form.set("id", draftId.current);
-    form.set("title", title);
-    form.set("revision", String(draft?.revision ?? 0));
-    form.set("state", serialized);
-    if (pendingWorkbook.current) form.set("workbook", pendingWorkbook.current);
     try {
+      const title = (copy?.title || draftTitle.trim() || lines.find((line) => line.item.trim())?.item.trim() || fees[0]?.name || fileName || tr("quote.untitledDraft")).slice(0, 200);
+      const id = copy ? crypto.randomUUID() : (draftId.current ??= crypto.randomUUID());
+      const nextState = { ...state, version: copy?.version ?? version, seriesId: draft?.seriesId ?? id };
+      const form = new FormData();
+      form.set("id", id);
+      form.set("title", title);
+      form.set("revision", String(copy ? 0 : draft?.revision ?? 0));
+      form.set("state", JSON.stringify(nextState));
+      if (copy && draft) {
+        form.set("copyFrom", draft.id);
+        form.set("copyRevision", String(draft.revision));
+      } else if (pendingWorkbook.current) form.set("workbook", pendingWorkbook.current);
       const response = await fetch(draftEndpoint, { method: "POST", body: form, signal: requestSignal(45000) });
       if (response.status === 409) {
-        setNotice("quote.draftConflict");
+        setNotice(copy ? "quote.copyConflict" : "quote.draftConflict");
         return;
       }
       if (response.status === 413) {
@@ -290,9 +336,11 @@ export default function QuotationApp() {
       }
       if (!response.ok) throw new Error("Save failed");
       const result = await response.json() as { draft: QuotationDraftSummary };
+      draftId.current = result.draft.id;
       setDraft(result.draft);
       setDraftTitle(title);
-      setSaved({ title, state: serialized });
+      setVersion(nextState.version);
+      setSaved({ title, state: serializeDraft(nextState) });
       pendingWorkbook.current = null;
       setDrafts((previous) => [result.draft, ...previous.filter(({ id }) => id !== result.draft.id)]);
     } catch {
@@ -315,7 +363,13 @@ export default function QuotationApp() {
       setSheets(found);
       setFileName(file.name);
       setDraft(null);
-      setDraftTitle(file.name.replace(/\.xls[mx]$/i, ""));
+      const title = file.name.replace(/\.xls[mx]$/i, "");
+      const identity = quotationIdentity(title, { fileName: file.name });
+      setDraftTitle(title);
+      setProject(identity.project);
+      setVersion(identity.version);
+      setFees([]);
+      setLibraryOpen(false);
       setSaved(null);
       draftId.current = null;
       pendingWorkbook.current = file;
@@ -358,13 +412,15 @@ export default function QuotationApp() {
       let bytes;
       if (kind === "parts") {
         const rows = lines.map((line) => {
-          const names = new Set(quoteCostSources(line).map((source) => source.sheet));
+          const sources = quoteCostSources(line);
+          const names = new Set(sources.map((source) => source.sheet));
           const parts = [...names].flatMap((name) => {
             const sheet = sheetByName.get(name);
             if (!sheet) return [];
             const edit = edits.get(name);
             const labels = classifications.get(sheet.template ? line.id : name) ?? emptyClassifications;
-            return quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels);
+            const links = sources.filter((source) => source.sheet === name).map((source) => source.source);
+            return quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels, links);
           });
           return { line, parts };
         });
@@ -395,6 +451,8 @@ export default function QuotationApp() {
           additionalChargeLabel: tr("quote.additionalCharge"),
           remarkLabel: tr("quote.remark"),
           priceFactorLabel: tr("quote.priceFactor"),
+          project, version, projectLabel: tr("quote.project"), versionLabel: tr("quote.version"),
+          fees: pricedFees, optionalLabel: tr("quote.optionalFee"), splitLabel: tr("quote.splitTotal"),
         });
       }
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -415,6 +473,8 @@ export default function QuotationApp() {
     costSheet: "quote.badCostSheet",
     costSource: "quote.badCostSource",
     costUnits: "quote.badCostUnits",
+    usage: "quote.badUsage",
+    coefficient: "quote.badCoefficient",
     exchange: "quote.badExchange",
     additionalCharge: "quote.badAdditionalCharge",
     costParts: "quote.missingParts",
@@ -433,7 +493,15 @@ export default function QuotationApp() {
           <h1>{tr("quote.title")}</h1>
           <p>{tr("quote.intro")}</p>
         </div>
-        <input id="quotation-workbook-file" className={styles.hiddenImport} type="file" accept=".xlsx,.xlsm" disabled={busy} aria-label={tr("quote.importExcel")} onChange={(event) => {
+        <div className={styles.draftActions}>
+          <button className="apac-button" type="button" disabled={busy || !!draftAction} onClick={() => setLibraryOpen(!libraryOpen)}>
+            <FolderOpen size={16} />{tr(libraryOpen ? "quote.backToQuote" : "quote.savedDrafts")}
+          </button>
+          <button type="button" className="apac-button" onClick={beginNewDraft} disabled={busy || !!draftAction}>
+            <Plus size={16} />{tr("quote.newDraft")}
+          </button>
+        </div>
+        <input id="quotation-workbook-file" className={styles.hiddenImport} type="file" accept=".xlsx,.xlsm" disabled={busy || !!draftAction} aria-label={tr("quote.importExcel")} onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void loadWorkbook(file);
@@ -441,24 +509,33 @@ export default function QuotationApp() {
         {busy && <span role="status">{tr("quote.reading")}</span>}
       </header>
       {notice && <p className={styles.error} role="alert">{tr(notice)}</p>}
-      {draftAction === "opening" ? <p role="status">{tr("quote.draftsOpening")}</p> : (
+      {copying && draft && <VersionDialog drafts={drafts} original={draft} title={draftTitle || draft.title}
+        currentVersion={version} close={() => setCopying(false)}
+        save={(version, title) => {
+          setCopying(false);
+          void saveDraft({ version, title });
+        }} />}
+      {draftAction === "opening" ? <p role="status">{tr("quote.draftsOpening")}</p> : libraryOpen ? (
+        <QuotationLibrary drafts={drafts} currentId={draft?.id} open={openDraft} />
+      ) : (
         <>
-          <section className={`${styles.panel} ${styles.draftPanel}`} aria-label={tr("quote.savedDrafts")}>
+          <section className={`${styles.panel} ${styles.draftPanel}`} aria-label={tr("quote.draftTitle")}>
             <label>
-              {tr("quote.savedDrafts")}
-              <select aria-label={tr("quote.savedDrafts")} value={draft?.id ?? ""} disabled={busy || !!draftAction} onChange={(event) => {
-                if (event.target.value) void openDraft(event.target.value);
-              }}>
-                <option value="">{tr("quote.newDraft")}</option>
-                {drafts.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-              </select>
+              {tr("quote.project")}
+              <input maxLength={100} value={project} onChange={(event) => setProject(event.target.value)} disabled={!!draftAction} />
             </label>
             <label>
               {tr("quote.draftTitle")}
               <input maxLength={200} value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)} disabled={!!draftAction} />
             </label>
+            <label>
+              {tr("quote.version")}
+              <input value={version} maxLength={12} readOnly={!!draft} disabled={!!draftAction}
+                onChange={(event) => setVersion(event.target.value.toUpperCase())} />
+            </label>
             <div className={styles.draftActions}>
-              <button type="button" className="apac-button" onClick={beginNewDraft} disabled={busy || !!draftAction}>{tr("quote.newDraft")}</button>
+              {draft && <button type="button" className="apac-button" onClick={() => setCopying(true)}
+                disabled={busy || !!draftAction || !draftWritable}><Copy size={15} />{tr("quote.copyVersion")}</button>}
               <button type="button" className="apac-button primary" onClick={() => void saveDraft()}
                 disabled={busy || !!draftAction || !draftWritable}>{tr(draftAction === "saving" ? "quote.draftSaving" : "quote.saveDraft")}</button>
             </div>
@@ -559,8 +636,15 @@ export default function QuotationApp() {
                 </tbody>
               </table>
             </div>
+            {fees.length > 0 && <QuotationFees fees={fees} currency={currency} onChange={setFees} />}
             <div className={styles.footer}>
-              <button type="button" className="apac-button" onClick={addLine}><Plus size={15} />{tr("quote.addLine")}</button>
+              <div className={styles.draftActions}>
+                <button type="button" className="apac-button" onClick={addLine}><Plus size={15} />{tr("quote.addLine")}</button>
+                <button type="button" className="apac-button" onClick={() =>
+                  setFees([...fees, { name: "", basis: "unit", amount: "", quantity: "1", included: true }])}>
+                  <Plus size={15} />{tr("quote.addFee")}
+                </button>
+              </div>
               <div className={styles.totals}>
                 <div aria-live="polite" className={styles.total}>
                   <span>{tr("quote.total")}</span><strong>{price(total)}</strong>
@@ -600,9 +684,23 @@ export default function QuotationApp() {
                         {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
                       </select>
                     </label>
+                    <label>
+                      {tr("quote.sourceAddress")}
+                      <input value={source.source} placeholder="D69" onChange={(event) =>
+                        updateSource(active, index, { source: event.target.value.toUpperCase() })} />
+                    </label>
+                    <label>
+                      {tr("quote.usage")}
+                      <input type="number" step="any" min="0" value={source.usage ?? "1"}
+                        onChange={(event) => updateSource(active, index, { usage: event.target.value })} />
+                    </label>
+                    <label>
+                      {tr("quote.coefficient")}
+                      <input type="number" step="any" min="0" value={source.coefficient ?? "1"}
+                        onChange={(event) => updateSource(active, index, { coefficient: event.target.value })} />
+                    </label>
                     <div className={styles.sourceValue}>
                       <strong>{price(cost)}</strong>
-                      <code>{source.source}</code>
                       {source.sheet && error && error !== "costParts" && <span className={styles.cellError}>{costError(error)}</span>}
                     </div>
                     <div className={styles.rowActions}>
@@ -613,12 +711,14 @@ export default function QuotationApp() {
                     </div>
                   </div>
                 ))}
+                <p className={styles.note}>{tr("quote.sourceHint")}</p>
               </section>
             )}
             {active && activeSource && activeSheet && <QuotationCostEditor
               key={`${active.id}:${activeSourceIndex}:${activeSheet.name}`}
               sheet={activeSheet}
-              line={{ ...active, ...activeSource, inputs: activeEdit?.inputs ?? active.inputs }}
+              line={{ ...active, ...activeSource, usage: activeSource.usage, coefficient: activeSource.coefficient,
+                inputs: activeEdit?.inputs ?? active.inputs }}
               update={({ inputs, source, costUnits, ...patch }) => {
                 if (inputs && !activeSheet.template) updateSheet(activeSheet.name, { inputs });
                 else if (source !== undefined || costUnits !== undefined) {

@@ -5,7 +5,20 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { getQuotationDraft, listQuotationDrafts, saveQuotationDraft } from "../lib/quotation-draft-storage";
-import { isQuotationDraftState, type QuotationDraftState } from "../lib/quotation-drafts";
+import { filterQuotations, isQuotationDraftState, nextQuotationVersion, quotationIdentity, type QuotationDraftState } from "../lib/quotation-drafts";
+
+test("version labels roll over and the list searches new and legacy quotation metadata", () => {
+  assert.equal(nextQuotationVersion("Z", []), "AA");
+  assert.equal(nextQuotationVersion("AA", ["AB", "AC"]), "AD");
+  assert.equal(nextQuotationVersion("ZZ", []), "AAA");
+  const title = "20261225C ABC26DHK015--Shop";
+  const identity = quotationIdentity(title, { fileName: "Source.xlsx" });
+  assert.deepEqual(identity, { version: "C", project: "ABC26DHK015" });
+  const item = { ...identity, title, id: randomUUID(), revision: 1, updatedAt: new Date().toISOString() };
+  assert.deepEqual(filterQuotations([item], "abc26dhk015 shop", "C"), [item]);
+  assert.deepEqual(filterQuotations([item], "Shop", "B"), []);
+  assert.deepEqual(filterQuotations([{ ...item, title: "Legacy", project: "" }], "Legacy", ""), [{ ...item, title: "Legacy", project: "" }]);
+});
 
 test("quotation drafts preserve workbook and edits with account and revision isolation", async (t) => {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "diam-quotation-test-"));
@@ -51,4 +64,20 @@ test("quotation drafts preserve workbook and edits with account and revision iso
   assert.equal(saved?.workbook, original.toString("base64"));
   assert.deepEqual(saved?.state, changes.state);
   assert.deepEqual((await listQuotationDrafts("first-owner")).map(({ id: draftId }) => draftId), [id]);
+  const version = {
+    ...state, seriesId: id, version: "AA", project: "DEMO",
+    fees: [{ name: "Packing", basis: "total" as const, quantity: "3", amount: "50", included: true }],
+    lines: [{ ...state.lines[0], usage: "4", coefficient: "1.3" }],
+  };
+  assert.equal(isQuotationDraftState(version), true);
+  assert.equal(isQuotationDraftState({ ...version, fees: [{ ...version.fees[0], included: "yes" }] }), false);
+  assert.equal(isQuotationDraftState({ ...version, version: "A-1" }), false);
+  const copies = await Promise.all([1, 2].map(() =>
+    saveQuotationDraft("first-owner", { ...initial, id: randomUUID(), state: version })));
+  assert.equal(copies.filter(Boolean).length, 1);
+  const summary = copies.find(Boolean)!;
+  assert.equal(summary.version, "AA");
+  assert.equal(summary.project, "DEMO");
+  assert.equal((await getQuotationDraft("first-owner", summary.id))?.workbook, original.toString("base64"));
+  assert.deepEqual((await getQuotationDraft("first-owner", id))?.state, changes.state);
 });

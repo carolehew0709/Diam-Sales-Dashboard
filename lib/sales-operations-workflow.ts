@@ -189,7 +189,23 @@ export function operationsWorkflowView(
   };
 }
 
-type OperationsArSnapshot = { date: string; kEUR: number | null };
+export function operationsArSnapshot(
+  date: string,
+  rows: Pick<import("./receivables-types").ReceivableRecord, "invoiceDate" | "amount" | "currency">[],
+) {
+  const dated = rows.filter(row => row.invoiceDate && row.invoiceDate <= date);
+  function balance(from: string) {
+    if (!dated.length) return null;
+    return dated.reduce((sum, row) =>
+      row.invoiceDate! >= from ? sum + operationsAmountKEUR(row.amount, row.currency)! : sum, 0);
+  }
+  return {
+    date,
+    yearKEUR: balance(date.slice(0, 4) + "-01-01"),
+    monthKEUR: balance(date.slice(0, 7) + "-01"),
+  };
+}
+type OperationsArSnapshot = ReturnType<typeof operationsArSnapshot>;
 export type OperationsArBalances = Partial<
   Record<OperationsEntity, OperationsArSnapshot[]>
 >;
@@ -266,7 +282,7 @@ export function operationsArPeriods(
     snapshots.some(({ date }) => date.startsWith(month)),
   );
   const monthForBalance = monthInScope ? month : previousMonth(month);
-  const latest = (prefix: string) => {
+  const latest = (prefix: string, field: "yearKEUR" | "monthKEUR") => {
     const rows = entities.map(({ entity, snapshots }) => ({
       entity,
       snapshot: snapshots.reduce<OperationsArSnapshot | undefined>(
@@ -280,14 +296,14 @@ export function operationsArPeriods(
     return {
       rows,
       kEUR: operationsSumKEUR(
-        rows.map(({ snapshot }) => snapshot?.kEUR ?? null),
+        rows.map(({ snapshot }) => snapshot?.[field] ?? null),
       ),
     };
   };
   return {
-    ytd: latest(year),
+    ytd: latest(year, "yearKEUR"),
     month: {
-      ...latest(monthForBalance),
+      ...latest(monthForBalance, "monthKEUR"),
       month: monthForBalance,
       fallback: !monthInScope,
     },

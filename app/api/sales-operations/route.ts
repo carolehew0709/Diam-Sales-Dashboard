@@ -23,8 +23,7 @@ import {
 import { archiveWorkbook } from "@/lib/workbook-intake";
 import type { User } from "@/lib/types";
 import {
-  operationsAmountKEUR,
-  operationsSumKEUR,
+  operationsArSnapshot,
   operationsWorkflowView,
   type OperationsArBalances,
 } from "@/lib/sales-operations-workflow";
@@ -103,14 +102,9 @@ export async function GET(request: Request) {
       arBalances = Object.fromEntries(
         arScopes.map((entity) => [
           entity,
-          [...(history.get(arEntityIds[entity]) ?? [])].map(([date, rows]) => ({
-            date,
-            kEUR: operationsSumKEUR(
-              rows
-                .filter((row) => !isExcludedDdcInvoice(row))
-                .map((row) => operationsAmountKEUR(row.amount, row.currency)),
-            ),
-          })),
+          [...(history.get(arEntityIds[entity]) ?? [])].map(([date, rows]) =>
+            operationsArSnapshot(date, rows.filter(row => !isExcludedDdcInvoice(row))),
+          ),
         ]),
       );
     }

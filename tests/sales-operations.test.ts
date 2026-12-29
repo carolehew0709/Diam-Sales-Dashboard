@@ -14,6 +14,7 @@ import type {
 import {
   filterOperationsWorkflow,
   operationsArPeriods,
+  operationsArSnapshot,
   operationsPeriods,
   operationsReportingWeeks,
   operationsStageTotals,
@@ -356,7 +357,7 @@ test("reporting weeks use covered intervals and period totals preserve scope and
     from: "2026-06-01",
     asOf: "2026-10-14",
     entities: ["DDC", "DEHK"],
-    arBalances: { DDC: [{ date: "2026-10-01", kEUR: 900 }], DEHK: [] },
+    arBalances: { DDC: [{ date: "2026-10-01", yearKEUR: 900, monthKEUR: 900 }], DEHK: [] },
     stages: {
       orders: emptyStage,
       shipments: emptyStage,
@@ -416,16 +417,16 @@ test("reporting weeks use covered intervals and period totals preserve scope and
 test("AR cards use dated balances, with a single prior-month fallback by scope", () => {
   const history = {
     DDC: [
-      { date: "2026-10-31", kEUR: 900 },
-      { date: "2026-11-30", kEUR: 1_000 },
-      { date: "2026-12-10", kEUR: 0 },
+      { date: "2026-10-31", yearKEUR: 900, monthKEUR: 900 },
+      { date: "2026-11-30", yearKEUR: 1_000, monthKEUR: 350 },
+      { date: "2026-12-10", yearKEUR: 0, monthKEUR: 0 },
     ],
-    DEHK: [{ date: "2026-10-31", kEUR: 2_000 }],
+    DEHK: [{ date: "2026-10-31", yearKEUR: 2_000, monthKEUR: 2_000 }],
   };
   const fallback = operationsArPeriods(history, "2026-12-07");
   assert.equal(fallback.ytd.kEUR, 3_000);
   assert.equal(fallback.month.month, "2026-11");
-  assert.equal(fallback.month.kEUR, 1_000);
+  assert.equal(fallback.month.kEUR, 350);
   assert.equal(fallback.month.fallback, true);
   assert.equal(fallback.month.rows[1].snapshot, undefined);
 
@@ -699,4 +700,17 @@ test("multiple line links do not duplicate receivable amounts or actual cash in 
   assert.equal(detail.payments[0].received, 8);
   assert.equal(detail.payments[0].settled, 10);
   assert.equal(salesOperationsOrder(snapshot, "outside-scope"), null);
+});
+
+test("AR separates invoice cohorts within one month-end outstanding snapshot", () => {
+  const row = (invoiceDate: string | null, amount: number) => ({ invoiceDate, amount, currency: "EUR" as const });
+  const date = "2026-11-30";
+  const snapshot = operationsArSnapshot(date, [
+    row("2025-12-31", 10000), row("2026-01-01", 2000), row("2026-10-31", 3000),
+    row("2026-11-01", 4000), row(date, -1000), row("2026-12-01", 7000), row(null, 9000),
+    { invoiceDate: date, amount: 7700, currency: "RMB" },
+  ]);
+  assert.deepEqual(snapshot, { date, yearKEUR: 9, monthKEUR: 4 });
+  assert.equal(operationsArSnapshot(date, [row("2026-10-31", 1000)]).monthKEUR, 0);
+  assert.equal(operationsArSnapshot(date, [row(null, 1000)]).monthKEUR, null);
 });

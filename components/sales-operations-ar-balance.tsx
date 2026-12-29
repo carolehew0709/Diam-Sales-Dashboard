@@ -30,15 +30,17 @@ export function SalesOperationsArBalanceCards({
     {
       range: "ytd",
       title: tr("salesOps.ytdArBalance", { year: through.slice(0, 4) }),
+      from: through.slice(0, 4) + "-01-01",
       ...ytd,
     },
     {
       range: "month",
       title: tr("salesOps.monthArBalance", { month: monthLabel }),
+      from: month.month + "-01",
       ...month,
     },
   ];
-  return cards.map(({ range, title, kEUR, rows }) => (
+  return cards.map(({ range, title, from, kEUR, rows }) => (
     <article
       key={range}
       className={`${styles.metric} ${ops.metricCard} ${ops.arBalanceCard}`}
@@ -67,7 +69,7 @@ export function SalesOperationsArBalanceCards({
         </span>
         {rows.map(({ entity, snapshot }) => (
           <span key={entity}>
-            {entity} · {snapshot?.date ?? tr("salesOps.arUnavailable")}
+            {entity} · {snapshot ? from + " – " + snapshot.date : tr("salesOps.arUnavailable")}
           </span>
         ))}
       </p>

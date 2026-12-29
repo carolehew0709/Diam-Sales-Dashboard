@@ -1,3 +1,4 @@
+import {financialCustomers} from "./finance-comparison";
 import { entities } from "./entities";
 import { canView } from "./permissions";
 import type { Store, User, Filters } from "./types";
@@ -62,7 +63,9 @@ export function customerAnalysisView(
   const { permitted, scopeMatches, months, source } = customerAnalysisSelection(
     state, user, filters, month,
   );
-  const customerScoped = !!filters.customer && filters.customer !== "all";
+  const financial=permitted&&filters.region==="China"&&filters.entity==="all"&&filters.bu==="all"&&(filters.salesTeam??"all")==="all"?
+(state.customerAnalyses??[]).filter(a=>a.monthlyDetails?.financeYear&&(a.year===filters.year||a.monthlyDetails.financeYear===filters.year)&&(!month||a.month===month)&&a.entityIds.length===3&&["dhk","ddc","dcp"].every(id=>a.entityIds.includes(id))).sort((a,b)=>b.month.localeCompare(a.month))[0]:undefined;
+const customerScoped = !!filters.customer && filters.customer !== "all";
   const customers = source?.customers.filter((row) => !customerScoped || orderCustomerKey(row.name) === orderCustomerKey(filters.customer!));
   let analysis = null;
   if (source && customers?.length) {
@@ -73,6 +76,7 @@ export function customerAnalysisView(
     permitted,
     scopeMatches,
     months,
+    finance:financial?financialCustomers(financial,filters.year,filters.salesType,filters.customer??"all"):undefined,
     customerScoped,
     customer: filters.customer ?? "all",
     referenceTotal: source?.breakdown.reduce((sum, row) => sum + row.values[3], 0) ?? null,

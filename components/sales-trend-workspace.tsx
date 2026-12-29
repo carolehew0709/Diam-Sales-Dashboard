@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { integerAxis } from "@/lib/chart-axis";
+import { FinanceTeamChart } from "./finance-team-chart";
 import { GraphicCard } from "./graphic-card";
 import { ComboPlot } from "./graphic-plots";
 import { useI18n } from "./i18n-provider";
@@ -57,11 +58,22 @@ function MonthlyDetailChart({
           />
         ),
   );
-  const sharedAxis = integerAxis(monthlyDetailYears(source.details).flatMap(year=>{
-    const filters={...selection,year};
-    const annual=monthlyFinanceDetails(source.details,filters);
-    return annual ? annual.points.flatMap(p=>annual.actualThroughMonth===null?[p.target,p.cumulativeTarget]:[p.actual,p.cumulativeActual]) : monthlyDetailPoints(source.details,filters).flatMap(p=>[p.monthly,p.ytd]);
-  }));
+  const sharedAxis = integerAxis(
+    monthlyDetailYears(source.details).flatMap((year) => {
+      const filters = { ...selection, year };
+      const annual = monthlyFinanceDetails(source.details, filters);
+      return annual
+        ? annual.points.flatMap((p) =>
+            annual.actualThroughMonth === null
+              ? [p.target, p.cumulativeTarget]
+              : [p.actual, p.cumulativeActual],
+          )
+        : monthlyDetailPoints(source.details, filters).flatMap((p) => [
+            p.monthly,
+            p.ytd,
+          ]);
+    }),
+  );
   const finance = monthlyFinanceDetails(source.details, selection);
   const through = finance
     ? finance.actualThroughMonth
@@ -95,14 +107,20 @@ function MonthlyDetailChart({
       !selection.category && !selection.subgroup && !selection.customer
         ? approvedTeamBudgets?.find(({ year }) => year === selection.year)
         : undefined;
-    const approvedAmount = selection.team
-      ? approved?.rows.find(({ name }) => name === selection.team)?.budget
-      : approved?.total;
+    const approvedAmount =
+      selection.team === "__unassigned__" && approved
+        ? undefined
+        : selection.team
+          ? approved?.rows.find(({ name }) => name === selection.team)?.budget
+          : approved?.total;
     const budget =
       approvedAmount === undefined
         ? {
             label: tr("monthlyDetail.annualSourceBudget"),
-            value: finance.budget,
+            value:
+              approved && selection.team === "__unassigned__"
+                ? null
+                : finance.budget,
           }
         : {
             label: tr("teamActual.approvedBudget"),
@@ -117,15 +135,25 @@ function MonthlyDetailChart({
         value: finance.actual,
       },
       budget,
+      {
+        label: tr("monthlyAttainment.rate"),
+        value:
+          budget.value && finance.actual !== null
+            ? finance.actual / budget.value
+            : null,
+        format: "0.00%",
+      },
       { label: tr("target.annual"), value: finance.annualTarget },
     ];
     const exactAmount = new Intl.NumberFormat(locale, {
       maximumFractionDigits: 3,
     });
     const summaryText = (value: number | null, format?: string, digits = 0) =>
-      format && value !== null
-        ? exactAmount.format(value)
-        : salesNumber(value, locale, digits);
+      format === "0.00%"
+        ? salesNumber(value, locale, digits, "percent")
+        : format && value !== null
+          ? exactAmount.format(value)
+          : salesNumber(value, locale, digits);
     const hasActualPeriod = finance.actualThroughMonth !== null;
     const monthLabels = hasActualPeriod
       ? [
@@ -167,11 +195,17 @@ function MonthlyDetailChart({
     return (
       <div ref={root} data-monthly-detail-chart>
         <dl className={styles.financeSummary} aria-label={title}>
-          {summary.map(({ label, value }) => (
+          {summary.map(({ label, value, format }) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>
-                {salesNumber(value, locale)} <small>kEUR</small>
+                {format === "0.00%" ? (
+                  salesNumber(value, locale, 0, "percent")
+                ) : (
+                  <>
+                    {salesNumber(value, locale)} <small>kEUR</small>
+                  </>
+                )}
               </dd>
             </div>
           ))}
@@ -187,7 +221,7 @@ function MonthlyDetailChart({
               { label: tr("monthlyDetail.period") },
               ...monthLabels.map((label) => ({ label: `${label} (kEUR)` })),
               ...summary.map(({ label, format }) => ({
-                label: `${label} (kEUR)`,
+                label: format === "0.00%" ? label : `${label} (kEUR)`,
                 format,
               })),
               { label: tr("common.source") },
@@ -253,7 +287,8 @@ function MonthlyDetailChart({
             </div>
           }
         >
-          <ComboPlot axis={sharedAxis}
+          <ComboPlot
+            axis={sharedAxis}
             points={points}
             monthlyLabel={monthlyLabel}
             ytdLabel={ytdLabel}
@@ -313,7 +348,8 @@ function MonthlyDetailChart({
           ]),
         }}
       >
-        <ComboPlot axis={sharedAxis}
+        <ComboPlot
+          axis={sharedAxis}
           points={points.map((p, i) => ({
             ...p,
             label: display(months[i]),
@@ -375,8 +411,22 @@ function TeamCustomerMonthlySales({
   customer,
 }: MonthlyWorkspaceProps) {
   const { tr } = useI18n();
-  const [financeYear]=useState(data.filters.year);
-  const query = customerAnalysisQuery(independent ? {...data.filters, year:financeYear, region:"China",bu:"all",entity:"all",salesType:"all"} : data.filters, "");
+  const [financeYear] = useState(data.filters.year);
+  const query = customerAnalysisQuery(
+    independent
+      ? {
+          ...data.filters,
+          year: financeYear,
+          salesTeam: "all",
+          customer: "all",
+          region: "China",
+          bu: "all",
+          entity: "all",
+          salesType: "all",
+        }
+      : data.filters,
+    "",
+  );
   const [response, setResponse] = useState<{
     key: string;
     view?: View;
@@ -418,7 +468,9 @@ function TeamCustomerMonthlySales({
         year: years.includes(selection.year)
           ? selection.year
           : years.includes(independent ? financeYear : data.filters.year)
-            ? (independent ? financeYear : data.filters.year)
+            ? independent
+              ? financeYear
+              : data.filters.year
             : source.year,
       }
     : selection;
@@ -467,7 +519,7 @@ function TeamCustomerMonthlySales({
       );
       labels.push(...(approved?.rows.map(({ name }) => name) ?? []));
     }
-    return [...new Set(labels)].sort();
+    return [...new Set(labels)].sort().sort((a,b)=>Number(a==="__unassigned__")-Number(b==="__unassigned__"));
   };
   return (
     <div
@@ -495,7 +547,15 @@ function TeamCustomerMonthlySales({
             className={styles.filters}
             aria-label={tr("monthlyDetail.filters")}
           >
-            {independent && <button type="button" className="apac-button" onClick={()=>setLocal(undefined)}>{tr("ux.reset")}</button>}
+            {independent && (
+              <button
+                type="button"
+                className="apac-button"
+                onClick={() => setLocal(undefined)}
+              >
+                {tr("ux.reset")}
+              </button>
+            )}
             <label>
               {tr("filters.years")}
               <select
@@ -510,43 +570,93 @@ function TeamCustomerMonthlySales({
                 ))}
               </select>
             </label>
-            {(["team", "category", "subgroup", "customer"] as const).map(
-              (field) =>
-                (field === "team" && team !== "all") ||
-                (field === "customer" && customer !== "all") ||
-                (field === "subgroup" &&
-                  (!effective.category ||
-                    !options("subgroup").length)) ? null : (
-                  <label key={field}>
-                    {tr(
-                      field === "team"
-                        ? "team.label"
-                        : field === "customer"
-                          ? "ar.customer"
-                          : field === "category"
-                            ? "monthlyDetail.category"
-                            : "monthlyDetail.subgroup",
-                    )}
-                    <select
-                      aria-label={tr(`monthlyDetail.${field}`)}
-                      value={effective[field]}
-                      onChange={(e) => pick(field, e.target.value)}
-                    >
-                      <option value="">{tr("ar.all")}</option>
-                      {effective[field] &&
-                        !options(field).includes(effective[field]) && (
-                          <option value={effective[field]}>
-                            {label(effective[field])}
+            {(["team", "category", "customer"] as const).map((field) =>
+              (field === "team" && team !== "all") ||
+              (field === "customer" && customer !== "all") ? null : field ===
+                "category" ? (
+                <label key={field}>
+                  {tr("monthlyDetail.category")}
+                  <select
+                    aria-label={tr("monthlyDetail.category")}
+                    value={effective.subgroup || effective.category}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const group = v.startsWith("Intergroup");
+                      setLocal({
+                        scope,
+                        selection: {
+                          ...selection,
+                          category: group ? "Intergroup" : v,
+                          subgroup: group ? v : "",
+                          customer: "",
+                        },
+                      });
+                    }}
+                  >
+                    <option value="">{tr("ar.all")}</option>
+                    {[
+                      [
+                        "Intergroup",
+                        [
+                          "Intergroup D3",
+                          "Intergroup FR",
+                          "Intergroup Other Customers",
+                        ],
+                      ],
+                      [tr("ar.external"), ["Key Customer", "Other Customers"]],
+                    ].map(([heading, values]) => (
+                      <optgroup
+                        key={String(heading)}
+                        label={label(String(heading))}
+                      >
+                        {(values as string[]).map((v) => (
+                          <option
+                            key={v}
+                            value={v}
+                            disabled={
+                              !monthlyDetailRows(source.details, {
+                                team: effective.team,
+                              }).some((r) => r.path.includes(v))
+                            }
+                          >
+                            {label(v)}
                           </option>
-                        )}
-                      {options(field).map((v) => (
-                        <option key={v} value={v}>
-                          {label(v)}
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label key={field}>
+                  {tr(
+                    field === "team"
+                      ? "team.label"
+                      : field === "customer"
+                        ? "ar.customer"
+                        : field === "category"
+                          ? "monthlyDetail.category"
+                          : "monthlyDetail.subgroup",
+                  )}
+                  <select
+                    aria-label={tr(`monthlyDetail.${field}`)}
+                    value={effective[field]}
+                    onChange={(e) => pick(field, e.target.value)}
+                  >
+                    <option value="">{tr("ar.all")}</option>
+                    {effective[field] &&
+                      !options(field).includes(effective[field]) && (
+                        <option value={effective[field]}>
+                          {label(effective[field])}
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                ),
+                      )}
+                    {options(field).map((v) => (
+                      <option key={v} value={v}>
+                        {label(v)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ),
             )}
           </div>
           <MonthlyDetailChart
@@ -554,6 +664,12 @@ function TeamCustomerMonthlySales({
             selection={effective}
             approvedTeamBudgets={approvedTeamBudgets}
           />
+          {independent && source.details.financeYear && (
+            <FinanceTeamChart
+              source={source}
+              budgets={approvedTeamBudgets ?? []}
+            />
+          )}
         </>
       )}
     </div>

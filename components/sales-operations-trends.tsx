@@ -339,7 +339,20 @@ export function SalesOperationsTrend({
               "kEUR",
             ].join(" · ")}
             height={Math.max(280, brands.visible.length * 35 + 32)}
-            note={[tr("salesOps.brandBasis"), evidence].join("\n")}
+            summary={
+              <small>
+                {[
+                  tr("common.source"),
+                  evidence,
+                  ...(data.brandSources ?? []),
+                ].join(" · ")}
+              </small>
+            }
+            note={[
+              tr("salesOps.brandBasis"),
+              evidence,
+              ...(data.brandSources ?? []),
+            ].join("\n")}
             notice={
               brands.detail.length ? undefined : tr("salesOps.chartNoData")
             }

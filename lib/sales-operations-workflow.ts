@@ -213,6 +213,7 @@ export type OperationsArBalances = Partial<
 export type OperationsWorkflowView = NonNullable<
   ReturnType<typeof operationsWorkflowView>
 > & {
+  brandSources?:string[];
   invoiceFollowUp?: OperationsInvoiceFollowUp;
   version?: string;
   arBalances?: OperationsArBalances;

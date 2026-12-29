@@ -55,7 +55,7 @@ export const SalesMonthlyGraphic = memo(function SalesMonthlyGraphic({
       : data.graphics.performanceAxes.total;
   const filters = data.filters;
   const view = monthlyPerformanceSeries(metrics, filters.scenario);
-  const showProspect = !comparison && filters.scenario === "Sales + Prospect";
+  const showProspect = filters.scenario === "Sales + Prospect";
   const sales = tr("graphics.monthlySales");
   const cumulative = tr(
     comparison || !showProspect
@@ -75,7 +75,12 @@ export const SalesMonthlyGraphic = memo(function SalesMonthlyGraphic({
     return {
       label: display(months[i]),
       monthly: comparison ? comparison.current[i].monthly : amounts.sales,
-      prospect: showProspect ? amounts.prospect : null,
+      prospect:
+        showProspect && (!comparison || i >= comparison.cutoffMonth)
+          ? comparison
+            ? metrics.monthly[i].orderbook
+            : amounts.prospect
+          : null,
       ytd: comparison ? comparison.current[i].ytd : point.ytd,
       estimated: null,
     };
@@ -107,6 +112,7 @@ export const SalesMonthlyGraphic = memo(function SalesMonthlyGraphic({
         tr("monthlyDetail.cutoff", {
           month: display(months[comparison.cutoffMonth - 1]),
         }),
+        ...(showProspect ? [prospectLabel + " · " + week] : []),
         "kEUR",
       ].join(" · ")
     : [
@@ -129,7 +135,13 @@ export const SalesMonthlyGraphic = memo(function SalesMonthlyGraphic({
     comparison
       ? i < comparison.cutoffMonth
         ? financeSource
-        : ""
+        : points[i].prospect === null
+          ? ""
+          : selected
+              .flatMap((r) =>
+                r.snapshot ? [weeklySourceReference(r.snapshot)] : [],
+              )
+              .join("; ")
       : selected
           .map(({ entity, snapshot, monthlyClose }) => {
             const source =

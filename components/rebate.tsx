@@ -225,7 +225,7 @@ export function Rebate() {
     );
     const label = (r: Groups[number]) =>
       vertical ? monthLabel(r.label) : r.label;
-    const width = vertical ? 960 : 620;
+    const width = vertical ? 660 : 620;
     const step = width / items.length;
     return (
       <GraphicCard
@@ -233,7 +233,7 @@ export function Rebate() {
         context={context}
         note={[file, warning].filter(Boolean).join(" · ")}
         width={width}
-        height={vertical ? 235 : Math.max(95, items.length * 35 + 10)}
+        height={vertical ? 350 : Math.max(95, items.length * 35 + 10)}
         exportTable={{
           columns: [
             { label: groupLabel(key) },
@@ -280,7 +280,7 @@ export function Rebate() {
                   x={vertical ? step * i : 0}
                   y={vertical ? 0 : y}
                   width={vertical ? step : width}
-                  height={vertical ? 235 : 34}
+                  height={vertical ? 350 : 34}
                   fill="transparent"
                 />
               }
@@ -288,17 +288,17 @@ export function Rebate() {
               {vertical ? (
                 <g textAnchor="middle" fontSize="15">
                   <rect
-                    x={x - step * 0.3}
-                    y={198 - size * 163}
-                    width={step * 0.6}
-                    height={size * 163}
+                    x={x - Math.min(11, step * 0.22)}
+                    y={300 - size * 255}
+                    width={Math.min(22, step * 0.44)}
+                    height={size * 255}
                     rx="5"
                     fill={color}
                   />
-                  <text x={x} y={188 - size * 163} fontWeight="600">
+                  <text x={x} y={290 - size * 255} fontWeight="600">
                     {text}
                   </text>
-                  <text x={x} y={222}>
+                  <text x={x} y={325}>
                     {label(r)}
                   </text>
                 </g>
@@ -457,7 +457,6 @@ export function Rebate() {
                 {metric(t("count"), fmt(total.customers, 0))}
               </>
             )}
-            {metric(tr("opsAnalysis.records"), fmt(total.count, 0))}
           </div>
           {warning && <p className="apac-notice">{warning}</p>}
           {tab === "overview" && (
@@ -491,9 +490,24 @@ export function Rebate() {
             </div>
           )}
         </div>
-        {tab === "overview" && chart(t("trend"), "month", months, "value")}
+
         {tab !== "customers" && (
           <div className={css.charts}>
+            {tab === "overview" && chart(t("trend"), "month", months, "value")}
+            {tab === "overview" && (
+              <>
+                {chart(
+                  t("rates"),
+                  "customer",
+                  customers
+                    .filter((r) => r.rate !== null)
+                    .sort((a, b) => b.rate! - a.rate!)
+                    .slice(0, 10),
+                  "rate",
+                  "#52748b",
+                )}
+              </>
+            )}
             {chart(
               t(monthly ? "monthTeam" : "teamChart"),
               "team",
@@ -517,16 +531,6 @@ export function Rebate() {
                   "#52748b",
                 )}
                 {chart(t("top"), "customer", customers.slice(0, 10), "value")}
-                {chart(
-                  t("rates"),
-                  "customer",
-                  customers
-                    .filter((r) => r.rate !== null)
-                    .sort((a, b) => b.rate! - a.rate!)
-                    .slice(0, 10),
-                  "rate",
-                  "#52748b",
-                )}
               </>
             )}
           </div>

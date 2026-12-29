@@ -109,11 +109,13 @@ export async function GET(request: Request) {
       );
     }
     if (workflow) {
+      let brandSources:string[]=[];
       if(params.has("summary") && canSeeDdc && workflow.stages.orders.records.length){
         const active=await readOperationsAnalysis().catch(()=>null);
         if(active){
           // Only the DDC transit and stock reports carry SKU identifiers.
           const reports=await Promise.all([active.hashes.transitDDC,active.hashes.stock].filter(Boolean).map(hash=>loadReport<ReportFile>(hash))).catch(()=>[]);
+          brandSources=[...new Set(reports.map(r=>r.file+" · "+r.sheet))];
           workflow.stages.orders.records=matchOrderBrands(workflow.stages.orders.records,reports,user);
         }
       }
@@ -123,7 +125,7 @@ export async function GET(request: Request) {
         data: null,
         workflow: {
           ...(params.has("summary")?packOverview({...workflow,version}):workflow),
-          arBalances,
+          arBalances,brandSources,
           invoiceFollowUp: hasOperationsInvoiceFollowUpAccess(user)
             ? scopeInvoiceFollowUp(state.salesOperationsInvoiceFollowUp, user, state.teamActualData)
             : undefined,

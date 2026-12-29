@@ -185,3 +185,11 @@ Select **Monthly Sales Target** in the import center to review the next-year tar
 Sales Performance uses the published invoice follow-up summary for the selected year, independently of sales reporting week. Only complete DDC and DEHK access, unrestricted by team, with All Entities and All sales in China/APAC can see it. Weekly bars compare approved invoices to the full monthly forecast. Pending amounts never enter this rate. Only the available report week is populated. This does not change the Operations follow-up calculation.
 
 Customer Mix uses the selected source month. Key customer YTD comes from the customer contribution sheet. Other categories use their leaf records through the comparable cutoff. Category forecast stays at category level. The team finance detail uses its own China filters and a common axis across its actual and target years. The Pipeline salesperson route now groups by sales team with a local salesperson selector.
+
+## Finance comparisons and customer directory
+
+For unrestricted China, all Entities, the customer selector follows the latest permitted Graphics financial detail. Intergroup rows are Group. Key Customer and Other Customers are External. Sales Team uses the same names with local team and category filters. Restricted users and individual Entities keep their authorized weekly choices. Weekly Prospect joins only on matching channel and normalized order brand. Missing matches stay blank. Older monthly sources without finance detail retain their legacy ranking. A selected customer has no inferred Entity-level actuals.
+
+Current-year team attainment uses Graphics actuals, approved all-sales budgets and source allocations for channel splits. The independent finance detail uses the same rule. Compare to Last Year uses comparable actuals through the closed month and shows only explicit weekly monthly Prospect beyond it in Sales + Prospect. The invoicing chart compares approved invoices against forecast from Sales Operations without pending amounts.
+
+Customer shares rank current YTD, falling back to annual budgets for outlook years only. External shows five customers plus the remainder, Group uses D3, FR and the remainder, and All shows ten plus the remainder. Attainment and growth use aggregated amounts. Full-year actuals require a full period. No category forecast is distributed to individual customers.

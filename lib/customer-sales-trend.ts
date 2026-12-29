@@ -36,13 +36,13 @@ export function customerMonthlyProspect(
   lines: OrderBookLine[],
   name: string,
   year: number,
+  channel?:string,
 ): Amount[] {
   const key = orderCustomerKey(name);
   const source = lines
     .filter(
       (line) =>
-        line.customer?.trim() &&
-        financeKey(line.customer) === key &&
+        (channel ? line.customerType.toLowerCase()===channel && !!line.product && orderCustomerKey(line.product)===key : line.customer?.trim() && financeKey(line.customer) === key) &&
         !excludesGroupProspect(line, year),
     )
     .map((line) => lineYear(line, year))

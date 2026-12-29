@@ -124,7 +124,7 @@ export function SalesDimensionWorkspace({
         <label htmlFor="customer">{tr("common.customer")}</label>
         <select
           id="customer"
-          title={tr("filters.customerSource")}
+          title={tr(data.useFinanceList?"finance.list":"filters.customerSource")}
           value={customer}
           disabled={team !== "all" && pending && previous?.team !== team}
           onChange={(event) =>

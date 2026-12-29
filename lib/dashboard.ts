@@ -384,9 +384,9 @@ export function getDashboardSnapshot(
   state: Store,
   user: User,
   filters: Filters,
-  { includeHistory = true, customerTrendName }: {
+  { includeHistory = true, customerTrendName,customerTrendChannel }: {
     includeHistory?: boolean;
-    customerTrendName?: string;
+    customerTrendName?: string;customerTrendChannel?:string;
   } = {},
 ) {
   const teamRestricted = user.salesTeamPermissions !== undefined;
@@ -436,7 +436,9 @@ export function getDashboardSnapshot(
     if (!customerLabels.has(orderCustomerKey(name)))
       customerLabels.set(orderCustomerKey(name), name);
   }
-  const customers = [...customerLabels.values()].sort();
+  const financeSource=customerMonthlyView(state,user,{...filters,region:"China",salesType:"all",entity:"all",bu:"all",salesTeam:"all",customer:"all"}).source;
+const useFinanceList=!!financeSource?.details.financeYear && filters.region==="China" && filters.bu==="all" && filters.entity==="all" && (filters.salesTeam??"all")==="all";
+const customers=useFinanceList?[...new Set(financeSource.details.rows.filter(r=>filters.salesType==="all"||(filters.salesType==="group")===(r.path[0]==="Intergroup")).map(r=>r.name))].sort():[...customerLabels.values()].sort();
   state = salesTeamState(state, filters.salesTeam, filters.customer, teamRestricted);
   const metricFilters = teamRestricted && (filters.salesTeam ?? "all") === "all"
     ? { ...filters, salesTeam: "__authorized__" } : filters;
@@ -562,6 +564,14 @@ export function getDashboardSnapshot(
       (filters.salesType === "all" ||
         l.customerType.toLowerCase() === filters.salesType),
   );
+  const financeProspects:Record<string,number>=Object.create(null);
+  if(useFinanceList)for(const l of dimensionLines){
+    if(!l.product?.trim()||excludesGroupProspect(l,filters.year))continue;
+    if(filters.customer&&filters.customer!=="all"&&orderCustomerKey(l.product)!==orderCustomerKey(filters.customer))continue;
+    const key=l.customerType.toLowerCase()+":"+orderCustomerKey(orderCustomerName(l));
+    const v=lineYear(l,filters.year).total;
+    if(v!=null)financeProspects[key]=(financeProspects[key]??0)+v;
+  }
   const commercial = Object.entries(
     visibleLines.reduce<Record<string, number>>((a, l) => {
       const value = lineYear(l, filters.year).total;
@@ -676,7 +686,7 @@ export function getDashboardSnapshot(
       ...(actualTeams?.names ?? []),
       ...(approvedTeamBudget?.rows.map(({ name }) => name) ?? []),
     ])].sort(),
-    customers,
+    customers,financeProspects,hasIndependentFinance:!!financeSource?.details.financeYear,useFinanceList,
     entities: allowed,
     regions: regions.filter((region) =>
       allowed.some((entity) => matchesRegion(entity, region)),
@@ -693,7 +703,7 @@ export function getDashboardSnapshot(
     partialKeys,
     commercial,
     ...(customerTrendName
-      ? { customerTrendProspect: customerMonthlyProspect(visibleLines, customerTrendName, filters.year) }
+      ? { customerTrendProspect: customerMonthlyProspect(visibleLines, customerTrendName, filters.year,customerTrendChannel) }
       : {}),
     history,
     revision: state.revision,

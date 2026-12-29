@@ -373,11 +373,11 @@ export function OperationsCharts({
                   else base += v;
                 }
                 const w = compare
-                    ? 92
+                    ? 35
                     : stock && (risk || age)
                       ? Math.min(45, step * 0.38)
                       : Math.min(70, step * 0.58),
-                  cx = x(i) + (compare ? (j ? 67 : -67) : 0),
+                  cx = x(i) + (compare ? (j ? 48 : -48) : 0),
                   top = y(start + v),
                   height = Math.abs(y(start) - top);
                 // Keep values above nearby line markers and their percentage labels.

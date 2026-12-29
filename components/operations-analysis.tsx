@@ -203,9 +203,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
             older = stock ? 360 : 180;
           const rate = (n: number) => ">" + n + " " + label("days");
           const headers = freight
-            ? ["records", "cost", "invoice", "gap", "ratio", "average"].map(
-                label,
-              )
+            ? ["records", "cost", "invoice", "gap", "ratio"].map(label)
             : [label("amount"), rate(risk), rate(older)];
           const cells = (a: Stats) =>
             freight
@@ -215,9 +213,6 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   amount(a.billed),
                   amount(a.delta),
                   pct(a.coverage),
-                  operationsThousands(a.unit)?.toLocaleString(locale, {
-                    maximumFractionDigits: 5,
-                  }) ?? "—",
                 ]
               : [
                   amount(a.value),
@@ -234,18 +229,14 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                 name,
                 ...headers,
                 label("share"),
-                ...(freight
-                  ? [label("previous"), label("change")]
-                  : stock
-                    ? [label("change")]
-                    : []),
+                ...(freight || stock ? [label("change")] : []),
               ],
               [
                 ...rows.map((r) => [
                   translate(r.label),
                   ...cells(r.stats),
                   share(r.stats.value, total.value),
-                  ...(freight ? [amount(r.previous)] : []),
+
                   ...(freight || stock ? [mom(r.stats.value, r.previous)] : []),
                 ]),
                 ...(freight
@@ -254,7 +245,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                         label("grand"),
                         ...cells(total),
                         share(total.value, total.value),
-                        amount(prior?.value ?? null),
+
                         mom(total.value, prior?.value),
                       ],
                     ]

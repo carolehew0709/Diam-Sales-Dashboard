@@ -10,6 +10,7 @@ import {
 import type { CustomerSalesTrend } from "@/lib/customer-sales-trend";
 import type { Dashboard } from "@/lib/dashboard";
 import { weeklySourceReference } from "@/lib/fiscal-years";
+import { financeRanking, type CustomerFinance } from "@/lib/finance-comparison";
 import { ChartMark } from "./chart-interaction";
 import { GraphicCard } from "./graphic-card";
 import { Legend, PlotEmpty } from "./graphic-plots";
@@ -35,11 +36,13 @@ function shortName(name: string, limit: number) {
 export const KeyCustomerOrders = memo(function KeyCustomerOrders({
   data,
   actuals,
+  finance,
   limit,
   setLimit,
   trendMonth,
 }: {
   data: Dashboard;
+  finance?: CustomerFinance;
   actuals?: CustomerSalesActualSource | null;
   limit: number;
   setLimit?: (limit: number) => void;
@@ -90,10 +93,11 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
   const plotRight = compact ? width - 72 : 692;
   const plotTop = compact ? 37 : 46;
   const rowHeight = compact ? 64 : 52;
-  const rows = customerSalesRanking(data.commercial, actuals?.rows ?? []).slice(
-    0,
-    limit,
-  );
+  const rows = (
+    finance
+      ? financeRanking(finance, data.financeProspects)
+      : customerSalesRanking(data.commercial, actuals?.rows ?? [])
+  ).slice(0, limit);
   const title = tr("commercial.salesProspectTitle");
   const salesLabel = tr("commercial.salesYtd");
   const prospectLabel = tr("commercial.prospect");
@@ -119,7 +123,7 @@ export const KeyCustomerOrders = memo(function KeyCustomerOrders({
   ];
   const source = [...new Set(references)].filter(Boolean).join("; ");
   const note = [
-    tr("commercial.salesProspectNote"),
+    finance ? tr("finance.list") : tr("commercial.salesProspectNote"),
     source ? tr("graphics.source", { source }) : "",
   ]
     .filter(Boolean)

@@ -1,4 +1,5 @@
 import { api, ApiError, currentUser } from "@/lib/auth";
+import { financialCustomers } from "@/lib/finance-comparison";
 import { customerAnalysisSelection } from "@/lib/customer-analysis";
 import {
   customerMonthlySales,
@@ -32,13 +33,30 @@ export async function GET(request: Request) {
       throw new ApiError(409, "commercial.customerTrendError");
     const filters = filtersFrom(url);
     const { source } = customerAnalysisSelection(state, user, filters, month);
-    const { monthly, actualMonth, actualSource } = customerMonthlySales(
-      filters.region === "China" ? source : undefined,
-      name,
-    );
+    const finance =
+      source && filters.region === "China"
+        ? financialCustomers(source, filters.year, filters.salesType, name)
+        : undefined;
+    const row = finance?.rows[0];
+    const { monthly, actualMonth, actualSource } =
+      finance && row
+        ? {
+            monthly: row.periods[1].months,
+            actualMonth: finance.month,
+            actualSource: finance.evidence,
+          }
+        : customerMonthlySales(
+            filters.region === "China" ? source : undefined,
+            name,
+          );
     const dashboard = getDashboardSnapshot(state, user, filters, {
       includeHistory: false,
       customerTrendName: name,
+      customerTrendChannel: row
+        ? row.group
+          ? "group"
+          : "external"
+        : undefined,
     });
     const weeklySources = dashboard.rows.flatMap(({ snapshot }) =>
       snapshot ? [weeklySourceReference(snapshot)] : [],

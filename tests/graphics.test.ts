@@ -511,3 +511,34 @@ test("monthly analyze/review/publish preserves weekly data, requires all China e
   );
   assert.equal(saved.audit.at(-1)?.action, "publish");
 });
+
+import {financeTeams,rankedFinance,selectedFinancialCustomer} from "../lib/finance-comparison";
+
+test("China finance directory, channel totals and missing allocations remain distinct",()=>{
+const report:CustomerAnalysis={...analysis,monthlyDetails:{years:[2025,2026],financeYear:2027,cutoffMonth:11,sourceSheet:"finance",sourceRange:"A1:D12",rows:Array.from({length:12},(_,i)=>({
+name:"Test "+i,sourceRow:i+1,team:"A",path:i===0?["Intergroup","Intergroup D3"]:["Other Customers"],
+monthly:{2026:[i+1],2025:[1]},ytd:{2026:i+1,2025:1},finance:{2025:{actual:2,budget:null,target:null},2026:{actual:i+1,budget:10,target:null},2027:{actual:null,budget:12,target:13}}
+}))}};
+const store={...state,customerAnalyses:[report]};
+const view=customerAnalysisView(store,admin,defaultFilters);
+const d=view.finance!;
+assert.equal(d.rows.length,12);
+assert.equal(rankedFinance(d,"external",{},"rest").length,6);
+const all=rankedFinance(d,"all",{},"rest");
+assert.equal(all.length,11);
+assert.equal(all.at(-1)?.current.ytd,3);
+assert.equal(all[0].current.actual,null);
+assert.equal(all[0].prior.actual,2);
+assert.equal(selectedFinancialCustomer(d,{},"Test 2")?.prospect,null);
+assert.equal(selectedFinancialCustomer(d,{"external:test 2":0},"Test 2")?.prospect,0);
+const budgets=[{year:2026,total:200,rows:[{name:"A",budget:200}]}];
+assert.equal(financeTeams(report.monthlyDetails!,budgets,"all").at(-1)?.plan,200);
+assert.equal(financeTeams(report.monthlyDetails!,budgets,"group").at(-1)?.plan,10);
+assert.equal(financeTeams(report.monthlyDetails!,budgets,"external").at(-1)?.plan,110);
+assert.equal(customerAnalysisView(store,admin,{...defaultFilters,entity:"ddc"}).finance,undefined);
+assert.equal(customerAnalysisView(store,{...admin,salesTeamPermissions:["A"]},defaultFilters).finance,undefined);
+const future=customerAnalysisView(store,admin,{...defaultFilters,year:2027}).finance!;
+assert.equal(future.rows[0].periods[1].budget,12);
+assert.equal(future.rows[0].periods[1].ytd,null);
+assert.equal(future.rows[0].periods[0].actual,null);
+});

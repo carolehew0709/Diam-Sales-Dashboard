@@ -23,6 +23,7 @@ import { useWorkbookGroup } from "./use-workbook-group";
 import { ChartMark } from "./chart-interaction";
 import { chartAmount, salesNumber } from "@/lib/chart-tooltip";
 import { customerAnalysisQuery } from "@/lib/dashboard-presentation";
+import {CustomerChannels} from "./customer-channels";
 import { KeyCustomerOrders } from "./key-customer-orders";
 
 type View = ReturnType<typeof customerAnalysisView>;
@@ -113,6 +114,7 @@ export const CustomerGraphics = memo(function CustomerGraphics({
 });
 
 function CustomerGraphicsView({
+  initialPicks={},
   current,
   pending = false,
   selectedMonth,
@@ -124,6 +126,7 @@ function CustomerGraphicsView({
   rankingLimit,
   setRankingLimit,
 }: {
+  initialPicks?:Record<string,string>;
   current?: { data?: View; error?: boolean };
   pending?: boolean;
   selectedMonth: string;
@@ -136,6 +139,7 @@ function CustomerGraphicsView({
   setRankingLimit?: (limit: number) => void;
 }) {
   const { tr, locale } = useI18n();
+  const [picks,setPicks]=useState(initialPicks);
   const root = useRef<HTMLElement>(null);
   useWorkbookGroup(
     root,
@@ -143,7 +147,7 @@ function CustomerGraphicsView({
       ? null
       : () => (
           <CustomerGraphicsView
-            current={current}
+            initialPicks={picks} current={current}
             selectedMonth={selectedMonth}
             setMonth={() => {}}
             variant={variant}
@@ -346,16 +350,17 @@ function CustomerGraphicsView({
         )}
       </div>
       {orderbookData && !exportOnly && <div id="ux-customer-ranking" />}
-      {orderbookData && (
+      {orderbookData && !(view?.finance&&(view.customerScoped||orderbookData.filters.salesType!=="all"||view.finance.cutoff===null)) && (
         <KeyCustomerOrders
           data={orderbookData}
-          actuals={rankingActuals}
+          finance={view?.finance} actuals={rankingActuals}
           limit={rankingLimit}
           setLimit={setRankingLimit}
           trendMonth={exportOnly || pending ? undefined : selectedMonth}
         />
       )}
-      {!analysis ? (
+      {!isOverview&&orderbookData&&view?.finance&&<CustomerChannels source={view.finance} data={orderbookData} picks={picks} pick={exportOnly?undefined:(k,v)=>setPicks(p=>({...p,[k]:v}))}/>}
+      {!analysis ? view?.finance&&!isOverview?null:(
         <div className="panel graphic-unavailable" role="status">
           {!current
             ? tr("graphics.loading")

@@ -208,7 +208,6 @@ export function SalesOperationsWorkflow({
       </details>
       <div className={ops.trendGrid}>
         <SalesOperationsTrend data={data} stage="orders" through={through} />
-        <SalesOperationsTrend data={data} stage="invoices" through={through} />
       </div>
       <details onToggle={e=>{if(e.currentTarget.open)setOpened(true)}} className={`${styles.panel} ${ops.documentDetails}`}>
         <summary>{tr("salesOps.workflowDocuments")}</summary>

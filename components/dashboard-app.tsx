@@ -45,6 +45,7 @@ import { SalesMonthlyGraphic } from "@/components/sales-monthly-graphic";
 import { MonthlyTargetGraphic } from "@/components/monthly-target-graphic";
 import { SalesTeamWorkspace } from "@/components/sales-team-workspace";
 import { TeamCustomerMonthlyDisclosure } from "@/components/sales-trend-workspace";
+import {selectedFinancialCustomer} from "@/lib/finance-comparison";
 import { SalesDimensionWorkspace } from "@/components/sales-dimension-workspace";
 import {
   SalesGraphics,
@@ -359,7 +360,8 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
   // Keep the last complete snapshot and its source labels while filters load.
   const filters = data.filters;
   const t = data.totals;
-  const sourceBudget = data.graphics.dimensionSourceAnnualBudget;
+  const financial=selectedFinancialCustomer(data.latestCustomerAnalysis?.finance,data.financeProspects,filters.customer);
+const sourceBudget = financial?.budget!=null?{amount:financial.budget,sourceFile:financial.source,sourceSheet:financial.month}:data.graphics.dimensionSourceAnnualBudget;
   const approvedBudget =
     filters.salesTeam && filters.salesTeam !== "all"
       ? data.graphics.approvedTeamBudget?.total
@@ -375,15 +377,15 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
     (!!filters.salesTeam && filters.salesTeam !== "all") ||
     (!!filters.customer && filters.customer !== "all");
   const salesOnly = filters.scenario === "Sales";
-  const salesToDate = sumKnown(
+  const salesToDate = financial?financial.sales:sumKnown(
     data.rows.map((row) => actualSalesForYear(row, filters)),
   );
-  const headline = scopedSalesHeadline(filters, {
+  const headline = financial ? scopedSalesHeadline({...filters,scenario:financial.sales!==null&&financial.prospect===null?"Sales":filters.scenario},{sales:financial.sales,orderbook:financial.prospect,base:financial.base}):scopedSalesHeadline(filters, {
     sales: salesToDate,
     base: t.base,
     orderbook: t.orderbook,
   });
-  const regionHeadline = scopedSalesHeadline(filters, {
+  const regionHeadline = financial?headline:scopedSalesHeadline(filters, {
     sales: sumKnown(
       data.regionRows.map((row) => actualSalesForYear(row, filters)),
     ),
@@ -394,7 +396,7 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
     <>
       {dimensionScoped && (
         <p className="apac-notice">
-          {tr(
+          {financial?financial.month+" · "+tr("finance.list"):tr(
             data.graphics.teamKpiSource
               ? "teamKpi.scope"
               : "filters.dimensionLimitation",
@@ -585,7 +587,7 @@ const SalesPeriodSummary = memo(function SalesPeriodSummary({
             </div>
             <div>
               <span>{tr("metric.ob")}</span>
-              <strong>{formatK(t.orderbook)}</strong>
+              <strong>{formatK(financial?financial.prospect:t.orderbook)}</strong>
             </div>
           </div>
           {hasLegacySplit && <small>{tr("metric.unsplit")}</small>}

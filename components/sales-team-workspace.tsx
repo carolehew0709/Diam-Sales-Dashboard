@@ -52,7 +52,7 @@ export function SalesTeamWorkspace({
           customer="all"
           defaultOpen
         />
-        {(!!visible.graphics.approvedTeamBudget || !showFinanceBudget) && (
+        {!data.hasIndependentFinance && (!!visible.graphics.approvedTeamBudget || !showFinanceBudget) && (
           <TeamSalesGraphics data={visible} showBudget />
         )}
       </div>

@@ -1,5 +1,5 @@
 import type { Row } from "exceljs";
-import type { QuotationPart, QuotationPartCategory, QuotationPartDetail } from "./quotation-parts";
+import type { QuotationPart, PartCategoryCode, QuotationPartDetail } from "./quotation-parts";
 import type { QuoteLine } from "./quotation-workbook";
 import { quotationTotal, type PricedFee } from "./quotation-fees";
 
@@ -122,18 +122,18 @@ export async function buildQuotationPartsWorkbook(
     title: string;
     headers: string[];
     unclassified: string;
-    categoryLabel: (category: QuotationPartCategory) => string;
+    categoryLabel: (category: PartCategoryCode) => string;
     detailLabel: (detail: QuotationPartDetail) => string;
   },
 ) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(options.title, { views: [{ state: "frozen", ySplit: 1 }] });
-  const widths = [12, 27, 27, 11, 44, 23, 28, 18, 19, 14, 27];
-  widths.forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+  const widths = [12, 27, 27, 11, 44, 23, 28, 18, 19, 20, 27, 16, 18, 14, 16, 16, 27, 28];
+  widths.slice(0, options.headers.length).forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
   styleHeader(sheet.addRow(options.headers));
   for (const [index, { line, parts }] of lines.entries()) {
-    for (const { sheet: sourceSheet, column, name, quantity, cost, classification } of parts) {
+    for (const { sheet: sourceSheet, column, name, quantity, cost, classification, basis } of parts) {
       const row = sheet.addRow([
         index + 1, line.item || null, sourceSheet, column, name || null,
         classification?.category ?? null,
@@ -141,11 +141,15 @@ export async function buildQuotationPartsWorkbook(
         classification?.detail ?? null,
         classification?.detail ? options.detailLabel(classification.detail) : null,
         quantity, cost,
+        ...(basis ? [basis.originalQuantity, basis.reference, basis.count, basis.usage, basis.coefficient, basis.subtotal, basis.adjusted] : []),
       ]);
       row.alignment = { vertical: "middle", wrapText: true };
       row.getCell(11).numFmt = '#,##0.00####';
+      if (basis) {
+        row.getCell(17).numFmt = row.getCell(18).numFmt = '#,##0.00####';
+      }
     }
   }
-  sheet.autoFilter = `A1:K${sheet.rowCount}`;
+  sheet.autoFilter = `A1:${sheet.getColumn(options.headers.length).letter}${sheet.rowCount}`;
   return workbook.xlsx.writeBuffer();
 }

@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { getCategoryRules, saveCategoryRules } from "../lib/quotation-category-storage";
 import { getQuotationDraft, listQuotationDrafts, saveQuotationDraft } from "../lib/quotation-draft-storage";
 import { filterQuotations, isQuotationDraftState, nextQuotationVersion, quotationIdentity, type QuotationDraftState } from "../lib/quotation-drafts";
 
@@ -36,17 +37,26 @@ test("quotation drafts preserve workbook and edits with account and revision iso
     }
   });
 
+  // The dictionary is shared but does not change either user's draft list.
+  const rules = [{ category: "custom:Foam" as const, keywords: ["蜂窝泡棉"] }];
+  const attempts = await Promise.all(["first-owner", "second-owner"].map(owner => saveCategoryRules(owner, 0, rules)));
+  assert.equal(attempts.filter(Boolean).length, 1);
+  assert.deepEqual(await getCategoryRules(), { revision: 1, rules });
+  assert.equal(await saveCategoryRules("first-owner", 0, []), null);
+  assert.deepEqual(await listQuotationDrafts("first-owner"), []);
+
   const state: QuotationDraftState = {
     fileName: "Costing.xlsx", markup: "5", currency: "EUR", exchange: "",
     lines: [{
-      id: 1, sheet: " Primary ", source: "D69", costUnits: "1",
+      tiers: [1, 2, 3], cover: { sheet: "Quote", row: 6 }, id: 1, sheet: " Primary ", source: "D69", costUnits: "1",
       item: "Display", description: "", size: "", picture: null, quantity: "2", inputs: {}, priceFactor: "1.2",
       additionalSources: [{ sheet: "Packing", source: "X4", costUnits: "2" }],
     }],
-    classifications: [[" Primary ", { C: { category: "stainless-steel" }, D: null }]],
+    classifications: [[" Primary ", { C: { category: "stainless-steel" }, D: null, E: { category: "custom:Foam" } }]],
     edits: [[" Primary ", { standards: { B32: "0.3" }, inputs: { C7: "Stainless steel clip" } }]],
   };
   assert.equal(isQuotationDraftState(state), true);
+  assert.equal(isQuotationDraftState({ ...state, lines: [{ ...state.lines[0], tiers: [1,-1] }] }), false);
   assert.equal(isQuotationDraftState({ ...state, classifications: [[" Primary ", { C: { category: "wood", detail: "imported" } }]] }), false);
   const id = randomUUID();
   const original = Buffer.from("PK draft fixture");

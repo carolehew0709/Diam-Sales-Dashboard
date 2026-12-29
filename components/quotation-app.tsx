@@ -10,10 +10,14 @@ import type { MessageKey } from "@/lib/i18n";
 import { quotationCurrencies, quotationIdentity, quotationWorkbookLimit, type QuotationCurrency, type QuotationDraft, type QuotationDraftState, type QuotationDraftSummary } from "@/lib/quotation-drafts";
 import { priceFee, quotationTotal, type QuotationFee } from "@/lib/quotation-fees";
 import { QuotationLibrary, VersionDialog } from "./quotation-library";
+import { CoverPreview } from "./quotation-import";
+import { coverLine, readCoverItems, selectTier, type CoverItem } from "@/lib/quotation-cover";
+import { coverPictures } from "@/lib/quotation-pictures";
+import { CategoryDialog, useCategoryRules } from "./quotation-categories";
 import { QuotationFees } from "./quotation-fees";
-import { quotationParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
+import { categoryLabel, quotationLineParts, type PartClassification, type PartClassifications } from "@/lib/quotation-parts";
 import {
-  quoteAmountsFromCost, quoteCostSources, quotePriceFactor, quoteSourceCosts, readCostSheets,
+  normalizeCostReference, quoteAmountsFromCost, quoteCostSources, quotePriceFactor, quoteSourceCosts, readCostSheets,
   type CostInputs, type CostSheet, type CostSheetEdits, type QuoteCostSource, type QuoteLine,
 } from "@/lib/quotation-workbook";
 import { createEmptyCostSheet } from "@/lib/quotation-template";
@@ -43,7 +47,9 @@ async function workbookSheets(bytes: ArrayBuffer | Uint8Array) {
   return readCostSheets(read(bytes, { cellFormula: true, cellHTML: false, cellText: false }));
 }
 
-async function readPicture(file: File) {
+type ImportPreview = { file: File; found: CostSheet[]; items: CoverItem[]; pictures: Map<CoverItem, Blob> };
+
+async function readPicture(file: Blob) {
   const bitmap = await createImageBitmap(file);
   try {
     const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
@@ -67,6 +73,7 @@ export default function QuotationApp() {
   const nextId = useRef(2);
   const [sheets, setSheets] = useState<CostSheet[]>(() => [createEmptyCostSheet()]);
   const [fileName, setFileName] = useState("");
+  const [preview, setPreview] = useState<ImportPreview>();
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<"quote" | "parts" | null>(null);
   const [notice, setNotice] = useState<MessageKey>();
@@ -84,6 +91,9 @@ export default function QuotationApp() {
   const [project, setProject] = useState("");
   const [version, setVersion] = useState("A");
   const [fees, setFees] = useState<QuotationFee[]>([]);
+  const { config, setConfig, failed, retry } = useCategoryRules();
+  const rules = config?.rules ?? [];
+  const [managing, setManaging] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [copying, setCopying] = useState(false);
   const [draftAction, setDraftAction] = useState<"opening" | "saving" | null>("opening");
@@ -174,6 +184,8 @@ export default function QuotationApp() {
   }, [libraryOpen, refreshLibrary]);
 
   const sheetByName = useMemo(() => new Map(sheets.map((sheet) => [sheet.name, sheet])), [sheets]);
+  const tierCount = lines.reduce((max, line) => Math.max(max, line.tiers?.length ?? 0), 0);
+  const pendingTiers = lines.filter(line => (line.tiers?.length ?? 0) > 1 && !line.quantity).length;
   const active = lines.find((line) => line.id === activeId);
   const activeSource = active ? quoteCostSources(active)[activeSourceIndex] : undefined;
   const activeSheet = activeSource ? sheetByName.get(activeSource.sheet) : undefined;
@@ -351,15 +363,49 @@ export default function QuotationApp() {
   }
 
   async function loadWorkbook(file: File) {
-    if (draftAction || !guardUnsaved()) return;
+    if (draftAction || busy || !guardUnsaved()) return;
     setBusy(true);
     setNotice(undefined);
     try {
-      const found = await workbookSheets(await file.arrayBuffer());
-      if (!found.length) {
-        setNotice("quote.noSheets");
-        return;
+      const { read } = await import("xlsx");
+      const book = read(await file.arrayBuffer(), {
+        cellFormula: true, cellHTML: false, cellText: false, bookFiles: true,
+      });
+      const found = readCostSheets(book);
+      if (!found.length) return setNotice("quote.noSheets");
+      const items = readCoverItems(book, found);
+      let pictures = new Map<CoverItem, Blob>();
+      if (items.length) {
+        try { pictures = coverPictures(book, items); } catch { /* Attach missing pictures by hand. */ }
+        setPreview({ found, file, items, pictures });
+      } else {
+        await applyWorkbook({ found, file, pictures, items }, []);
       }
+    } catch {
+      setNotice("quote.badWorkbook");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyWorkbook({ found, file, pictures }: ImportPreview, chosen: CoverItem[]) {
+    setPreview(undefined);
+    setBusy(true);
+    try {
+      const imported: QuoteLine[] = [];
+      for (const entry of chosen) {
+        const line = coverLine(entry, nextId.current++);
+        const picture = pictures.get(entry);
+        if (picture) line.picture = await readPicture(picture).catch(() => null);
+        imported.push(line);
+      }
+      if (!imported.length) imported.push(blank(nextId.current++, found[0].name));
+      if (chosen.length) {
+        setMarkup("");
+        setCurrency("EUR");
+        setExchange("");
+      }
+      if (chosen.some((entry, index) => entry.pictureColumn && !imported[index].picture)) setNotice("quote.missingPictures");
       setSheets(found);
       setFileName(file.name);
       setDraft(null);
@@ -375,12 +421,9 @@ export default function QuotationApp() {
       pendingWorkbook.current = file;
       setEdits(new Map());
       setClassifications(new Map());
-      const first = blank(nextId.current++, found[0].name);
-      setLines([first]);
-      setActiveId(first.id);
+      setLines(imported);
+      setActiveId(imported[0].id);
       setActiveSourceIndex(0);
-    } catch {
-      setNotice("quote.badWorkbook");
     } finally {
       setBusy(false);
     }
@@ -412,17 +455,7 @@ export default function QuotationApp() {
       let bytes;
       if (kind === "parts") {
         const rows = lines.map((line) => {
-          const sources = quoteCostSources(line);
-          const names = new Set(sources.map((source) => source.sheet));
-          const parts = [...names].flatMap((name) => {
-            const sheet = sheetByName.get(name);
-            if (!sheet) return [];
-            const edit = edits.get(name);
-            const labels = classifications.get(sheet.template ? line.id : name) ?? emptyClassifications;
-            const links = sources.filter((source) => source.sheet === name).map((source) => source.source);
-            return quotationParts(sheet, edit?.inputs ?? line.inputs, edit?.standards, edits, labels, links);
-          });
-          return { line, parts };
+          return { line, parts: quotationLineParts(line, sheetByName, edits, classifications, rules) };
         });
         if (!rows.some(({ parts }) => parts.length)) {
           setNotice("quote.noPartsToExport");
@@ -433,11 +466,12 @@ export default function QuotationApp() {
           headers: [
             tr("quote.lineNumber"), tr("quote.item"), tr("quote.sheet"), tr("quote.partColumn"),
             tr("quote.field.partName"), tr("quote.categoryCode"), tr("quote.partCategory"),
-            tr("quote.partDetailCode"), tr("quote.partDetailLabel"), tr("quote.field.partQuantity"),
-            tr("quote.partSourceSubtotal"),
+            tr("quote.partDetailCode"), tr("quote.partDetailLabel"), tr("quote.partScaledQty"),
+            tr("quote.partSourceSubtotal"), tr("quote.partOriginalQty"), tr("quote.sourceAddress"),
+            tr("quote.coveredUnits"), tr("quote.usage"), tr("quote.coefficient"), tr("quote.partUsedSubtotal"), tr("quote.partAdjustedSubtotal"),
           ],
           unclassified: tr("quote.partUnclassified"),
-          categoryLabel: (category) => tr(`quote.category.${category}`),
+          categoryLabel: (category) => categoryLabel(category, tr),
           detailLabel: (detail) => tr(`quote.partDetail.${detail}`),
         });
       } else {
@@ -461,8 +495,8 @@ export default function QuotationApp() {
       link.download = kind === "parts" ? "DIAM-quotation-parts.xlsx" : "DIAM-quotation.xlsx";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setNotice("quote.exportError");
+    } catch (error) {
+      setNotice(errors[(error as Error).message] ?? "quote.exportError");
     } finally {
       setExporting(null);
     }
@@ -494,6 +528,9 @@ export default function QuotationApp() {
           <p>{tr("quote.intro")}</p>
         </div>
         <div className={styles.draftActions}>
+          <button className="apac-button" type="button" disabled={!config || !draftWritable || busy || !!draftAction} onClick={() => setManaging(true)}>
+            {tr("quote.manageCategories")}
+          </button>
           <button className="apac-button" type="button" disabled={busy || !!draftAction} onClick={() => setLibraryOpen(!libraryOpen)}>
             <FolderOpen size={16} />{tr(libraryOpen ? "quote.backToQuote" : "quote.savedDrafts")}
           </button>
@@ -508,6 +545,11 @@ export default function QuotationApp() {
           }} />
         {busy && <span role="status">{tr("quote.reading")}</span>}
       </header>
+      {preview && <CoverPreview filename={preview.file.name} items={preview.items} cancel={() => setPreview(undefined)}
+        apply={chosen => void applyWorkbook(preview, chosen)} />}
+      {managing && config && <CategoryDialog config={config} onSave={setConfig} close={() => setManaging(false)} />}
+      {failed && <p className={styles.error} role="alert">{tr("quote.rulesError")}
+        <button type="button" className={styles.textButton} onClick={retry}>{tr("quote.retryRules")}</button></p>}
       {notice && <p className={styles.error} role="alert">{tr(notice)}</p>}
       {copying && draft && <VersionDialog drafts={drafts} original={draft} title={draftTitle || draft.title}
         currentVersion={version} close={() => setCopying(false)}
@@ -563,6 +605,16 @@ export default function QuotationApp() {
                 </label>}
               </div>
             </div>
+            {tierCount > 1 && <div className={styles.tierBar}>
+              <strong>{tr("quote.batchTiers")}</strong>
+              {Array.from({ length: tierCount }, (_, index) => (
+                <button key={index} type="button" className="apac-button" onClick={() => setLines(current => selectTier(current, index))}>
+                  {tr("quote.tierNumber", { count: index + 1 })}
+                </button>
+              ))}
+              <span className={styles.note}>{tr("quote.tierHelp")}</span>
+              {pendingTiers > 0 && <strong className={styles.pendingLink} role="status">{tr("quote.tiersPending", { count: pendingTiers })}</strong>}
+            </div>}
             <p className={styles.note} id="quote-price-factor-hint">{tr("quote.priceFactorHint")}</p>
             <div className={styles.scroll} role="region" tabIndex={0} aria-label={tr("quote.lines")}>
               {dirty&&<div className="ux-mobile ux-draft">{tr("quote.draftUnsaved")} <button type="button" className="apac-button" onClick={()=>void saveDraft()} disabled={busy||!!draftAction||!draftWritable}>{tr("quote.saveDraft")}</button></div>}
@@ -575,7 +627,9 @@ export default function QuotationApp() {
                     const invalidFactor = Boolean(line.priceFactor?.trim()) && quotePriceFactor(line, markup) === null;
                     return (
                       <tr key={line.id} data-active={line.id === activeId}>
-                        <td data-caption={tr(`quote.${quoteColumns[0]}`)}><input value={line.item} aria-label={label("quote.item")} onChange={(event) => updateLine(line.id, { item: event.target.value })} /></td>
+                        <td data-caption={tr(`quote.${quoteColumns[0]}`)}><input value={line.item} aria-label={label("quote.item")} onChange={(event) => updateLine(line.id, { item: event.target.value })} />
+                          {line.cover && <small className={styles.coverSource}>{line.cover.sheet} · {line.cover.row}</small>}
+                        </td>
                         <td data-caption={tr(`quote.${quoteColumns[1]}`)}><textarea value={line.description} aria-label={label("quote.description")} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></td>
                         <td data-caption={tr(`quote.${quoteColumns[2]}`)}>
                           <label className={styles.picture}>
@@ -589,7 +643,16 @@ export default function QuotationApp() {
                           {line.picture && <button type="button" className={styles.textButton} onClick={() => updateLine(line.id, { picture: null })}>{tr("quote.removePic")}</button>}
                         </td>
                         <td data-caption={tr(`quote.${quoteColumns[3]}`)}><input value={line.size} aria-label={label("quote.size")} onChange={(event) => updateLine(line.id, { size: event.target.value })} /></td>
-                        <td data-caption={tr(`quote.${quoteColumns[4]}`)}><input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></td>
+                        <td data-caption={tr(`quote.${quoteColumns[4]}`)}>
+                          <div className={line.tiers?.length ? styles.tierField : undefined} data-pending={!line.quantity}>
+                            {!!line.tiers?.length && <select value={line.tiers.map(String).includes(line.quantity) ? line.quantity : ""}
+                              aria-label={label("quote.quantityTier")} onChange={e => updateLine(line.id, { quantity: e.target.value })}>
+                              <option value="">{tr(line.quantity ? "quote.manualQty" : "quote.chooseTier")}</option>
+                              {line.tiers.map(qty => <option key={qty} value={qty}>{qty}</option>)}
+                            </select>}
+                            <input className={styles.quantity} type="number" min="1" step="1" value={line.quantity} aria-label={label("quote.quantity")} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} />
+                          </div>
+                        </td>
                         <td data-caption={tr("quote.convertedCost",{currency})} className={styles.money}>
                           {price(row.cost)}
                           {row.error && (row.line.item || row.error !== "costParts") && <span className={styles.cellError}>{costError(row.error)}</span>}
@@ -609,6 +672,7 @@ export default function QuotationApp() {
                         <td data-caption={tr(`quote.${quoteColumns[7]}`)} className={styles.money}>{price(row.unit)}</td>
                         <td data-caption={tr(`quote.${quoteColumns[8]}`)} className={styles.money}>{price(row.cents == null ? null : row.cents / 100)}</td>
                         <td data-caption={tr("quote.sheet")}><select value={line.sheet} aria-label={label("quote.sheet")} onChange={(event) => updateLine(line.id, { sheet: event.target.value, inputs: {}, source: "D69", costUnits: "1" })}>
+                          {!line.sheet && <option value="" disabled>{tr("quote.pendingLink")}</option>}
                           {sheets.map((sheet) => <option key={sheet.name} value={sheet.name}>{sheet.name}</option>)}
                         </select>
                           {row.sources.length > 1 && <small className={styles.sourceCount}>{tr("quote.sourceCount", { count: row.sources.length })}</small>}
@@ -652,7 +716,7 @@ export default function QuotationApp() {
                 </div>
                 {canExport && (
                   <>
-                    <button type="button" className="apac-button" disabled={exporting !== null} onClick={() => void download("parts")}>
+                    <button type="button" className="apac-button" disabled={!config || exporting !== null} onClick={() => void download("parts")}>
                       <Download size={15} />{tr(exporting === "parts" ? "quote.exporting" : "quote.exportParts")}
                     </button>
                     <button type="button" className="apac-button primary" disabled={total === null || exporting !== null} onClick={() => void download("quote")}>
@@ -686,7 +750,8 @@ export default function QuotationApp() {
                     </label>
                     <label>
                       {tr("quote.sourceAddress")}
-                      <input value={source.source} placeholder="D69" onChange={(event) =>
+                      <input value={source.source} placeholder="E60:H60" onBlur={() =>
+                        updateSource(active, index, { source: normalizeCostReference(source.source) })} onChange={(event) =>
                         updateSource(active, index, { source: event.target.value.toUpperCase() })} />
                     </label>
                     <label>
@@ -729,6 +794,8 @@ export default function QuotationApp() {
               updateStandards={(values) => updateSheet(activeSheet.name, { standards: values })}
               edits={edits}
               classifications={activeClassificationKey === undefined ? emptyClassifications : classifications.get(activeClassificationKey) ?? emptyClassifications}
+              rules={rules}
+              manageCategories={config && draftWritable ? () => setManaging(true) : undefined}
               updateClassification={updateClassification}
               currency={currency}
               exchange={fx}

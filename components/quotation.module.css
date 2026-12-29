@@ -314,3 +314,34 @@
   .partSelect select { width: 100%; max-width: 100%; }
   .standardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.coverDialog {
+  width: min(860px, 94vw);
+  padding: 22px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--panel);
+}
+.coverDialog::backdrop { background: #17181366; }
+.coverDialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; max-height: 88dvh; gap: 12px; }
+.coverDialog .draftActions { justify-content: flex-end; }
+.coverList { overflow: auto; max-height: 55dvh; border: 1px solid var(--line); border-radius: 9px; }
+.coverGroup, .coverItem { display: grid; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+.coverGroup { position: sticky; top: 0; grid-template-columns: 18px 1fr; font-weight: 700; background: var(--gold-soft); }
+.coverItem { grid-template-columns: 18px minmax(0, 1.6fr) 1fr 1.2fr; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.coverItem:hover { background: var(--panel-soft); }
+.coverItem small, .coverSource { display: block; margin-top: 4px; color: var(--muted); white-space: pre-line; }
+.coverDialog input[type=checkbox] { min-height: auto; width: 16px; height: 16px; margin: 0; accent-color: var(--gold-strong); }
+.pendingLink { color: var(--gold-strong); }
+.tierBar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; margin: 14px 0; }
+.tierField { display: grid; gap: 4px; width: 94px; }
+.tierField :is(input, select) { min-width: 0; width: 100%; }
+.tierField[data-pending=true] select { border-color: var(--gold-strong); background: var(--gold-soft); }
+@media (max-width: 630px) {
+  .coverDialog { padding: 13px; gap: 7px; }
+  .coverDialog .sectionHeading { gap: 0; overflow-wrap: anywhere; }
+  .coverItem { grid-template-columns: 18px 1fr; gap: 4px 9px; }
+  .coverItem span { grid-column: 2; }
+  .coverDialog .draftActions { flex-wrap: wrap; }
+}

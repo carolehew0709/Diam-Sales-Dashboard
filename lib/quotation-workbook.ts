@@ -30,6 +30,8 @@ export type QuoteLine = QuoteCostSource & {
   picture: { data: string; width: number; height: number } | null;
   size: string;
   quantity: string;
+  tiers?: number[];
+  cover?: { sheet: string; row: number };
   quantityUnit?: string;
   additionalCharge?: string;
   priceFactor?: string;
@@ -334,8 +336,12 @@ function calculateSheet(
   return value;
 }
 
+export function normalizeCostReference(reference: string) {
+  return reference.trim().toUpperCase().replace(/\s*[:：–—-]\s*/g, ":");
+}
+
 function costAddresses(reference: string) {
-  const source = reference.trim().toUpperCase();
+  const source = normalizeCostReference(reference);
   if (!/^\$?[A-Z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Z]{1,3}\$?[1-9]\d{0,6})?$/.test(source))
     throw new Error("costSource");
   try {
@@ -360,14 +366,19 @@ export function linkedPartColumns(partColumns: string[], sources: string[]) {
   return partColumns.filter((column) => selected.has(column));
 }
 
-export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { inputs: CostInputs }, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
-  const addresses = costAddresses(line.source);
+export function costMultipliers(line: QuoteCostSource) {
   const count = Number(line.costUnits);
   if (!Number.isSafeInteger(count) || count <= 0) throw new Error("costUnits");
   const usage = Number(line.usage ?? 1);
   const coefficient = Number(line.coefficient ?? 1);
   if (!Number.isFinite(usage) || usage <= 0) throw new Error("usage");
   if (!Number.isFinite(coefficient) || coefficient <= 0) throw new Error("coefficient");
+  return { count, usage, coefficient };
+}
+
+export function quoteCostBasis(sheet: CostSheet, line: QuoteCostSource & { inputs: CostInputs }, exchange: string, standards: CostInputs = {}, edits?: CostSheetEdits) {
+  const addresses = costAddresses(line.source);
+  const { count, usage, coefficient } = costMultipliers(line);
   const fx = Number(exchange);
   if (!Number.isFinite(fx) || fx <= 0) throw new Error("exchange");
   const calc = calculateCosts(sheet, line.inputs, standards, Date.now(), edits);

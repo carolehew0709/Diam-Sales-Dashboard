@@ -4,7 +4,7 @@ import { read, utils } from "xlsx";
 import en from "../locales/en.json";
 import zh from "../locales/zh-CN.json";
 import { buildQuotationPartsWorkbook, buildQuotationWorkbook } from "../lib/quotation-export";
-import { inferPartClassification, quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
+import { appendCategoryRule, quotationLineParts, resolvePartClassification, inferPartClassification, quotationPartCategories, quotationPartDetails, quotationParts } from "../lib/quotation-parts";
 import {
   calculateCosts,
   costSheetLayout,
@@ -17,6 +17,7 @@ import {
   type QuoteLine,
 } from "../lib/quotation-workbook";
 import { createEmptyCostSheet } from "../lib/quotation-template";
+import { coverLine, readCoverItems, selectTier } from "../lib/quotation-cover";
 import { priceFee, quotationTotal } from "../lib/quotation-fees";
 
 test("part classification follows recognized materials and preserves manual choices", () => {
@@ -48,7 +49,7 @@ test("the classifier recognizes every category label in English and Chinese", ()
 });
 
 test("part classification export keeps quote lines, stable codes and source subtotals", async () => {
-  assert.equal(quotationPartCategories.length, 25);
+  assert.equal(quotationPartCategories.length, 27);
   assert.deepEqual(quotationPartDetails.plastic, ["domestic", "imported"]);
   assert.deepEqual(quotationPartDetails.fabric, quotationPartDetails.plastic);
   assert.deepEqual(quotationPartDetails["3d-printing"], ["plastic", "metal"]);
@@ -332,4 +333,82 @@ test("Excel retains quoted additions, quantity units, multiline remarks and live
   assert.equal(exported.G4.v, 34.3);
   assert.equal(exported.H5.v, 102.9);
   assert.equal(exported.C4, undefined);
+});
+
+test("both range notations sum all four linked cells and exclude neighbouring parts", () => {
+  const cells = { E60: { value: 4.13 }, F60: { value: 29.93 }, G60: { value: 0.5 }, H60: { value: 4.75 } };
+  for (const source of ["E60:H60", "E60-H60", "e60 ： h60"]) {
+    const result = quoteCostBasis({ ...sheet, cells }, { ...line, source }, "1");
+    assert.equal(result.cost.toFixed(2), "39.31");
+  }
+  assert.throws(() => quoteCostBasis({ ...sheet, cells }, { ...line, source: "E60 F60" }, "1"));
+});
+
+test("classification distinguishes sheet metal, fire-rated boards and short plastic codes", () => {
+  for (const name of ["亚克力", "acrylic", "PMMA", "PC板", "PET", "ＰＳ", "PETG", "ABS", "PC2mm"])
+    assert.equal(inferPartClassification(name, "")?.category, "plastic", name);
+  assert.equal(inferPartClassification("PCB", "")?.category, "electronics");
+  assert.equal(inferPartClassification("3 pcs", ""), undefined);
+  for (const name of ["铝板", "1mm aluminium plate", "Alu sheet"])
+    assert.equal(inferPartClassification(name, "")?.category, "aluminum-sheet");
+  for (const name of ["防火板", "HPL", "fireproof panel"])
+    assert.equal(inferPartClassification(name, "")?.category, "fire-rated-board");
+  const custom = appendCategoryRule([], { category: "custom:软木", keywords: ["cork"] })!;
+  const rules = appendCategoryRule(custom, { category: "plastic", keywords: ["ExampleResin"] })!;
+  assert.equal(inferPartClassification("软木板", "", rules)?.category, "custom:软木");
+  assert.equal(inferPartClassification("part", "CORK", rules)?.category, "custom:软木");
+  assert.equal(inferPartClassification("ExampleResin", "", rules)?.category, "plastic");
+  assert.equal(resolvePartClassification({ category: "wood" }, "cork", "", rules)?.category, "wood");
+  assert.equal(resolvePartClassification(null, "cork", "", rules), undefined);
+  assert.equal(appendCategoryRule(rules, { category: "other", keywords: ["Cork"] }), null);
+  assert.equal(appendCategoryRule(rules, { category: "custom: ", keywords: ["abc"] }), null);
+});
+
+test("cost sources scale parts per quoted unit independently while preserving original EUR and quantities", async () => {
+  const a = { ...createEmptyCostSheet(), name: "Tray" };
+  const b = { ...a, name: "Panel" };
+  const product = { ...line, sheet: a.name, quantity: "50", source: "D69", usage: "3", coefficient: "1.2",
+    inputs: { C7: "Tray", C10: "1", C23: "10", D7: "Plate", D10: "2", D23: "5" },
+    additionalSources: [
+      { sheet: b.name, source: "C60", costUnits: "1", usage: "7" },
+      { sheet: a.name, source: "D60", costUnits: "2", usage: "4" },
+    ],
+  };
+  const parts = quotationLineParts(product, new Map([[a.name, a], [b.name, b]]), new Map(), new Map());
+  assert.deepEqual(parts.map(p => [p.sheet, p.column, p.quantity, p.basis?.subtotal, p.basis?.adjusted]),
+    [["Tray", "C", 3, 30, 36], ["Tray", "D", 6, 30, 36], ["Panel", "C", 7, 70, 70], ["Tray", "D", 4, 20, 20]]);
+  const bytes = await buildQuotationPartsWorkbook([{line: product, parts}], {
+    title: "Parts", headers: Array.from({length: 18}, (_, i) => String(i)), unclassified: "Unknown",
+    categoryLabel: String, detailLabel: String,
+  });
+  const output = read(bytes).Sheets.Parts;
+  assert.equal(output["!autofilter"]?.ref, "A1:R5");
+  assert.deepEqual([..."JKLMNOPQR"].map(c => output[c+"2"]?.v), [3,10,1,"D69",1,3,1.2,30,36]);
+});
+
+test("cover import keeps separate visible quotation sheets and tiers, excludes tooling and avoids ambiguous cost links", () => {
+  const book = utils.book_new();
+  const cover = utils.aoa_to_sheet([
+    ["Name","Size(mm)","Description","Qty","Unit price Ex-work"],
+    ["Small","300*100","A",566,12], [null,null,null,1132,11], [null,null,null,1482,10],
+    ["Large","500*200","B",80,14], [null,null,null,120,13],
+    ["Tooling cost"], ["Name", "Comments", "Description","Unit price","Qty"], ["Dies",null,null,500,1],
+  ]);
+  cover["!merges"] = ["A2:A4", "A5:A6"].map(ref => utils.decode_range(ref));
+  for (const addr of ["E2","E3","E4"]) cover[addr].f = "'Tray'!$D$69*1.05";
+  cover.E5.f = "'Tray'!D69+E2";
+  cover.E6.f = "'Tray'!D69";
+  utils.book_append_sheet(book, cover, "Quote 1");
+  utils.book_append_sheet(book, utils.aoa_to_sheet([["品项","描述","数量"],["Other","single",5]]), "Quote 2");
+  utils.book_append_sheet(book, cover, "Hidden");
+  utils.book_set_sheet_visibility(book, 2, 1);
+  const rows = readCoverItems(book, [{...sheet, name:"Tray"}]);
+  assert.deepEqual(rows.map(r => r.tiers), [[566,1132,1482],[80,120],[5]]);
+  const lines = rows.map((row,index) => coverLine(row,index+1));
+  assert.equal(lines[0].sheet, "Tray");
+  assert.equal(lines[1].sheet, "");
+  assert.deepEqual(lines.map(item => item.quantity), ["","","5"]);
+  const tier2 = selectTier(lines,1);
+  assert.deepEqual(tier2.map(item => item.quantity), ["1132","120","5"]);
+  assert.deepEqual(selectTier(tier2,2).map(item => item.quantity), ["1482","","5"]);
 });

@@ -1,4 +1,4 @@
-import { quotationPartCategories, quotationPartDetails, type PartClassifications } from "./quotation-parts";
+import { isCategoryCode, quotationPartDetails, type PartClassifications } from "./quotation-parts";
 import type { CostSheetEdits, QuoteLine } from "./quotation-workbook";
 import type { QuotationFee } from "./quotation-fees";
 
@@ -84,6 +84,8 @@ function line(value: unknown) {
     && ["item", "description", "size", "quantity"].every((key) => typeof value[key] === "string")
     && ["quantityUnit", "additionalCharge", "priceFactor", "remark"].every((key) => value[key] === undefined || typeof value[key] === "string")
     && (value.additionalSources === undefined || (Array.isArray(value.additionalSources) && value.additionalSources.every(costSource)))
+    && (value.tiers === undefined || (Array.isArray(value.tiers) && value.tiers.every(qty => Number.isSafeInteger(qty) && qty > 0)))
+    && (value.cover === undefined || (record(value.cover) && typeof value.cover.sheet === "string" && Number.isSafeInteger(value.cover.row) && Number(value.cover.row) > 0))
     && inputs(value.inputs) && picture(value.picture);
 }
 function partClassifications(value: unknown) {
@@ -91,8 +93,8 @@ function partClassifications(value: unknown) {
     if (!column.test(key)) return false;
     if (entry === null) return true;
     if (!record(entry)) return false;
-    const category = quotationPartCategories.find((candidate) => candidate === entry.category);
-    return category !== undefined && (entry.detail === undefined || quotationPartDetails[category]?.some((detail) => detail === entry.detail));
+    const category = entry.category;
+    return isCategoryCode(category) && (entry.detail === undefined || quotationPartDetails[category]?.some((detail) => detail === entry.detail));
   });
 }
 

@@ -10,11 +10,12 @@ import {
   resolvePartClassification,
   type PartClassification,
   type PartClassifications,
-  type QuotationPartCategory,
+  categoryLabel, isBuiltinCategory,
+  type CategoryRule, type PartCategoryCode,
   type QuotationPartDetail,
 } from "@/lib/quotation-parts";
 import {
-  calculateCosts,
+  calculateCosts, normalizeCostReference,
   costSheetLayout,
   processStandardAddresses,
   quoteAmounts,
@@ -122,7 +123,7 @@ const overheadFields: [string, MessageKey][] = [
   ["S69", "quote.field.truckCost"],
   ["S70", "quote.field.palletsPerTruck"],
 ];
-const categories: MessageKey[] = [
+const costCategories: MessageKey[] = [
   "quote.field.laborCost",
   "quote.field.materialCost",
   "quote.field.purchaseCost",
@@ -139,7 +140,7 @@ export function QuotationCostEditor({
   standards,
   updateStandards,
   edits,
-  classifications,
+  classifications, rules, manageCategories,
   updateClassification,
   currency,
   exchange,
@@ -153,6 +154,8 @@ export function QuotationCostEditor({
   updateStandards: (standards: CostInputs) => void;
   edits: CostSheetEdits;
   classifications: PartClassifications;
+  rules: CategoryRule[];
+  manageCategories?: () => void;
   updateClassification: (column: string, value: PartClassification | null | undefined) => void;
   currency: string;
   exchange: string;
@@ -218,8 +221,11 @@ export function QuotationCostEditor({
   );
   const activeColumn = selectedColumn ?? usedColumns[0] ?? "C";
   const classificationFor = (column: string) =>
-    resolvePartClassification(classifications[column], readValue(column + "7"), readValue(column + "11"));
+    resolvePartClassification(classifications[column], readValue(column + "7"), readValue(column + "11"), rules);
   const classification = classificationFor(activeColumn);
+  const categories = new Set<PartCategoryCode>(quotationPartCategories);
+  for (const rule of rules) if (!isBuiltinCategory(rule.category)) categories.add(rule.category);
+  if (classification) categories.add(classification.category);
   const detailOptions = classification && quotationPartDetails[classification.category];
   const missingCategories = usedColumns.filter((column) => !classificationFor(column));
   const nextUnclassified = missingCategories.find((column) =>
@@ -529,19 +535,20 @@ export function QuotationCostEditor({
                     aria-label={tr("quote.partCategory")}
                     value={classification?.category ?? ""}
                     onChange={(event) => {
-                      const category = event.target.value as QuotationPartCategory | "";
+                      const category = event.target.value as PartCategoryCode | "";
                       updateClassification(activeColumn, category ? { category } : null);
                     }}
                   >
                     <option value="">{tr("quote.partUnclassified")}</option>
-                    {quotationPartCategories.map((category) => (
-                      <option key={category} value={category}>{tr(`quote.category.${category}`)}</option>
+                    {[...categories].map((category) => (
+                      <option key={category} value={category}>{categoryLabel(category, tr)}</option>
                     ))}
                   </select>
                   {classification && classifications[activeColumn] === undefined && (
                     <small>{tr("quote.autoClassified")}</small>
                   )}
                 </label>
+                {manageCategories && <button type="button" className={styles.textButton} onClick={manageCategories}>{tr("quote.manageCategories")}</button>}
                 {classifications[activeColumn] !== undefined && (
                   <button type="button" className={styles.textButton} onClick={() => updateClassification(activeColumn, undefined)}>
                     {tr("quote.restoreAutoCategory")}
@@ -681,6 +688,7 @@ export function QuotationCostEditor({
                 {tr("quote.costSource")}
                 <input
                   value={line.source}
+                  onBlur={() => update({ source: normalizeCostReference(line.source) })}
                   onChange={(event) => update({ source: event.target.value })}
                   placeholder="D69"
                 />
@@ -732,7 +740,7 @@ export function QuotationCostEditor({
           <div className={styles.settingsCard}>
             <h3>{tr("quote.costComposition")}</h3>
             <dl className={styles.costComposition}>
-              {categories.map((label, index) => (
+              {costCategories.map((label, index) => (
                 <div key={label}>
                   <dt>
                     {tr(label)}

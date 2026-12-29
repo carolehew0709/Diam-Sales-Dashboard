@@ -66,6 +66,7 @@ export const defaultFreightFees: FreightFee[] = [
 export const freightCargoFields = ["pieces", "dimensions", "grossKg", "volumeM3", "chargeableKg"] as const;
 
 export type FreightInquiry = {
+  version?: number;
   id: string;
   entityId: string;
   project: string;
@@ -138,10 +139,14 @@ export type FreightGuestQuote = {
   >;
   inquiry: Omit<
     FreightInquiry,
-    "entityId" | "feeIds" | "ddcServiceFee" | "riskSurcharge" | "createdAt"
+    "entityId" | "feeIds" | "ddcServiceFee" | "riskSurcharge" | "createdAt" | "version"
   >;
   returnNote: string;
 };
+
+export function freightLineLabel(standard: string, name: string) {
+  return name && name !== standard ? `${standard} · ${name}` : standard;
+}
 
 export function freightMinorUnits(amount: string): number | null {
   if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount)) return null;

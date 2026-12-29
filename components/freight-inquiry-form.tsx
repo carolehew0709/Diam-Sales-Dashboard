@@ -10,6 +10,8 @@ import {
   freightGroups,
   freightIncoterms,
   freightModes,
+  freightCargoFields,
+  type FreightInquiry,
   type FreightFee,
 } from "@/lib/freight-quote";
 import { useI18n } from "./i18n-provider";
@@ -59,23 +61,27 @@ export function FreightFeePicker({
 }
 
 export function FreightInquiryForm({
+  initial,
   entities,
   busy,
   onSave,
   onClose,
 }: {
+  initial?: FreightInquiry;
   entities: { id: string; code: string }[];
   busy: boolean;
   onSave: (input: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
   const { tr } = useI18n();
-  const [isFcl, setIsFcl] = useState(false);
-  const [fees, setFees] = useState(defaultFreightFees);
+  const [isFcl, setIsFcl] = useState(initial?.mode === "sea-fcl");
+  const [fees, setFees] = useState(initial?.feeIds ?? defaultFreightFees);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (!initial && !data.containerType && !freightCargoFields.some((key) => data[key]) &&
+        !window.confirm(tr("freight.checkEmptyCargo"))) return;
     onSave({
       ...data,
       feeIds: fees,
@@ -85,16 +91,20 @@ export function FreightInquiryForm({
   }
 
   return (
-    <form className={styles.stack} onSubmit={submit}>
+    <form className={styles.stack} onSubmit={submit} onKeyDown={(event) => {
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing)
+        event.preventDefault();
+    }}>
       <section className={styles.panel}>
         <div className={styles.panelHeader}>
           <div>
-            <h2>{tr("freight.newInquiry")}</h2>
+            <h2>{tr(initial ? "freight.editInquiry" : "freight.newInquiry")}</h2>
             <p>{tr("freight.newHint")}</p>
           </div>
           <button
             type="button"
             className={styles.iconButton}
+            disabled={busy}
             onClick={onClose}
             aria-label={tr("common.cancel")}
           >
@@ -104,23 +114,23 @@ export function FreightInquiryForm({
         <div className={styles.formGrid}>
           <label className={styles.field}>
             {tr("freight.project")}
-            <input name="project" required maxLength={100} />
+            <input name="project" defaultValue={initial?.project} required maxLength={100} />
           </label>
           <label className={styles.field}>
             {tr("common.customer")}
-            <input name="customer" required maxLength={120} />
+            <input name="customer" defaultValue={initial?.customer} required maxLength={120} />
           </label>
           <label className={styles.field}>
             {tr("freight.origin")}
-            <input name="origin" required maxLength={100} />
+            <input name="origin" defaultValue={initial?.origin} required maxLength={100} />
           </label>
           <label className={styles.field}>
             {tr("freight.destination")}
-            <input name="destination" required maxLength={100} />
+            <input name="destination" defaultValue={initial?.destination} required maxLength={100} />
           </label>
           <label className={styles.field}>
             {tr("freight.mode")}
-            <select name="mode" onChange={(event) => setIsFcl(event.target.value === "sea-fcl")}>
+            <select name="mode" defaultValue={initial?.mode} onChange={(event) => setIsFcl(event.target.value === "sea-fcl")}>
               {freightModes.map((id) => (
                 <option key={id} value={id}>
                   {tr(`freight.mode.${id}`)}
@@ -131,7 +141,7 @@ export function FreightInquiryForm({
           {isFcl && <>
             <label className={styles.field}>
               {tr("freight.containerType")}
-              <select name="containerType" required defaultValue="">
+              <select name="containerType" required defaultValue={initial?.container?.type ?? ""}>
                 <option value="" disabled>{tr("freight.chooseContainer")}</option>
                 {freightContainerTypes.map((type) => <option key={type}>{type}</option>)}
               </select>
@@ -139,12 +149,12 @@ export function FreightInquiryForm({
             <label className={styles.field}>
               {tr("freight.containerCount")}
               <input name="containerCount" required type="number" min="1" step="1"
-                max="9999999999" inputMode="numeric" defaultValue="1" />
+                max="9999999999" inputMode="numeric" defaultValue={initial?.container?.count ?? 1} />
             </label>
           </>}
           <label className={styles.field}>
             {tr("freight.incoterm")}
-            <select name="incoterm" defaultValue="DAP">
+            <select name="incoterm" defaultValue={initial?.incoterm ?? "DAP"}>
               {freightIncoterms.map((id) => (
                 <option key={id}>{id}</option>
               ))}
@@ -155,7 +165,7 @@ export function FreightInquiryForm({
             <select
               name="entityId"
               defaultValue={
-                entities.some((v) => v.id === "ddc") ? "ddc" : entities[0]?.id
+                initial?.entityId ?? (entities.some((v) => v.id === "ddc") ? "ddc" : entities[0]?.id)
               }
             >
               {entities.map((v) => (
@@ -167,7 +177,7 @@ export function FreightInquiryForm({
           </label>
           <label className={styles.field}>
             {tr("freight.currency")}
-            <select name="currency" defaultValue="USD">
+            <select name="currency" defaultValue={initial?.currency ?? "USD"}>
               {freightCurrencies.map((id) => (
                 <option key={id}>{id}</option>
               ))}
@@ -175,38 +185,38 @@ export function FreightInquiryForm({
           </label>
           <label className={styles.field}>
             {tr("freight.grossKg")}
-            <input name="grossKg" type="number" min="0" step="any" />
+            <input name="grossKg" defaultValue={initial?.grossKg} type="number" min="0" step="any" />
           </label>
           <label className={styles.field}>
             {tr("freight.volumeM3")}
-            <input name="volumeM3" type="number" min="0" step="any" />
+            <input name="volumeM3" defaultValue={initial?.volumeM3} type="number" min="0" step="any" />
           </label>
           <label className={styles.field}>
             {tr("freight.pieces")}
-            <input name="pieces" type="number" inputMode="numeric" min="1" max="9999999999" step="1" />
+            <input name="pieces" defaultValue={initial?.pieces} type="number" inputMode="numeric" min="1" max="9999999999" step="1" />
           </label>
           <label className={styles.field}>
             {tr("freight.chargeableKg")}
-            <input name="chargeableKg" type="number" inputMode="decimal" min="0" max="9999999999.999999" step="0.000001" />
+            <input name="chargeableKg" defaultValue={initial?.chargeableKg} type="number" inputMode="decimal" min="0" max="9999999999.999999" step="0.000001" />
           </label>
           <label className={styles.field} data-wide="true">
             {tr("freight.dimensions")}
-            <input name="dimensions" maxLength={200} placeholder={tr("freight.dimensionsHint")} />
+            <input name="dimensions" defaultValue={initial?.dimensions} maxLength={200} placeholder={tr("freight.dimensionsHint")} />
           </label>
           <label className={styles.field} data-wide="true">
             {tr("freight.deliveryAddress")}
-            <input name="deliveryAddress" maxLength={200} />
+            <input name="deliveryAddress" defaultValue={initial?.deliveryAddress} maxLength={200} />
           </label>
           <label className={styles.field}>
             {tr("freight.ddc")}
-            <select name="ddcServiceFee">
+            <select name="ddcServiceFee" defaultValue={initial?.ddcServiceFee ? "yes" : "no"}>
               <option value="no">{tr("freight.waived")}</option>
               <option value="yes">{tr("freight.ddcIncluded")}</option>
             </select>
           </label>
           <label className={styles.field}>
             {tr("freight.risk")}
-            <select name="riskSurcharge">
+            <select name="riskSurcharge" defaultValue={initial?.riskSurcharge ? "yes" : "no"}>
               <option value="no">{tr("freight.waived")}</option>
               <option value="yes">{tr("freight.riskIncluded")}</option>
             </select>
@@ -222,7 +232,7 @@ export function FreightInquiryForm({
         />
         <div className={styles.endActions}>
           <button className={styles.primary} disabled={busy || !fees.length}>
-            {tr("freight.create")}
+            {tr(initial ? "freight.saveInquiry" : "freight.create")}
             <ArrowRight size={16} />
           </button>
         </div>

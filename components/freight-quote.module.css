@@ -267,6 +267,17 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.jobHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.jobHeading > span {
+  font-size: .75rem;
+  color: var(--fq-muted);
+}
 .listItem small {
   display: flex;
   align-items: center;

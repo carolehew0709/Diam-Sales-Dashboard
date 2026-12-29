@@ -7,6 +7,7 @@ import {
   changeFreightInvitation,
   confirmedFreightQuote,
   createFreightInquiry,
+  updateFreightInquiry,
   freightGuestView,
   freightInvitationLink,
   freightSignIn,
@@ -307,7 +308,7 @@ test("review versions and both formal downloads use the final sum including zero
   const workbook = read(excel);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const cells = Object.keys(sheet).filter((key) => /^A\d+$/.test(key));
-  const expense = cells.find((key) => sheet[key].v === "=EVIDENCE");
+  const expense = cells.find((key) => sheet[key].v === "运费 · =EVIDENCE");
   assert.ok(expense);
   for (const label of ["件数", "尺寸（长 × 宽 × 高）", "计费重（kg）"])
     assert.ok(cells.some((key) => sheet[key].v === label));
@@ -368,4 +369,47 @@ test("quick retries reuse an inquiry and only empty identical copies collapse", 
   createFreightInquiry(state, staff, { ...inquiry, currency: "EUR" });
   data.inquiries.push({ ...inquiry, id: "older", createdAt: "2020-01-01T00:00:00Z" });
   assert.equal(listFreightQuotes(state, staff).inquiries.length, 4);
+});
+
+test("inquiry corrections preserve identity, require edit scope and stop at the first invitation", () => {
+  const { state, inquiry } = fixture();
+  const original = createFreightInquiry(state, staff, { ...inquiry, project: "Incomplete", dimensions: "" });
+  delete original.version; // legacy uninvited inquiry
+  const edit = { ...original, version: 1, pieces: "9", dimensions: "60 x 40 x 35 cm",
+    mode: "sea-fcl", containerType: "40HQ", containerCount: "2", feeIds: ["delivery"] };
+  const invite = { inquiryId: original.id, contact: "Example", feeIds: ["delivery"] };
+  assert.throws(() => updateFreightInquiry(state, { ...staff, permissions: { ddc: ["view"] } }, edit), { status: 403 });
+  assert.throws(() => updateFreightInquiry(state, staff, { ...edit, entityId: "ddi" }), { status: 403 });
+  assert.throws(() => updateFreightInquiry(state, staff, { ...edit, pieces: "-7" }), { status: 400 });
+  assert.throws(() => updateFreightInquiry(state, staff, { ...inquiry, id: original.id }), { status: 409 });
+  const saved = updateFreightInquiry(state, staff, edit);
+  assert.equal(saved.id, original.id);
+  assert.equal(saved.createdAt, original.createdAt);
+  assert.equal(saved.version, 2);
+  assert.equal(saved.pieces, "9");
+  assert.deepEqual(saved.container, { type: "40HQ", count: 2 });
+  assert.equal(state.freightQuotes!.inquiries.length, 2);
+  assert.equal(state.audit.at(-1)?.action, "freight.inquiryUpdated");
+  assert.throws(() => updateFreightInquiry(state, staff, edit), { status: 409 });
+  assert.throws(() => inviteFreightContact(state, staff, invite), { status: 409 });
+  const link = inviteFreightContact(state, staff, { ...invite, inquiryVersion: saved.version });
+  assert.throws(() => updateFreightInquiry(state, staff, { ...edit, version: 2, currency: "EUR" }),
+    { status: 409, message: "freight.inquiryLocked" });
+  const guest = freightGuestView(state, activeFreightInvite(state, hashInvite(link.code)));
+  assert.equal(guest.inquiry.currency, "USD");
+  assert.equal(guest.inquiry.pieces, "9");
+  assert.deepEqual(guest.assignment.feeIds, ["delivery"]);
+});
+
+test("localized fees remain visible beside supplier text in current and historical quotes", () => {
+  const { inquiry, a, lines } = fixture();
+  const revision = { number: 1, submittedAt: "2026-01-01", validUntil: "2026-02-01",
+    lines: [{ ...lines[0], name: "USD2000" }, { ...lines[1], name: "派送费" }],
+    review: { outcome: "confirmed" as const, at: "2026-01-01", actor: staff.id, note: "" } };
+  const zh = freightDocument(inquiry, revision, a.assignment.id, "zh-CN");
+  assert.deepEqual(zh.rows.map((row) => row.label), ["运费 · USD2000", "派送费"]);
+  assert.equal(zh.total, 200015);
+  const en = freightDocument(inquiry, revision, a.assignment.id, "en");
+  assert.match(en.rows[0].label, /[A-Za-z]+ · USD2000$/);
+  assert.equal(revision.lines[0].name, "USD2000");
 });

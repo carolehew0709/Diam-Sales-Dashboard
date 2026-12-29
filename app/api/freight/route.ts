@@ -3,6 +3,7 @@ import { storage, storageStatus } from "@/lib/storage";
 import {
   changeFreightInvitation,
   createFreightInquiry,
+  updateFreightInquiry,
   freightInput,
   freightInvitationLink,
   inviteFreightContact,
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
     }
     return storage.transaction((state) => {
       switch (input.action) {
+        case "updateInquiry":
+          return { inquiry: updateFreightInquiry(state, user, input) };
         case "create": {
           const count = state.freightQuotes?.inquiries.length ?? 0;
           const inquiry = createFreightInquiry(state, user, input);

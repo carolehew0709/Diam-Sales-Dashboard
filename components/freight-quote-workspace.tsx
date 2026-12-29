@@ -15,6 +15,7 @@ import {
   Copy,
   Download,
   FilePlus2,
+  Pencil,
   Link2,
   RefreshCw,
   Search,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   freightCargoFields,
+  freightLineLabel,
   freightModeLabel,
   freightFeeCheck,
   freightMinorUnits,
@@ -60,7 +62,8 @@ export default function FreightQuoteWorkspace() {
   const [data, setData] = useState<StaffData>();
   const [selectedId, setSelectedId] = useState("");
   const [assignmentId, setAssignmentId] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState<"create" | FreightInquiry>();
+  const editing = form === "create" ? undefined : form;
   const [inviting, setInviting] = useState(false);
   const [invitation, setInvitation] = useState<{
     link: string;
@@ -79,6 +82,12 @@ export default function FreightQuoteWorkspace() {
       data?.assignments.filter((item) => item.inquiryId === selected?.id) ?? [],
     [data, selected?.id],
   );
+  const inviteCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { inquiryId } of data?.assignments ?? [])
+      counts.set(inquiryId, (counts.get(inquiryId) ?? 0) + 1);
+    return counts;
+  }, [data]);
   const viewed =
     assignments.find((item) => item.id === assignmentId) ??
     assignments.find((item) => item.status === "submitted") ??
@@ -142,8 +151,8 @@ export default function FreightQuoteWorkspace() {
         );
         setSelectedId(created.id);
         setSearch("");
-        setCreating(false);
-        setNotice(result.reused ? "freight.inquiryReused" : "freight.inquiryCreated");
+        setForm(undefined);
+        setNotice(input.action === "updateInquiry" ? "freight.inquiryUpdated" : result.reused ? "freight.inquiryReused" : "freight.inquiryCreated");
       }
       if (result.assignment) {
         const next = result.assignment;
@@ -194,6 +203,8 @@ export default function FreightQuoteWorkspace() {
     try {
       setInvitation(undefined);
       setData(await freightRequest<StaffData>("/api/freight"));
+      if (editing) setForm(undefined);
+      setInviting(false);
     } catch (reason) {
       setError(freightError(reason));
     } finally {
@@ -234,7 +245,7 @@ export default function FreightQuoteWorkspace() {
     if(matchMedia("(max-width:900px)").matches)requestAnimationFrame(()=>document.getElementById("ux-inquiry")?.scrollIntoView());
     setSelectedId(id);
     setAssignmentId("");
-    setCreating(false);
+    setForm(undefined);
     setInviting(false);
     setInvitation(undefined);
     setNotice("");
@@ -282,7 +293,9 @@ export default function FreightQuoteWorkspace() {
               className={styles.primary}
               disabled={busy}
               onClick={() => {
-                setCreating(true);
+                setForm("create");
+                setNotice("");
+                setError("");
                 setInviting(false);
                 setInvitation(undefined);
               }}
@@ -302,11 +315,16 @@ export default function FreightQuoteWorkspace() {
                   type="button"
                   className={styles.listItem}
                   key={item.id}
-                  aria-pressed={!creating && item.id === selected?.id}
+                  aria-pressed={form !== "create" && item.id === selected?.id}
                   disabled={busy}
                   onClick={() => selectInquiry(item.id)}
                 >
-                  <strong>{item.project}</strong>
+                  <span className={styles.jobHeading}>
+                    <strong>{item.project}</strong>
+                    <span>{inviteCounts.has(item.id)
+                      ? tr("freight.inviteCount", { count: inviteCounts.get(item.id)! })
+                      : tr("freight.noInvite")}</span>
+                  </span>
                   <small>
                     {item.origin} <ArrowRight size={12} aria-hidden="true" />{" "}
                     {item.destination}
@@ -325,7 +343,7 @@ export default function FreightQuoteWorkspace() {
           {error && (
             <p className={styles.error} role="alert">
               {message(error)}{" "}
-              {error === "freight.versionConflict" && (
+              {(error === "freight.versionConflict" || error === "freight.inquiryLocked") && (
                 <button
                   className={styles.secondary}
                   type="button"
@@ -341,12 +359,16 @@ export default function FreightQuoteWorkspace() {
               {message(notice)}
             </p>
           )}
-          {creating && data ? (
+          {form && data ? (
             <FreightInquiryForm
+              key={editing?.id ?? "create"}
+              initial={editing}
               entities={data.editableEntities}
               busy={busy}
-              onSave={(input) => void run({ action: "create", ...input })}
-              onClose={() => setCreating(false)}
+              onSave={(input) => void run(editing
+                ? { ...input, action: "updateInquiry", id: editing.id, version: editing.version ?? 1 }
+                : { ...input, action: "create" })}
+              onClose={() => { setForm(undefined); setError(""); }}
             />
           ) : selected && data ? (
             <>
@@ -363,17 +385,31 @@ export default function FreightQuoteWorkspace() {
                       {selected.destination}
                     </p>
                   </div>
-                  {editable && data.guestEnabled && (
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      disabled={busy}
-                      onClick={() => setInviting(!inviting)}
-                    >
-                      <Send size={16} />
-                      {tr("freight.invite")}
-                    </button>
-                  )}
+                  <div className={styles.actions}>
+                    {editable && !assignments.length && (
+                      <button type="button" className={styles.secondary} disabled={busy}
+                        onClick={() => {
+                          setForm(selected);
+                          setInviting(false);
+                          setError("");
+                          setNotice("");
+                        }}>
+                        <Pencil size={16} />
+                        {tr("freight.editInquiry")}
+                      </button>
+                    )}
+                    {editable && data.guestEnabled && (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => setInviting(!inviting)}
+                      >
+                        <Send size={16} />
+                        {tr("freight.invite")}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <dl className={styles.facts}>
                   <div>
@@ -433,6 +469,7 @@ export default function FreightQuoteWorkspace() {
                     void run({
                       action: "invite",
                       inquiryId: selected.id,
+                      inquiryVersion: selected.version ?? 1,
                       contact,
                       feeIds,
                     })
@@ -596,7 +633,7 @@ export default function FreightQuoteWorkspace() {
                         <li key={line.feeId}>
                           <span>
                             <strong>
-                              {line.name || tr(`freight.fee.${line.feeId}`)}
+                              {freightLineLabel(tr(`freight.fee.${line.feeId}`), line.name)}
                             </strong>
                             {line.note && <small>{line.note}</small>}
                           </span>
@@ -648,8 +685,7 @@ export default function FreightQuoteWorkspace() {
                               .map((line) => (
                                 <li key={line.feeId}>
                                   <span>
-                                    {line.name ||
-                                      tr(`freight.fee.${line.feeId}`)}
+                                    {freightLineLabel(tr(`freight.fee.${line.feeId}`), line.name)}
                                   </span>
                                   <b>
                                     {freightMoney(

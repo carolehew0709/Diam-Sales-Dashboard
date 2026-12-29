@@ -4,6 +4,7 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
   freightCargoFields,
+  freightLineLabel,
   freightModeLabel,
   freightMinorUnits,
   freightMoney,
@@ -27,7 +28,7 @@ export function freightDocument(
       ? []
       : [
           {
-            label: line.name || translate(locale, `freight.fee.${line.feeId}`),
+            label: freightLineLabel(translate(locale, `freight.fee.${line.feeId}`), line.name),
             cents,
             note: line.note,
           },

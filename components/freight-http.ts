@@ -27,7 +27,7 @@ export async function freightRequest<T>(
       ? "entry"
       : url.startsWith("/api/logistics-statistics")
         ? "record"
-        : action === "create"
+        : action === "create" || action === "updateInquiry"
           ? "inquiry"
           : "assignment";
   try {

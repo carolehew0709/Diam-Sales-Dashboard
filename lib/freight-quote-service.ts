@@ -183,8 +183,7 @@ export function listFreightQuotes(state: Store, user: User) {
   };
 }
 
-export function createFreightInquiry(
-  state: Store,
+function inquiryFields(
   user: User,
   input: Record<string, unknown>,
 ) {
@@ -203,8 +202,7 @@ export function createFreightInquiry(
   const type = field(input.containerType ?? "", 8);
   if (mode === "sea-fcl" ? !/^[1-9]\d{0,9}$/.test(count) || !type : !!(type || count))
     throw new ApiError(400, "freight.invalidContainer");
-  const inquiry: FreightInquiry = {
-    id: randomUUID(),
+  return {
     entityId,
     project: field(input.project, 100, true),
     customer: field(input.customer, 120, true),
@@ -225,6 +223,35 @@ export function createFreightInquiry(
     ddcServiceFee: input.ddcServiceFee,
     riskSurcharge: input.riskSurcharge,
     feeIds: selectedFees(input.feeIds, freightFeeIds),
+  };
+}
+
+export function updateFreightInquiry(state: Store, user: User, input: Record<string, unknown>) {
+  const data = freightState(state);
+  const current = findInquiry(data, input.id);
+  scopedEntity(user, current.entityId, true);
+  if (data.assignments.some((item) => item.inquiryId === current.id))
+    throw new ApiError(409, "freight.inquiryLocked");
+  const version = current.version ?? 1;
+  if (input.version !== version) throw new ApiError(409, "freight.versionConflict");
+  const updated: FreightInquiry = {
+    ...inquiryFields(user, input),
+    id: current.id,
+    createdAt: current.createdAt,
+    version: version + 1,
+  };
+  if (data.inquiries.some((other) => other.id !== current.id && recentMatch(updated, other)))
+    throw new ApiError(409, "freight.identicalInquiry");
+  data.inquiries[data.inquiries.indexOf(current)] = updated;
+  audit(state, user.id, "freight.inquiryUpdated", current.id);
+  return updated;
+}
+
+export function createFreightInquiry(state: Store, user: User, input: Record<string, unknown>) {
+  const inquiry: FreightInquiry = {
+    ...inquiryFields(user, input),
+    id: randomUUID(),
+    version: 1,
     createdAt: new Date().toISOString(),
   };
   const data = writeState(state);
@@ -247,6 +274,8 @@ export function inviteFreightContact(
   const inquiry = findInquiry(data, input.inquiryId);
   scopedEntity(user, inquiry.entityId, true);
   if (!freightGuestEnabled()) throw new ApiError(403, "freight.guestDisabled");
+  if ((input.inquiryVersion ?? 1) !== (inquiry.version ?? 1))
+    throw new ApiError(409, "freight.versionConflict");
   const contact = field(input.contact, 100, true);
   const feeIds = selectedFees(input.feeIds, inquiry.feeIds);
   const code = randomBytes(32).toString("base64url");

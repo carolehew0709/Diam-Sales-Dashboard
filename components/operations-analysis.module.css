@@ -173,30 +173,43 @@
   opacity: 0.6;
 }
 
-.pair {
+.comparison {
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
 }
-.pair table {
-  table-layout: fixed;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-width: 490px;
+.comparison h3 {
+  margin: 0;
 }
-.pair :is(th, td) {
-  padding: 10px 5px;
-}
-.pair :is(th, td):first-child {
-  width: 26%;
-}
-.pair th {
-  height: 54px;
-}
-.pair .scroll {
+.comparison .scroll {
   max-height: 480px;
 }
-.pair thead,
+.pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pager button {
+  font-size: 21px;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+}
+.pager button:hover:not(:disabled) {
+  background: #f6f4ed;
+}
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.comparison thead,
 .brandDialog thead {
   position: sticky;
   top: 0;
@@ -226,9 +239,4 @@
 }
 .brandDialog .scroll {
   max-height: 60vh;
-}
-@media (max-width: 1160px) {
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

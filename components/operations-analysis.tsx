@@ -4,6 +4,7 @@ import {
   operationsThousands,
 } from "@/lib/operations-analysis";
 import { useState, useEffect, type ReactNode } from "react";
+import { OperationsComparison } from "./operations-comparison";
 import { OperationsCharts } from "./operations-charts";
 import {
   periodShare,
@@ -375,7 +376,7 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   )}
                 </details>
               )}
-              <div className={freight ? undefined : css.pair}>
+              {freight ? (
                 <article>
                   <h3>{label("compare")}</h3>
                   <p>
@@ -385,14 +386,30 @@ export function OperationsAnalysis({ section }: { section: Section }) {
                   </p>
                   {ranked(tr("team.label"), current.teams, s)}
                 </article>
-                {!freight && (
-                  <article>
-                    <h3>{label("brand")}</h3>
-                    <p>{currency}</p>
-                    {ranked(label("brand"), current.brands, s)}
-                  </article>
-                )}
-              </div>
+              ) : (
+                [false, true].map((brand) => (
+                  <OperationsComparison
+                    key={[brand, selected, d.selectedTeam].join("/")}
+                    brand={brand}
+                    stock={stock}
+                    current={current}
+                    unit={currency}
+                    translate={translate}
+                    context={[
+                      title,
+                      d.year + "-" + String(selected).padStart(2, "0"),
+                      d.selectedTeam ? translate(d.selectedTeam) : label("all"),
+                    ].join(" · ")}
+                    source={d.file + " · " + d.sheet}
+                  >
+                    {ranked(
+                      brand ? label("brand") : tr("team.label"),
+                      brand ? current.brands : current.teams,
+                      s,
+                    )}
+                  </OperationsComparison>
+                ))
+              )}
               {freight && (
                 <details open>
                   <summary>{label("matrix")}</summary>

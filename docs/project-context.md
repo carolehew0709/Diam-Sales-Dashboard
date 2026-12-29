@@ -362,3 +362,7 @@ Recent module links are scoped to the signed-in user and browser tab, rechecking
 The existing authorized workflow response is unchanged by default. With `view=workflow&summary=1`, the overview uses dictionary-encoded records without optional document detail, preserving order, full precision and missing amounts. Expanding the document register requests the same scoped workflow with `register=shipments|invoices`, overview version, entity and reporting cutoff. Filters precede totals and grouping, then pagination (20 groups). An outdated version requires reloading. AR visibility, original files, approved budgets and import publication are unchanged.
 
 Transit and stock comparisons show synchronized amount and aging charts by team, then by brand. Page both charts in descending amount order, ten rows at a time. Amount shares use the complete filtered balance. Aging uses each row's own balance, with the longer threshold nested inside the shorter one. Chart downloads cover the visible page. Expand the table for all rows and stock MoM.
+
+### Engineering project reporting
+
+The [Engineering reporting contract](engineering-dashboard.md) covers Team-scoped project numbers, clickable ongoing and overdue shares, daily status categories, three-character brand mappings and the Sales key-project view. ELC Team is reviewed as one multi-file source. Store engineering has its own data grant. The private batch analyzer stages review records only. Each Team requires its own explicit publication.

@@ -111,14 +111,14 @@
 
 .summaryGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-block: 16px;
 }
 
 .stat {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   align-items: start;
   gap: 6px;
   padding: clamp(10px, 1.5vw, 20px);
@@ -136,26 +136,78 @@
   line-height: 1.1;
 }
 
-.stat > span,
-.stat > small {
-  font-size: 0.86rem;
+.stat button, .workloadToggle {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.stat > button {
+  display: grid;
+  gap: 5px;
+}
+
+.stat > button > span, .unit, .breakdown button {
   color: var(--muted);
+  font-size: 0.83rem;
 }
 
-.stat > small {
-  font-size: 0.7rem;
+.unit {
+  margin-inline-start: 8px;
+  font-weight: 400;
 }
 
-.stat[data-timing="overdue"] strong,
-.stat[data-timing="today"] strong {
-  color: #9e563f;
+.breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding-top: 9px;
+  margin-top: 5px;
+  border-top: 1px solid var(--border);
 }
 
-.stat[data-timing="atRisk"] strong {
+.breakdown b {
+  color: var(--ink);
+  padding-inline-start: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat button:hover, .stat button:hover b, .workloadToggle:hover {
   color: var(--gold-strong);
 }
 
-button.stat,
+.workloadToggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-weight: 600;
+  background: var(--panel);
+}
+
+.workloadToggle[aria-expanded="true"] {
+  margin-bottom: 10px;
+}
+
+.workloadToggle span {
+  font-size: 1.25rem;
+}
+
+.management .scrollTable {
+  margin-top: 15px;
+}
+
+.stat[data-timing="overdue"] strong {
+  color: #9e563f;
+}
+
 .textButton {
   cursor: pointer;
 }
@@ -288,7 +340,6 @@ button.stat,
   min-height: 0;
 }
 
-button.stat:hover,
 .table tr:hover {
   background: var(--panel-soft);
 }
@@ -457,7 +508,7 @@ button.stat:hover,
 
 @media (max-width: 720px) {
   .summaryGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .toolbar {
     position: relative;

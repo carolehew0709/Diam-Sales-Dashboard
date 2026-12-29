@@ -17,6 +17,8 @@ import { readEngineeringUpload } from "@/lib/engineering-upload-request";
 import { engineeringUploadHeaders, engineeringWorkbookMaxBytes } from "@/lib/engineering-upload";
 import { maxInflatedBytes } from "@/lib/engineering-zip";
 import { parseEngineeringWorkbook } from "@/lib/engineering-workbook";
+import { reuseProjectReferences } from "@/lib/engineering-references";
+import { readReport } from "@/lib/report-reader";
 import { saveEngineeringPhotos } from "@/lib/engineering-photo-storage";
 import { storageStatus } from "@/lib/storage";
 import { parseDdcAging } from "@/lib/ddc-aging-parser";
@@ -36,6 +38,9 @@ async function engineeringUpload(request: Request, user: User) {
   });
   const blocking = source.findings.find((finding) => finding.severity === "error");
   if (blocking) throw new ApiError(400, blocking.code ? `validation.${blocking.code}` : blocking.message);
+  const current = await readReport("engineering", user, team);
+  const previous = current.engineeringSnapshots?.find(item => item.teamId === team);
+  await reuseProjectReferences(source.snapshot, previous?.references);
   const originalBytes = Number(request.headers.get(engineeringUploadHeaders.originalBytes));
   if (Number.isInteger(originalBytes) && originalBytes > engineeringWorkbookMaxBytes && originalBytes <= maxInflatedBytes) {
     source.findings.push({

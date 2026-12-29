@@ -131,7 +131,7 @@ test("engineering scope is separate from module, Sales scope and global administ
   assert.equal(canPublishEngineeringTeam(editor, "d3"), false);
   assert.equal(canPublishEngineeringTeam(supervisor, "d3"), true);
   assert.equal(canPublishEngineeringTeam(supervisor, "fr"), false);
-  assert.equal(engineeringTeamIds.length, 7);
+  assert.equal(engineeringTeamIds.length, 9);
   assert.ok(
     engineeringTeamIds.every((id) => canPublishEngineeringTeam(admin, id)),
   );

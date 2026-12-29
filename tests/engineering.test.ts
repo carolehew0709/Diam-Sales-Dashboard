@@ -6,6 +6,11 @@ import {
   engineeringEngineer,
   engineeringFilterQuery,
   engineeringItems,
+  engineeringProjects,
+  engineeringProjectTotals,
+  ongoingBrands,
+  brandShares,
+  summaryStatuses,
   engineeringSourcePeriods,
   filterEngineeringItems,
   isEngineeringDate,
@@ -223,5 +228,119 @@ test("visible source-grain comparisons and drilled lists preserve repeated rows"
       to: "2026-11-27",
     }).map(({ row }) => row.id),
     ["row-5"],
+  );
+});
+
+test("portfolio groups within Team, uses earliest open date and drills to every contributing source row", () => {
+  const snapshot: EngineeringSnapshot = {
+    id: "example",
+    teamId: "elc",
+    reportDate: asOf,
+    calculatedDate: null,
+    fileName: "example.xlsx",
+    sheet: "Main",
+    fingerprint: "v1",
+    rows: [
+      row({ projectNumber: "ABC001", stage: "已完成" }),
+      row({ projectNumber: " abc001 ", milestoneDate: "2026-12-01" }),
+      row({
+        projectNumber: "ABC001",
+        milestoneDate: "2026-11-10",
+        brand: { en: "One", zh: "一" },
+      }),
+      row({ projectNumber: "ABC002", stage: "已完成" }),
+      row({ projectNumber: "ABC003", stage: "取消" }),
+      row({ projectNumber: "ABC004", stage: "暂停" }),
+      row({ projectNumber: "ABC005", archiveUnconfirmed: true }),
+      row({ projectNumber: "****" }),
+    ],
+  };
+  const items = engineeringItems(
+    [
+      snapshot,
+      {
+        ...snapshot,
+        teamId: "store",
+        rows: [row({ projectNumber: "ABC001", keyProjectRows: [4, 8] })],
+      },
+    ],
+    asOf,
+  );
+  const scope = filterEngineeringItems(items, { view: "team" });
+  const projects = engineeringProjects(scope);
+  assert.deepEqual(engineeringProjectTotals(projects), {
+    all: 5,
+    completed: 1,
+    ongoing: 2,
+    inactive: 2,
+    overdue: 1,
+    today: 0,
+    atRisk: 0,
+  });
+  assert.equal(filterEngineeringItems(items, { view: "key" }).length, 1);
+  assert.equal(
+    filterEngineeringItems(items, {
+      view: "team",
+      metric: { by: "sourceReview", value: "review" },
+    }).length,
+    2,
+  );
+  assert.equal(
+    filterEngineeringItems(items, {
+      view: "team",
+      metric: { by: "portfolio", value: "overdue" },
+    }).length,
+    3,
+  );
+  for (const value of summaryStatuses) {
+    const list = filterEngineeringItems(items, {
+      view: "team",
+      metric: { by: "summaryStatus", value },
+    });
+    assert.equal(
+      engineeringProjects(list).length,
+      projects.filter((p) => p.summaryStatus === value).length,
+    );
+  }
+  for (const { name, count } of brandShares(ongoingBrands(projects))) {
+    const query = engineeringFilterQuery({
+      view: "team",
+      metric: { by: "brand", value: name },
+    });
+    assert.equal(
+      engineeringProjects(
+        filterEngineeringItems(items, parseEngineeringFilters(query)!),
+      ).length,
+      count,
+    );
+  }
+});
+
+test("other brands uses the same ranking for project counts and list, separate from unmapped", () => {
+  const source: EngineeringSnapshot = {
+    id: "one",
+    teamId: "d3",
+    reportDate: asOf,
+    calculatedDate: null,
+    fileName: "one.xlsx",
+    sheet: "Main",
+    fingerprint: "test",
+    rows: Array.from({ length: 12 }, (_, i) =>
+      row({
+        projectNumber: "X" + i,
+        brand: i ? { en: "brand" + i, zh: String(i) } : undefined,
+      }),
+    ),
+  };
+  const items = engineeringItems([source], asOf);
+  const bars = brandShares(ongoingBrands(engineeringProjects(items)));
+  assert.equal(bars.find((b) => b.name === "*")?.count, 4);
+  assert.equal(bars.find((b) => b.name === "")?.count, 1);
+  assert.equal(
+    filterEngineeringItems(items, {
+      view: "team",
+      metric: { by: "brand", value: "*" },
+    }).length,
+    4,
   );
 });

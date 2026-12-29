@@ -1,5 +1,7 @@
 export const engineeringTeams = {
   d3: "D3",
+  elc: "ELC Team",
+  store: "整店工程",
   "el-tr-wade": "EL-TR-Wade",
   fenty: "FENTY",
   fr: "FR",
@@ -22,6 +24,11 @@ export type EngineeringRow = {
   id: string;
   sourceRow: number;
   sourceSheet?: string;
+  sourceFile?: string;
+  brand?: { en: string; zh: string };
+  keyProjectRows?: number[];
+  // A mixed closed/paused archive cannot establish an active or completed project.
+  archiveUnconfirmed?: boolean;
   archiveId?: string;
   projectNumber: string | null;
   parentProjectNumber: string | null;
@@ -47,6 +54,8 @@ export type EngineeringRow = {
   review: string[];
 };
 
+export type EngineeringSource = { fileName: string; fingerprint: string };
+
 export type EngineeringSnapshot = {
   id: string;
   teamId: EngineeringTeamId;
@@ -57,6 +66,8 @@ export type EngineeringSnapshot = {
   fingerprint: string;
   rows: EngineeringRow[];
   publishedAt?: string;
+  sources?: EngineeringSource[];
+  references?: { brands: EngineeringSource; keyProjects: EngineeringSource };
 };
 
 // The management summary covers all authorized Teams, even during a drilldown.
@@ -213,10 +224,21 @@ export function engineeringCountdown(
   };
 }
 
-export const engineeringViews = ["team", "engineer", "completed"] as const;
+export const engineeringViews = [
+  "team",
+  "engineer",
+  "key",
+  "completed",
+] as const;
 export type EngineeringView = (typeof engineeringViews)[number];
 export type EngineeringMetric = {
   by:
+    | "sourceReview"
+    | "ongoingTeam"
+    | "overdueTeam"
+    | "portfolio"
+    | "brand"
+    | "summaryStatus"
     | "timing"
     | "status"
     | "bucket"
@@ -263,8 +285,43 @@ export function engineeringItems(
 export function filterEngineeringItems(
   items: EngineeringItem[],
   filters: EngineeringFilters,
-) {
+): EngineeringItem[] {
+  const metric = filters.metric;
+  if (
+    metric &&
+    (metric.by === "portfolio" ||
+      metric.by === "brand" ||
+      metric.by === "summaryStatus")
+  ) {
+    const scope = filterEngineeringItems(items, {
+      ...filters,
+      metric: undefined,
+    });
+    const projects = engineeringProjects(scope);
+    if (metric.by === "brand" && metric.value === "*") {
+      const top = new Set(
+        ongoingBrands(projects)
+          .filter((b) => b.name)
+          .slice(0, 7)
+          .map((b) => b.name),
+      );
+      return projects
+        .filter(
+          (p) => p.lifecycle === "ongoing" && p.brand && !top.has(p.brand),
+        )
+        .flatMap((p) => p.members);
+    }
+    return projects
+      .filter((project) => matchesProject(project, metric))
+      .flatMap((project) => project.members);
+  }
   return items.filter(({ snapshot, row, countdown }) => {
+    const reviewOnly =
+      row.archiveUnconfirmed ||
+      (row.projectNumber && !projectCode(row.projectNumber));
+    if (Boolean(reviewOnly) !== (filters.metric?.by === "sourceReview"))
+      return false;
+    if (filters.view === "key" && !row.keyProjectRows?.length) return false;
     if (filters.team && filters.team !== snapshot.teamId) return false;
     if (filters.view === "completed") {
       if (!isEngineeringComplete(row)) return false;
@@ -288,7 +345,7 @@ export function filterEngineeringItems(
     ) {
       return false;
     }
-    if (!filters.metric) return true;
+    if (!filters.metric || filters.metric.by === "sourceReview") return true;
     const { by, value } = filters.metric;
     if (
       by === "engineer" ||
@@ -302,7 +359,10 @@ export function filterEngineeringItems(
       );
     }
     if (by === "stage") return engineeringStage(row.stage) === value;
-    return countdown[by] === value;
+    return (
+      (by === "timing" || by === "bucket" || by === "status") &&
+      countdown[by] === value
+    );
   });
 }
 
@@ -342,6 +402,10 @@ export function parseEngineeringFilters(
   let metric: EngineeringMetric | undefined;
   if (value !== null) {
     if (
+      by !== "sourceReview" &&
+      by !== "portfolio" &&
+      by !== "brand" &&
+      by !== "summaryStatus" &&
       by !== "timing" &&
       by !== "status" &&
       by !== "bucket" &&
@@ -362,4 +426,121 @@ export function parseEngineeringFilters(
     undated: query.get("undated") === "1",
     metric,
   };
+}
+
+export const summaryStatuses = [
+  "normal",
+  "atRisk",
+  "overdue",
+  "pending",
+  "paused",
+  "other",
+  "completed",
+] as const;
+
+export function projectCode(value: string | null) {
+  const code = value?.normalize("NFKC").trim().toUpperCase() ?? "";
+  return /^(?:X{3,}|\*+)$/.test(code) ? "" : code;
+}
+
+function earlierMilestone(first: EngineeringItem, second: EngineeringItem) {
+  if (first.countdown.days !== null && second.countdown.days !== null)
+    return second.countdown.days < first.countdown.days ? second : first;
+  return engineeringTiming.indexOf(second.countdown.timing) <
+    engineeringTiming.indexOf(first.countdown.timing)
+    ? second
+    : first;
+}
+
+export function engineeringProjects(items: EngineeringItem[]) {
+  const groups = new Map<string, EngineeringItem[]>();
+  for (const item of items) {
+    const code = projectCode(item.row.projectNumber);
+    if (!code || item.row.archiveUnconfirmed) continue;
+    const key = item.snapshot.teamId + ":" + code;
+    const members = groups.get(key) ?? [];
+    members.push(item);
+    groups.set(key, members);
+  }
+  return Array.from(groups, ([key, members]) => {
+    // Earliest live milestone wins. An undated open task outranks any closed task.
+    const lead = members.reduce(earlierMilestone);
+    const { status, timing } = lead.countdown;
+    const lifecycle =
+      status === "completed"
+        ? "completed"
+        : status === "paused" || status === "cancelled"
+          ? "inactive"
+          : "ongoing";
+    const summaryStatus = status === "cancelled" ? "other" : status;
+    return {
+      key,
+      lead,
+      members,
+      lifecycle,
+      summaryStatus,
+      timing,
+      brand: lead.row.brand?.en ?? "",
+    };
+  });
+}
+
+export type EngineeringProject = ReturnType<typeof engineeringProjects>[number];
+
+function matchesProject(
+  project: EngineeringProject,
+  { by, value }: EngineeringMetric,
+) {
+  if (by === "brand")
+    return project.lifecycle === "ongoing" && project.brand === value;
+  if (by === "summaryStatus") return project.summaryStatus === value;
+  return (
+    value === "all" ||
+    project.lifecycle === value ||
+    project.timing === value ||
+    project.summaryStatus === value
+  );
+}
+
+export function engineeringProjectTotals(projects: EngineeringProject[]) {
+  return {
+    all: projects.length,
+    ongoing: projects.filter((p) => p.lifecycle === "ongoing").length,
+    completed: projects.filter((p) => p.lifecycle === "completed").length,
+    inactive: projects.filter((p) => p.lifecycle === "inactive").length,
+    overdue: projects.filter((p) => p.timing === "overdue").length,
+    today: projects.filter((p) => p.timing === "today").length,
+    atRisk: projects.filter((p) => p.summaryStatus === "atRisk").length,
+  };
+}
+
+export function ongoingBrands(projects: EngineeringProject[]) {
+  const groups = new Map<string, { name: string; zh: string; count: number }>();
+  for (const project of projects) {
+    if (project.lifecycle !== "ongoing") continue;
+    const name = project.brand;
+    const entry = groups.get(name) ?? {
+      name,
+      zh: project.lead.row.brand?.zh ?? name,
+      count: 0,
+    };
+    entry.count++;
+    groups.set(name, entry);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+}
+
+export function brandShares(brands: ReturnType<typeof ongoingBrands>) {
+  const named = brands.filter((b) => b.name);
+  const entries = named.slice(0, 7);
+  if (named.length > 7)
+    entries.push({
+      name: "*",
+      zh: "*",
+      count: named.slice(7).reduce((n, b) => n + b.count, 0),
+    });
+  return entries.concat(brands.filter((b) => !b.name));
 }

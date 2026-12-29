@@ -20,7 +20,11 @@ import {
 import Link from "next/link";
 import { useI18n } from "./i18n-provider";
 import { ExportAccess } from "./export-access";
-import { EngineeringChartSet, type EngineeringBar } from "./engineering-charts";
+import {
+  EngineeringChartSet,
+  EngineeringShares,
+  type EngineeringBar,
+} from "./engineering-charts";
 import {
   engineeringPhotoUrl,
   ProjectRow,
@@ -32,13 +36,16 @@ import listStyles from "./engineering-list.module.css";
 import type { MessageKey } from "@/lib/i18n";
 import { pagePath } from "@/lib/routes";
 import {
-  engineeringBuckets,
+  engineeringProjects,
+  engineeringProjectTotals,
+  summaryStatuses,
+  ongoingBrands,
+  brandShares,
   engineeringEngineer,
   engineeringFilterQuery,
   engineeringItems,
   engineeringSourcePeriods,
   engineeringStage,
-  engineeringStatuses,
   engineeringTeams,
   engineeringTiming,
   engineeringTimezone,
@@ -74,9 +81,15 @@ export function EngineeringApp() {
   const [dashboard, setDashboard] = useState<Dashboard>();
   const [failed, setFailed] = useState(false);
   const [filters, setFilters] = useState<EngineeringFilters>(defaultFilters);
-  const [pageSize,setPageSize]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:720px)").matches?5:25);
+  const [pageSize, setPageSize] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width:720px)").matches
+      ? 5
+      : 25,
+  );
   const [page, setPage] = useState(1);
-  const [comparisonOpen, setComparisonOpen] = useState(true);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [workloadOpen, setWorkloadOpen] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [openPhoto, setOpenPhoto] = useState<EngineeringOpenPhoto>();
   const list = useRef<HTMLElement>(null);
@@ -184,11 +197,40 @@ export function EngineeringApp() {
     () => filterEngineeringItems(items, defaultFilters),
     [items],
   );
-  const scope = filterEngineeringItems(items, {
-    ...filters,
-    metric: undefined,
+  const scope = useMemo(
+    () => filterEngineeringItems(items, { ...filters, metric: undefined }),
+    [items, filters],
+  );
+  const allProjects = useMemo(() => engineeringProjects(primary), [primary]);
+  const totals = useMemo(
+    () => engineeringProjectTotals(allProjects),
+    [allProjects],
+  );
+  const comparison = teams.map((teamId) => ({
+    teamId,
+    ...engineeringProjectTotals(
+      allProjects.filter((p) => p.lead.snapshot.teamId === teamId),
+    ),
+  }));
+  const projects = useMemo(() => engineeringProjects(scope), [scope]);
+  const brands = useMemo(() => ongoingBrands(projects), [projects]);
+  const sourceReview = filterEngineeringItems(items, {
+    view: "team",
+    team: filters.team,
+    metric: { by: "sourceReview", value: "review" },
   });
-  const filtered = filterEngineeringItems(items, filters);
+  const rows = filters.metric ? filterEngineeringItems(items, filters) : scope;
+  const groupList =
+    filters.view !== "completed" &&
+    (!filters.metric ||
+      ["portfolio", "brand", "summaryStatus"].includes(filters.metric.by));
+  const listProjects = groupList
+    ? rows === scope
+      ? projects
+      : engineeringProjects(rows)
+    : [];
+  const members = new Map(listProjects.map((p) => [p.lead.row.id, p.members]));
+  const filtered = groupList ? listProjects.map((p) => p.lead) : rows;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice(
@@ -196,8 +238,11 @@ export function EngineeringApp() {
     currentPage * pageSize,
   );
   const teamRows =
-    filters.view === "completed"
-      ? filterEngineeringItems(items, { view: "completed", team: filters.team })
+    filters.view === "completed" || filters.view === "key"
+      ? filterEngineeringItems(items, {
+          view: filters.view,
+          team: filters.team,
+        })
       : primary.filter(
           ({ snapshot }) => !filters.team || snapshot.teamId === filters.team,
         );
@@ -223,6 +268,8 @@ export function EngineeringApp() {
   }, [items]);
 
   function changeFilters(next: EngineeringFilters) {
+    if (filters.team !== next.team || filters.view !== next.view)
+      setWorkloadOpen(Boolean(next.team));
     setFilters(next);
     setPage(1);
     setExpanded(new Set());
@@ -251,7 +298,20 @@ export function EngineeringApp() {
     reveal(list);
   }
 
-  function label(metric: EngineeringMetric, translate = tr): string {
+  function label(
+    metric: EngineeringMetric,
+    translate = tr,
+    language = locale,
+  ): string {
+    if (metric.by === "brand") {
+      if (!metric.value) return translate("engineering.unknownBrand");
+      if (metric.value === "*") return translate("engineering.moreBrands");
+      return language === "zh-CN"
+        ? (brands.find((b) => b.name === metric.value)?.zh ?? metric.value)
+        : metric.value;
+    }
+    if (metric.by === "sourceReview")
+      return translate("engineering.sourceReview");
     if (
       metric.by === "engineer" ||
       metric.by === "engineerCompleted" ||
@@ -273,7 +333,7 @@ export function EngineeringApp() {
   }
 
   function countBars(
-    by: "status" | "bucket" | "stage" | "engineer",
+    by: "stage" | "engineer",
     values: readonly string[],
   ): EngineeringBar[] {
     const counts = new Map<string, { count: number; complete: number }>();
@@ -281,9 +341,7 @@ export function EngineeringApp() {
       const key =
         by === "stage"
           ? engineeringStage(row.stage)
-          : by === "engineer"
-            ? engineeringEngineer(row.engineer)
-            : countdown[by];
+          : engineeringEngineer(row.engineer);
       const entry = counts.get(key) ?? { count: 0, complete: 0 };
       entry.count++;
       if (countdown.timing === "completed") entry.complete++;
@@ -299,9 +357,7 @@ export function EngineeringApp() {
         metric,
       };
     });
-    return by === "stage" || by === "engineer"
-      ? bars.sort((a, b) => b.count - a.count)
-      : bars;
+    return bars.sort((a, b) => b.count - a.count);
   }
 
   function toggleRow(id: string) {
@@ -317,35 +373,59 @@ export function EngineeringApp() {
     filters.from && filters.to && filters.from > filters.to,
   );
   const showCharts =
-    filters.view === "team" || (filters.view === "engineer" && filters.team);
+    filters.view === "team" ||
+    filters.view === "key" ||
+    (filters.view === "engineer" && filters.team);
   const selectedCountdown =
-    filters.metric?.by === "timing" ? filters.metric.value : "";
+    filters.metric?.by === "portfolio" &&
+    countdownOptions.some((option) => option === filters.metric?.value)
+      ? filters.metric.value
+      : "";
   const stageBars = showCharts
     ? countBars("stage", [
         ...new Set(scope.map(({ row }) => engineeringStage(row.stage))),
       ])
     : [];
-  const statusBars = showCharts ? countBars("status", engineeringStatuses) : [];
+  const statusBars = summaryStatuses.map((value) => ({
+    label: tr(engineeringLabel(value)),
+    metric: { by: "summaryStatus" as const, value },
+    count: projects.filter((p) => p.summaryStatus === value).length,
+  }));
+  const brandBars = brandShares(brands).map(({ name, count }) => ({
+    label: name,
+    count,
+    metric: { by: "brand" as const, value: name },
+  }));
   const filtersVisible = dashboard && teams.length > 0;
   const inTeam = filters.team && engineeringTeams[filters.team];
-  const largestTeam = Math.max(
-    1,
-    ...teams.map(
-      (teamId) =>
-        primary.filter(({ snapshot }) => snapshot.teamId === teamId).length,
+  const largestTeam = Math.max(1, ...comparison.map((t) => t.all));
+  const focusSources = [
+    ...new Set(
+      (dashboard?.snapshots ?? [])
+        .filter((s) => !filters.team || filters.team === s.teamId)
+        .map((s) => s.references?.keyProjects.fileName)
+        .filter(Boolean),
     ),
-  );
+  ];
+  function showProjects(value: string, team?: EngineeringTeamId) {
+    changeFilters({ view: "team", team, metric: { by: "portfolio", value } });
+    reveal(list);
+  }
   const chartSources = (dashboard?.snapshots ?? []).filter(
     ({ teamId }) => !filters.team || filters.team === teamId,
   );
-  function chartCaption(translate: typeof tr) {
+  function chartCaption(translate: typeof tr, management = false) {
+    const sources = management ? (dashboard?.snapshots ?? []) : chartSources;
     const commonDate =
-      filters.team || sourcePeriods.length === 1
-        ? chartSources[0]?.reportDate
+      (!management && filters.team) || sourcePeriods.length === 1
+        ? sources[0]?.reportDate
         : undefined;
     const context = [
-      inTeam || translate("engineering.allTeams"),
-      filters.engineer !== undefined
+      (!management && inTeam) || translate("engineering.allTeams"),
+      !management &&
+        filters.view === "key" &&
+        [translate("engineering.view.key"), ...focusSources].join(" · "),
+      !management && filters.engineer !== undefined
         ? label({ by: "engineer", value: filters.engineer }, translate)
         : undefined,
       commonDate
@@ -356,7 +436,7 @@ export function EngineeringApp() {
     ]
       .filter(Boolean)
       .join(" · ");
-    const reportDates = chartSources.map(
+    const reportDates = sources.map(
       ({ teamId, reportDate }) => `${engineeringTeams[teamId]} ${reportDate}`,
     );
     const note = [
@@ -380,7 +460,7 @@ export function EngineeringApp() {
       className={styles.workspace}
       ref={workspace}
       aria-busy={failed || !dashboard}
-      data-workbook-page={`engineering:${dashboard?.revision ?? 0}:${dashboard?.businessDate ?? ""}:${exportQuery}`}
+      data-workbook-page={`engineering:${dashboard?.revision ?? 0}:${dashboard?.businessDate ?? ""}:${exportQuery}:${workloadOpen}`}
     >
       <header className={styles.header}>
         <div>
@@ -417,7 +497,7 @@ export function EngineeringApp() {
           )}
         </div>
         <div className={styles.actions}>
-          {showCharts && scope.length > 0 && (
+          {(allProjects.length > 0 || (showCharts && scope.length > 0)) && (
             <ChartWorkbookExport dashboardRoot={workspace} disabled={failed} />
           )}
           {dashboard?.canImport && (
@@ -476,38 +556,46 @@ export function EngineeringApp() {
               )}
             </div>
             <div className={styles.summaryGrid}>
-              <div className={styles.stat}>
-                <span>{tr("engineering.projectRows")}</span>
-                <strong>{primary.length}</strong>
-              </div>
-              {(["overdue", "today", "atRisk"] as const).map((value) => {
-                const by = value === "atRisk" ? "status" : "timing";
-                const metric = { by, value } as const;
-                return (
-                  <button
-                    key={value}
-                    className={styles.stat}
-                    data-timing={value}
-                    onClick={() => {
-                      changeFilters({ view: "team", metric });
-                      reveal(list);
-                    }}
-                  >
-                    <span>{label(metric)}</span>
-                    <strong>
-                      {
-                        primary.filter(
-                          ({ countdown }) => countdown[by] === value,
-                        ).length
-                      }
-                    </strong>
-                    {value === "atRisk" && (
-                      <small>{tr("engineering.days0to7")}</small>
-                    )}
+              {(["all", "overdue"] as const).map((key) => (
+                <div key={key} className={styles.stat} data-timing={key}>
+                  <button onClick={() => showProjects(key)}>
+                    <span>
+                      {tr(
+                        key === "all"
+                          ? "engineering.projects"
+                          : "engineering.overdue",
+                      )}
+                    </span>
+                    <strong>{totals[key]}</strong>
                   </button>
-                );
-              })}
+                  <div className={styles.breakdown}>
+                    {(key === "all"
+                      ? (["ongoing", "completed", "inactive"] as const)
+                      : (["today", "atRisk"] as const)
+                    ).map((value) => (
+                      <button key={value} onClick={() => showProjects(value)}>
+                        {tr(engineeringLabel(value))} <b>{totals[value]}</b>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
+            {teams.length > 1 && allProjects.length > 0 && (
+              <EngineeringShares
+                teams={comparison.filter((t) =>
+                  dashboard.snapshots.some((s) => s.teamId === t.teamId),
+                )}
+                caption={(translate) => chartCaption(translate, true)}
+                onChoose={({ by, value }) => {
+                  if (isEngineeringTeamId(value))
+                    showProjects(
+                      by === "ongoingTeam" ? "ongoing" : "overdue",
+                      value,
+                    );
+                }}
+              />
+            )}
             {teams.length > 1 && (
               <div
                 id="engineering-team-comparison"
@@ -519,11 +607,12 @@ export function EngineeringApp() {
                     <tr>
                       {[
                         "team",
-                        "reportDate",
-                        "projectRows",
+                        "projects",
+                        "ongoing",
                         "atRisk",
                         "overdue",
                         "completed",
+                        "inactive",
                       ].map((key) => (
                         <th key={key} scope="col">
                           {tr(engineeringLabel(key))}
@@ -532,12 +621,9 @@ export function EngineeringApp() {
                     </tr>
                   </thead>
                   <tbody>
-                    {teams.map((teamId) => {
+                    {comparison.map(({ teamId, ...counts }) => {
                       const snapshot = dashboard.snapshots.find(
                         (entry) => entry.teamId === teamId,
-                      );
-                      const rows = primary.filter(
-                        (entry) => entry.snapshot.teamId === teamId,
                       );
                       return (
                         <tr
@@ -560,10 +646,7 @@ export function EngineeringApp() {
                               <ChevronRight size={14} />
                             </button>
                           </th>
-                          <td>
-                            {snapshot?.reportDate ??
-                              tr("engineering.noPublication")}
-                          </td>
+
                           <td>
                             {snapshot ? (
                               <span className={styles.teamCount}>
@@ -573,28 +656,38 @@ export function EngineeringApp() {
                                 >
                                   <span
                                     style={{
-                                      width: `${(rows.length / largestTeam) * 100}%`,
+                                      width: `${(counts.all / largestTeam) * 100}%`,
                                     }}
                                   />
                                 </span>
-                                <strong>{rows.length}</strong>
+                                <strong>{counts.all}</strong>
                               </span>
                             ) : (
                               "—"
                             )}
                           </td>
-                          {(["atRisk", "overdue", "completed"] as const).map(
-                            (status) => (
-                              <td key={status}>
-                                {snapshot
-                                  ? rows.filter(
-                                      (entry) =>
-                                        entry.countdown.status === status,
-                                    ).length
-                                  : "—"}
-                              </td>
-                            ),
-                          )}
+                          {(
+                            [
+                              "ongoing",
+                              "atRisk",
+                              "overdue",
+                              "completed",
+                              "inactive",
+                            ] as const
+                          ).map((status) => (
+                            <td key={status}>
+                              {snapshot ? (
+                                <button
+                                  className={styles.textButton}
+                                  onClick={() => showProjects(status, teamId)}
+                                >
+                                  {counts[status]}
+                                </button>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          ))}
                         </tr>
                       );
                     })}
@@ -756,17 +849,18 @@ export function EngineeringApp() {
                       : tr(engineeringLabel(`view.${filters.view}`))}
                   </h2>
                   {scope.length > 0 && <p>{chartCaption(tr).context}</p>}
+                  {filters.view === "key" && (
+                    <p>{tr("engineering.keyBasis")}</p>
+                  )}
                 </div>
               </div>
               {showCharts && scope.length > 0 && (
                 <EngineeringChartSet
                   stages={stageBars}
                   statuses={statusBars}
-                  countdown={
-                    filters.view === "team"
-                      ? countBars("bucket", engineeringBuckets)
-                      : undefined
-                  }
+                  brands={filters.view !== "engineer" ? brandBars : undefined}
+                  workloadOpen={workloadOpen}
+                  toggleWorkload={() => setWorkloadOpen((open) => !open)}
                   workload={
                     filters.view === "team"
                       ? countBars("engineer", [...engineerNames.keys()])
@@ -796,8 +890,28 @@ export function EngineeringApp() {
                       : "engineering.list",
                   )}{" "}
                   <span className={styles.count}>{filtered.length}</span>
+                  <small className={styles.unit}>
+                    {tr(
+                      groupList
+                        ? "engineering.projects"
+                        : "engineering.projectRows",
+                    )}
+                  </small>
                 </h2>
-                <label className="ux-page-size">{tr("ux.rows")} <select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1)}}>{[5,10,25,50].map(n=><option key={n}>{n}</option>)}</select></label>
+                <label className="ux-page-size">
+                  {tr("ux.rows")}{" "}
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                  >
+                    {[5, 10, 25, 50].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
                 {filters.metric && !selectedCountdown && (
                   <button
                     className={`apac-button ${styles.activeFilter}`}
@@ -825,6 +939,49 @@ export function EngineeringApp() {
             </div>
             {showCharts && (
               <div className={`${styles.filters} ${styles.listFilters}`}>
+                {brands.length > 0 && (
+                  <label>
+                    {tr("engineering.ongoingBrand")}
+                    <select
+                      value={
+                        filters.metric?.by === "brand"
+                          ? "brand:" + filters.metric.value
+                          : ""
+                      }
+                      onChange={(e) =>
+                        changeFilters({
+                          ...filters,
+                          metric: e.target.value
+                            ? { by: "brand", value: e.target.value.slice(6) }
+                            : undefined,
+                        })
+                      }
+                    >
+                      <option value="">{tr("engineering.allBrands")}</option>
+                      {filters.metric?.by === "brand" &&
+                        filters.metric.value === "*" && (
+                          <option value="brand:*">
+                            {tr("engineering.moreBrands")}
+                          </option>
+                        )}
+                      {brands.map((b) => (
+                        <option key={b.name} value={"brand:" + b.name}>
+                          {label({ by: "brand", value: b.name })} ({b.count})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {filters.view === "team" && sourceReview.length > 0 && (
+                  <button
+                    className="apac-button"
+                    onClick={() =>
+                      drill({ by: "sourceReview", value: "review" })
+                    }
+                  >
+                    {tr("engineering.sourceReview")} ({sourceReview.length})
+                  </button>
+                )}
                 <label htmlFor="engineering-list-countdown">
                   {tr("engineering.status")}
                   <select
@@ -834,7 +991,7 @@ export function EngineeringApp() {
                       changeFilters({
                         ...filters,
                         metric: target.value
-                          ? { by: "timing", value: target.value }
+                          ? { by: "portfolio", value: target.value }
                           : undefined,
                       })
                     }
@@ -846,9 +1003,8 @@ export function EngineeringApp() {
                       <option key={value} value={value}>
                         {tr(engineeringLabel(value))} (
                         {
-                          scope.filter(
-                            ({ countdown }) => countdown.timing === value,
-                          ).length
+                          projects.filter((project) => project.timing === value)
+                            .length
                         }
                         )
                       </option>
@@ -894,10 +1050,16 @@ export function EngineeringApp() {
                     </thead>
                     <tbody role="rowgroup">
                       {visible.map((item) => {
-                        const children =
-                          filters.view === "completed" || filters.metric
+                        const children = (
+                          members.get(item.row.id) ?? [item]
+                        ).flatMap((member) => [
+                          ...(member === item ? [] : [member]),
+                          ...(filters.view === "completed" || !groupList
                             ? []
-                            : (related.get(sourceRowKey(item, item.row.sourceRow)) ?? []);
+                            : (related.get(
+                                sourceRowKey(member, member.row.sourceRow),
+                              ) ?? [])),
+                        ]);
                         return (
                           <Fragment key={item.row.id}>
                             <ProjectRow
@@ -931,7 +1093,10 @@ export function EngineeringApp() {
                     <button
                       className="apac-button"
                       disabled={currentPage === 1}
-                      onClick={() => {setPage(currentPage - 1);reveal(list)}}
+                      onClick={() => {
+                        setPage(currentPage - 1);
+                        reveal(list);
+                      }}
                     >
                       {tr("engineering.previous")}
                     </button>
@@ -941,7 +1106,10 @@ export function EngineeringApp() {
                     <button
                       className="apac-button"
                       disabled={currentPage === pages}
-                      onClick={() => {setPage(currentPage + 1);reveal(list)}}
+                      onClick={() => {
+                        setPage(currentPage + 1);
+                        reveal(list);
+                      }}
                     >
                       {tr("engineering.next")}
                     </button>

@@ -333,3 +333,12 @@
     height: 52px;
   }
 }
+
+.project .keyProject {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: var(--gold-strong);
+  background: var(--gold-soft);
+  font-weight: 650;
+}

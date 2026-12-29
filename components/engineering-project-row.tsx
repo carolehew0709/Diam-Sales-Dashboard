@@ -83,7 +83,7 @@ export function ProjectRow({
   expanded?: boolean;
   onExpand?: () => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const { row, snapshot, countdown } = item;
   const review =
     row.review.length > 0 ||
@@ -108,6 +108,14 @@ export function ProjectRow({
           {row.projectNumber ?? row.parentProjectNumber}
         </span>
         <small>{engineeringTeams[snapshot.teamId]}</small>
+        {row.brand && (
+          <small>{locale === "zh-CN" ? row.brand.zh : row.brand.en}</small>
+        )}
+        {!!row.keyProjectRows?.length && (
+          <small className={styles.keyProject}>
+            {tr("engineering.keyProject")}
+          </small>
+        )}
         {!row.projectNumber && <small>{tr("engineering.continuation")}</small>}
         {continuationCount > 0 && (
           <button
@@ -117,7 +125,7 @@ export function ProjectRow({
             aria-expanded={expanded}
           >
             <ChevronDown size={14} aria-hidden="true" />
-            {tr("engineering.continuation")} ({continuationCount})
+            {tr("engineering.related")} ({continuationCount})
           </button>
         )}
       </th>
@@ -181,7 +189,9 @@ export function ProjectRow({
         <div className={styles.copy}>{row.weeklyUpdate ?? "—"}</div>
       </ProjectCell>
       <ProjectCell className={styles.stage} label={tr("engineering.stage")}>
-        {row.stage ?? tr("engineering.stageMissing")}
+        {row.archiveUnconfirmed
+          ? tr("engineering.sourceReview")
+          : (row.stage ?? tr("engineering.stageMissing"))}
       </ProjectCell>
       <ProjectCell
         className={styles.milestone}
@@ -229,7 +239,13 @@ export function ProjectRow({
       <ProjectCell className={styles.source} label={tr("engineering.source")}>
         {tr("engineering.reportDate")}{" "}
         <time dateTime={snapshot.reportDate}>{snapshot.reportDate}</time>
-        <small>{snapshot.fileName}</small>
+        <small>{row.sourceFile ?? snapshot.fileName}</small>
+        {!!row.keyProjectRows?.length && (
+          <small>
+            {snapshot.references?.keyProjects.fileName} ·{" "}
+            {row.keyProjectRows.join(", ")}
+          </small>
+        )}
         <small>
           {row.sourceSheet ?? snapshot.sheet} · {row.sourceRow}
         </small>

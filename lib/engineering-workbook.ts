@@ -66,6 +66,8 @@ const detailInputs: Field[] = [
 ];
 
 const teamPrefixes: Record<EngineeringTeamId, RegExp> = {
+  elc: /^ELC(?=\s|[^A-Za-z0-9]|$)/i,
+  store: /^整店/,
   d3: /^D3(?=\s|[^A-Za-z0-9]|$)/i,
   "el-tr-wade": /^EL[\s-]+TR(?=[\s-]|[^A-Za-z0-9]|$)/i,
   fenty: /^FENTY(?=\s|[^A-Za-z0-9]|$)/i,
@@ -75,7 +77,7 @@ const teamPrefixes: Record<EngineeringTeamId, RegExp> = {
   "sh-loreal": /^(?:SH\s*欧莱雅|SH[\s-]*LOREAL)(?=\s|[^A-Za-z0-9]|$)/i,
 };
 
-function cellText(cell: XLSX.CellObject | undefined): string | null {
+export function cellText(cell: XLSX.CellObject | undefined): string | null {
   if (cell?.t === "e" || cell?.v == null) return null;
   return String(cell.v).trim() || null;
 }
@@ -147,7 +149,7 @@ export function engineeringReportDate(value: string): string | null {
     : null;
 }
 
-function workbookDate(
+export function workbookDate(
   cell: XLSX.CellObject | undefined,
   date1904: boolean,
 ): string | null {
@@ -200,7 +202,7 @@ function fileDate(fileName: string) {
   return date;
 }
 
-type ParsedEngineeringWorkbook = {
+export type ParsedEngineeringWorkbook = {
   snapshot: EngineeringSnapshot;
   sheets: ImportBatch["sheets"];
   findings: Finding[];

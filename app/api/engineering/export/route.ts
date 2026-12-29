@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const headers = [
       "team", "projectNumber", "marketType", "engineer", "weeklyUpdate", "stage", "bom", "milestone",
       "remainingDays", "status", "completedDate", "notes", "reportDate", "businessDate",
-      "source", "sourceSheet", "sourceRow", "reviewStatus", "photoCount",
+      "source", "sourceSheet", "sourceRow", "reviewStatus", "photoCount", "brand", "keyProject",
     ];
     const csv = [
       headers.map((key) => tr(`engineering.${key}` as MessageKey)),
@@ -66,11 +66,13 @@ export async function GET(request: Request) {
         row.notes,
         snapshot.reportDate,
         date,
-        snapshot.fileName,
+        row.sourceFile ?? snapshot.fileName,
         row.sourceSheet ?? snapshot.sheet,
         row.sourceRow,
         tr(row.review.length ? "engineering.review" : "engineering.ready"),
         row.photos.length,
+        row.brand ? (locale === "zh-CN" ? row.brand.zh : row.brand.en) : null,
+        row.keyProjectRows?.length ? [snapshot.references?.keyProjects.fileName, ...row.keyProjectRows].join(" · ") : null,
       ]),
     ];
     return new Response("\ufeff" + csv.map((row) => row.map(csvCell).join(",")).join("\r\n"), {

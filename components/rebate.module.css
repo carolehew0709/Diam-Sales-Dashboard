@@ -116,3 +116,27 @@
   max-width: 750px;
   margin: auto;
 }
+
+.others {
+  width: min(1150px, 94vw);
+  max-height: 82dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--panel);
+  color: inherit;
+}
+.others::backdrop {
+  background: rgb(25 25 20 / 45%);
+}
+.others form {
+  float: right;
+}
+.others h2 {
+  margin: 0;
+}
+.others p {
+  font-size: 14px;
+  color: var(--muted);
+}

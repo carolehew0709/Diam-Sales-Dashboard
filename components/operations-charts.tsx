@@ -374,7 +374,7 @@ export function OperationsCharts({
                 }
                 const w = compare
                     ? 35
-                    : stock && (risk || age)
+                    : stock
                       ? Math.min(45, step * 0.38)
                       : Math.min(70, step * 0.58),
                   cx = x(i) + (compare ? (j ? 48 : -48) : 0),

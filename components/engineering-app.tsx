@@ -89,7 +89,7 @@ export function EngineeringApp() {
   );
   const [page, setPage] = useState(1);
   const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [workloadOpen, setWorkloadOpen] = useState(false);
+  const [workloadOpen, setWorkloadOpen] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [openPhoto, setOpenPhoto] = useState<EngineeringOpenPhoto>();
   const list = useRef<HTMLElement>(null);
@@ -269,7 +269,7 @@ export function EngineeringApp() {
 
   function changeFilters(next: EngineeringFilters) {
     if (filters.team !== next.team || filters.view !== next.view)
-      setWorkloadOpen(Boolean(next.team));
+      setWorkloadOpen(true);
     setFilters(next);
     setPage(1);
     setExpanded(new Set());

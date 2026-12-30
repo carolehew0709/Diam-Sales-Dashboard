@@ -1,7 +1,8 @@
 "use client";
 import { operationsThousands } from "@/lib/operations-analysis";
-import { useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
 import {
+  customerRateRanking,
   breakdown,
   rebateMonths,
   rebateStats,
@@ -64,6 +65,7 @@ export function Rebate() {
         : "smooth",
     });
   }
+  const otherDialog = useRef<HTMLDialogElement>(null);
   const heading = tr("salesOps.section.rebate");
   if (!source)
     return (
@@ -88,6 +90,7 @@ export function Rebate() {
     ? all.filter((r) => String(r.month) === selected.label)
     : all;
   const total = rebateStats(active);
+  const ranking = customerRateRanking(active, tr("opsAnalysis.others"));
   const annual = rebateStats(all);
   type Key<T> = T extends `rebate.${infer K}` ? K : never;
   const t = (key: Key<MessageKey>) => tr(`rebate.${key}`);
@@ -259,7 +262,7 @@ export function Rebate() {
           const x = step * (i + 0.5);
           return (
             <ChartMark
-              key={r.label}
+              key={r === ranking.other ? "other" : "group:" + r.label}
               color={color}
               data={{
                 title: label(r),
@@ -273,7 +276,13 @@ export function Rebate() {
                   },
                 ],
               }}
-              onActivate={vertical ? () => openMonth(r.label) : undefined}
+              onActivate={
+                vertical
+                  ? () => openMonth(r.label)
+                  : r === ranking.other
+                    ? () => otherDialog.current?.showModal()
+                    : undefined
+              }
               pressed={vertical ? false : undefined}
               hit={
                 <rect
@@ -305,7 +314,11 @@ export function Rebate() {
               ) : (
                 <g fontSize="14">
                   <text x="0" y={y + 19}>
-                    {r.label}
+                    {r === ranking.other
+                      ? r.label + "  ↗"
+                      : r.label.length > 27
+                        ? r.label.slice(0, 26) + "…"
+                        : r.label}
                   </text>
                   <rect
                     x="222"
@@ -378,6 +391,23 @@ export function Rebate() {
   return (
     <SalesChartPresentation.Provider value>
       <div className={common.workspace}>
+        <dialog
+          onClick={(e) => {
+            if (e.currentTarget === e.target) e.currentTarget.close();
+          }}
+          className={css.others}
+          ref={otherDialog}
+          aria-label={t("rates") + " · " + tr("opsAnalysis.others")}
+        >
+          <form method="dialog">
+            <button className="apac-button">{tr("mix.close")}</button>
+          </form>
+          <h2>
+            {tr("opsAnalysis.others")} · {ranking.rest.length}
+          </h2>
+          <p>{context}</p>
+          {list("customer", ranking.rest)}
+        </dialog>
         <header className={common.header}>
           <div>
             <h1>{heading}</h1>
@@ -499,10 +529,7 @@ export function Rebate() {
                 {chart(
                   t("rates"),
                   "customer",
-                  customers
-                    .filter((r) => r.rate !== null)
-                    .sort((a, b) => b.rate! - a.rate!)
-                    .slice(0, 10),
+                  ranking.visible,
                   "rate",
                   "#52748b",
                 )}

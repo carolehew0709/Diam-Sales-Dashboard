@@ -71,3 +71,27 @@ export function rebateMonths(rows: RebateRow[]) {
     };
   });
 }
+
+export function customerRateRanking(rows: RebateRow[], otherLabel: string) {
+  const customers = breakdown(rows, "customer").sort(
+    (a, b) =>
+      (b.rate ?? -Infinity) - (a.rate ?? -Infinity) ||
+      b.value - a.value ||
+      a.label.localeCompare(b.label),
+  );
+  const rest = customers.slice(10);
+  const names = new Set(rest.map((r) => r.label));
+  const other = rest.length
+    ? {
+        label: otherLabel,
+        groups: "",
+        brand: "",
+        ...rebateStats(rows.filter((r) => names.has(r.customer))),
+      }
+    : null;
+  return {
+    visible: other ? [...customers.slice(0, 10), other] : customers,
+    rest,
+    other,
+  };
+}

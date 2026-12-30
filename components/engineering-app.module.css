@@ -528,3 +528,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pairedWorkload {min-width:0}
+.workloadPlot :global(.graphic-plot) {overflow-x:auto}
+.workloadPlot :global(.graphic-plot svg) {min-width: 590px}

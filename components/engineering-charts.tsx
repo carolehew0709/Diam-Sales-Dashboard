@@ -162,7 +162,9 @@ function EngineeringColumns({
   active,
   onChoose,
   mode,
+  collapse,
 }: ChartProps & {
+  collapse?: () => void;
   mode: "status" | "workload";
 }) {
   const { tr, locale } = useI18n();
@@ -188,7 +190,7 @@ function EngineeringColumns({
   const labelHeading = tr(
     workload ? "engineering.engineer" : "engineering.status",
   );
-  const className = workload ? styles.chartWorkload : "";
+  const className = workload ? styles.workloadPlot : "";
   return (
     <GraphicCard
       title={title}
@@ -197,6 +199,19 @@ function EngineeringColumns({
       height={workload ? 321 : 286}
       width={width}
       className={className}
+      headerAction={
+        collapse && (
+          <button
+            className="apac-button"
+            type="button"
+            aria-label={title}
+            aria-expanded={true}
+            onClick={collapse}
+          >
+            −
+          </button>
+        )
+      }
       exportTable={{
         columns: [
           { label: labelHeading },
@@ -566,7 +581,7 @@ export function EngineeringChartSet(input: ChartSetProps) {
           ) : (
             <p className={styles.notice}>{tr("engineering.noOngoing")}</p>
           ))}
-        <div className={brands ? styles.chartWorkload : undefined}>
+        <div className={brands && !workload ? styles.chartWorkload : undefined}>
           <EngineeringBars
             {...rowProps}
             title={tr(
@@ -578,8 +593,8 @@ export function EngineeringChartSet(input: ChartSetProps) {
           />
         </div>
         {workload && (
-          <div className={styles.chartWorkload}>
-            {register && (
+          <div className={styles.pairedWorkload}>
+            {register && !workloadOpen && (
               <button
                 type="button"
                 className={styles.workloadToggle}
@@ -595,6 +610,7 @@ export function EngineeringChartSet(input: ChartSetProps) {
                 {...rowProps}
                 title={tr("engineering.workloadChart")}
                 mode="workload"
+                collapse={register ? toggleWorkload : undefined}
                 bars={localized(workload)}
               />
             )}

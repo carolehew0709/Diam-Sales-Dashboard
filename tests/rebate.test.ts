@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  customerRateRanking,
   breakdown,
   rebateMonths,
   rebateStats,
@@ -54,4 +55,27 @@ test("monthly changes use adjacent calendar months, without inventing missing mo
     [null, -1, null, null],
   );
   assert.equal(result[1].rate, 0);
+});
+
+test("customer rate ranking keeps all customers and weights the remainder by sales", () => {
+  const top = Array.from({ length: 10 }, (_, i) => ({
+    ...example,
+    customer: String(i),
+    value: 80 + i,
+  }));
+  const rows = [
+    ...top,
+    { ...example, customer: "X", value: 5 },
+    { ...example, customer: "Y", value: 3, sales: 300 },
+    { ...example, customer: "Z", sales: null, value: 0 },
+  ];
+  const r = customerRateRanking(rows, "Others");
+  assert.equal(r.visible.length, 11);
+  assert.equal(r.visible[0].label, "9");
+  assert.equal(r.other?.rate, 8 / 400);
+  assert.deepEqual(
+    r.rest.map((x) => x.label),
+    ["X", "Y", "Z"],
+  );
+  assert.equal(customerRateRanking(top, "Others").other, null);
 });

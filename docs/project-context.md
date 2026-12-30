@@ -366,3 +366,7 @@ Transit and stock comparisons show synchronized amount and aging charts by team,
 ### Engineering project reporting
 
 The [Engineering reporting contract](engineering-dashboard.md) covers Team-scoped project numbers, clickable ongoing and overdue shares, daily status categories, three-character brand mappings and the Sales key-project view. ELC Team is reviewed as one multi-file source. Store engineering has its own data grant. The private batch analyzer stages review records only. Each Team requires its own explicit publication.
+
+### Sales Operations rebate ranking
+
+The overview ranks authorized customers by rebate rate after Entity and team filtering. Missing denominators sort last. Beyond the first ten, Others uses the same rebateStats calculation on the remaining source rows. The drilldown lists every remaining customer, including those with unavailable rates. The separate rebate amount ranking is unchanged. Order brands continue to require unambiguous full SKU matches.

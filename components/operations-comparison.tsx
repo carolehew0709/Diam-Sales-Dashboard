@@ -64,9 +64,9 @@ export function OperationsComparison({
   const min = Math.min(0, ...rows.map((r) => r.stats.value ?? 0)) / 1000;
   const x = (v: number) => 170 + (332 * (v - min)) / (max - min || 1);
   const scale = Math.max(1, ...items.map((r) => r.risk ?? 0));
-  const blue = "#316bc5",
-    orange = "#ee990e",
-    red = "#cc3535";
+  const gold = "#a77a35",
+    orange = "#df7938",
+    red = "#b54035";
   const columns = [
     dim,
     metric + " (" + unit + ")",
@@ -149,7 +149,7 @@ export function OperationsComparison({
                 width={12}
                 height={12}
                 rx={3}
-                fill={age ? orange : blue}
+                fill={age ? orange : gold}
               />
               <text x={23} y={20}>
                 {age ? first : metric + " (" + unit + ")"}
@@ -186,7 +186,7 @@ export function OperationsComparison({
               return (
                 <ChartMark
                   key={r.name}
-                  color={age ? orange : blue}
+                  color={age ? orange : gold}
                   lift={[0, 0]}
                   hit={
                     <rect
@@ -217,7 +217,7 @@ export function OperationsComparison({
                     width={332}
                     height={18}
                     rx={5}
-                    fill="#eeeff2"
+                    fill="#f3efe6"
                   />
                   {age ? (
                     <>
@@ -246,7 +246,7 @@ export function OperationsComparison({
                         width={Math.abs(x(r.amount) - x(0))}
                         height={18}
                         rx={5}
-                        fill={r.amount < 0 ? red : blue}
+                        fill={r.amount < 0 ? red : gold}
                       />
                     )
                   )}

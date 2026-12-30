@@ -944,6 +944,10 @@ export default function Home() {
     [filters, pending, error],
   );
   useEffect(() => {
+    // No automatic navigation once the app can start requests or accept input.
+    window.dispatchEvent(new Event("diam:mounted"));
+  }, []);
+  useEffect(() => {
     if (isGuestQuote) return;
     const controller = new AbortController();
     void readSession(controller.signal)

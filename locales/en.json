@@ -1,4 +1,8 @@
 {
+  "startup.title": "The page could not finish loading",
+  "startup.detail": "Check your connection and reload the page.",
+  "startup.reload": "Reload page",
+  "startup.interrupted": "Something went wrong. Check pending changes before submitting them again.",
   "finance.list": "Graphics financial customers by channel. Weekly Prospect requires a matching order brand. Missing matches stay blank.",
   "finance.all": "All customers · Top 10",
   "finance.external": "External customers · Top 5",

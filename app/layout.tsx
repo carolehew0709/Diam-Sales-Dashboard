@@ -4,6 +4,7 @@ import { WriteFeedback } from "@/components/write-feedback";
 import DashboardApp from "@/components/dashboard-app";
 import { I18nProvider } from "@/components/i18n-provider";
 import { reloadScrollResetScript } from "@/lib/reload-scroll";
+import { startupRecoveryScript } from "@/lib/startup-recovery";
 export const metadata = {
   title: "DIAM APAC",
   description: "APAC sales performance and China entity reporting",
@@ -16,6 +17,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: startupRecoveryScript }} />
         <script dangerouslySetInnerHTML={{ __html: reloadScrollResetScript }} />
       </head>
       <body>

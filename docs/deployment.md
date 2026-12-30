@@ -2,6 +2,16 @@
 
 The application supports Vercel and self-hosted Node.js deployments. Provisioning a database and deploying application code are separate steps; a local build does not update either live deployment.
 
+## Browser startup and transport
+
+The production Nginx 1.24 site uses `listen 443 ssl http2;` on its HTTPS virtual host. Keep HTTP/1.1 available for older clients and leave the upstream Node protocol, import limits, timeout and compression settings intact. This host setting is separate from the Git deployment. Back up the active site before changes, run `sudo nginx -t`, then `sudo systemctl reload nginx`. Verify both protocols with an HTTP/2-capable client against the home page, a static asset and the signed-out session endpoint (200, 200, 401). To revert this listener change on 1.24, remove just the `http2` parameter, test the configuration and reload.
+
+The root head guard runs before the app mounts. A failed local Next.js chunk or a 25-second startup stall triggers one document reload per recovery attempt. The tab stores only a retry flag. A repeated failure, offline browser or blocked session storage shows an English or Chinese reload control independent of the app bundle. The guard stops automatic navigation at mount, before session reads. It never replays a login, upload or business mutation. A browser that cannot receive the initial HTML or run the inline guard needs a manual retry.
+
+For incident review, filter the dashboard service journal for `diam.client`. The same-origin, bodyless `POST /api/client-events` records the event class, phase and optional static chunk basename. The client omits credentials, referrer, exception text, stack traces and page URLs. Reports are best effort, deduplicated by event class per document and capped at 120 log entries per process per minute. A `recovered` signal indicates the app mounted after retry. Confirm sign-in separately. Compare with proxy logs around the reported time. A 200 status alone cannot prove the browser received the complete script.
+
+For regression testing, interrupt one hashed script in an isolated browser during first navigation. Confirm one reload, then one session check. Interrupt it twice and check that the manual control survives the framework error view. Test an already mounted form separately to confirm no automatic navigation or change to its input. Keep the original invite fragment until the freight form consumes it.
+
 ## Required authentication environment
 
 - DIAM_ADMIN_EMAIL: initial administrator address.

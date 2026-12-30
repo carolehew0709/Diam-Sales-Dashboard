@@ -4,7 +4,9 @@ export const reloadScrollResetScript = `(function () {
   if (!navigation || navigation.type !== "reload") return;
   var previousRestoration = history.scrollRestoration;
   history.scrollRestoration = "manual";
-  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+  // A freight invitation fragment is consumed by its form after startup.
+  if (location.hash && location.pathname.split("/")[2] !== "freight-offer")
+    history.replaceState(history.state, "", location.pathname + location.search);
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   window.addEventListener("pagehide", function () {
     history.scrollRestoration = previousRestoration;

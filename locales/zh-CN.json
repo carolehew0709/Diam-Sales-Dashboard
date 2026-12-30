@@ -1,4 +1,8 @@
 {
+  "startup.title": "页面加载未完成",
+  "startup.detail": "请检查网络连接，然后重新加载页面。",
+  "startup.reload": "重新加载",
+  "startup.interrupted": "页面出现异常。重新加载前，请先核对尚未确认的操作，避免重复提交。",
   "finance.list": "客户按 Graphics 财务明细和渠道列示。周报 Prospect 仅关联明确匹配的品牌，未匹配时留空。",
   "finance.all": "全部客户 · 前十",
   "finance.external": "外部客户 · 前五",

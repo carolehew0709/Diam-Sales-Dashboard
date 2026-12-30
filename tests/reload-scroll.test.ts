@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { reloadScrollResetScript } from "../lib/reload-scroll";
 
-function browser(type: string, hash = "#business-units") {
+function browser(
+  type: string,
+  hash = "#business-units",
+  pathname = "/zh-CN/overview",
+) {
   const state = { nextRouter: "preserve" };
   const replacements: unknown[][] = [];
   const scrolls: unknown[] = [];
@@ -16,7 +20,7 @@ function browser(type: string, hash = "#business-units") {
   vm.runInNewContext(reloadScrollResetScript, {
     performance: { getEntriesByType: () => [{ type }] },
     history,
-    location: { pathname: "/zh-CN/overview", search: "?view=china", hash },
+    location: { pathname, search: "?view=china", hash },
     window: {
       scrollTo: (options: unknown) =>
         scrolls.push(JSON.parse(JSON.stringify(options))),
@@ -29,6 +33,13 @@ function browser(type: string, hash = "#business-units") {
   });
   return { state, history, replacements, scrolls, events };
 }
+
+test("recovery reload preserves a freight invitation until the form consumes it", () => {
+  assert.deepEqual(
+    browser("reload", "#invite=fixture", "/en/freight-offer").replacements,
+    [],
+  );
+});
 
 test("hard reload starts at the top and removes stale section fragments before hydration", () => {
   const b = browser("reload");

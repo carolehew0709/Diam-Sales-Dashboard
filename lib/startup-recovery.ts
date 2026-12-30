@@ -20,7 +20,7 @@ export const startupRecoveryScript = String.raw`(function () {
   window.__diamStartup = true;
   var labels = ${strings}[location.pathname.split("/")[1] === "zh-CN" ? 1 : 0];
   var key = "diam.startup.retry.v1";
-  var mounted = false, leaving = false, failed = false, panel, timer, observer;
+  var mounted = false, leaving = false, failed = false, panel, timer, observer, retryButton;
   var sent = Object.create(null);
   var prior = false;
   try { prior = sessionStorage.getItem(key) === "1"; } catch (_) {}
@@ -59,9 +59,18 @@ export const startupRecoveryScript = String.raw`(function () {
     message.textContent = labels[1];
     button.textContent = labels[2];
     button.style.cssText = "cursor:pointer;font:inherit;background:#191915;border:0;color:white;padding:12px 26px;border-radius:10px;margin:10px auto";
-    button.onclick = function () { clearLock(); location.reload(); };
+    retryButton = button;
     panel.append(title, message, button);
     document.body.appendChild(panel);
+  }
+
+  // A partially hydrated React root can intercept a click before it reaches
+  // the button. Capture only the independent control, including keyboard clicks.
+  function manualRetry(event) {
+    if (mounted || leaving || !retryButton || event.target !== retryButton) return;
+    event.stopPropagation();
+    clearLock();
+    location.reload();
   }
 
   function interrupted(code, asset) {
@@ -86,6 +95,7 @@ export const startupRecoveryScript = String.raw`(function () {
     // rejected chunk. Keep the independent retry control across that swap.
     observer = new MutationObserver(showRetry);
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener("click", manualRetry, true);
     showRetry();
   }
 
@@ -124,7 +134,10 @@ export const startupRecoveryScript = String.raw`(function () {
     if (mounted) return;
     mounted = true;
     clearTimeout(timer);
-    if (observer) observer.disconnect();
+    if (observer) {
+      observer.disconnect();
+      window.removeEventListener("click", manualRetry, true);
+    }
     if (panel) panel.remove();
     if (prior) report("recovered");
     clearLock();

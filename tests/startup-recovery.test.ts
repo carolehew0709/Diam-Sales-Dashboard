@@ -19,7 +19,6 @@ function setup(
   let changed = () => {};
   const nodes: {
     textContent?: string;
-    onclick?: () => void;
     isConnected?: boolean;
   }[] = [];
   const location = {
@@ -133,13 +132,17 @@ test("persistent stall stops at a localized prompt, including after a framework 
   assert.equal(b.nodes.at(-1)?.textContent, "重新加载");
   b.replaceBody();
   assert.equal(b.nodes.at(-1)?.textContent, "重新加载");
-  b.nodes.at(-1)?.onclick?.();
+  b.fire("click", { target: b.nodes[0] });
+  assert.equal(b.reloads(), 0);
+  b.fire("click", { target: b.nodes.at(-1), stopPropagation() {} });
   assert.equal(b.reloads(), 1);
   assert.equal(storage.size, 0);
   const c = setup(null, "en");
   c.expire();
   assert.equal(c.reloads(), 0);
   assert.equal(c.nodes.at(-1)?.textContent, "Reload page");
+  c.fire("click", { target: c.nodes.at(-1), stopPropagation() {} });
+  assert.equal(c.reloads(), 1);
 });
 
 test("third-party failures do not reload; interactive pages and writes are never replayed", () => {

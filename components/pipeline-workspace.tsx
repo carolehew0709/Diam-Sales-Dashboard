@@ -116,13 +116,15 @@ function useFormats() {
 export function PipelineStageTeamChart({
   context,
   rows,
-  title,
+  period,
 }: {
   context: string;
   rows: Opportunity[];
-  title: string;
+  period: "weekly" | "ytd";
 }) {
   const { tr } = useI18n();
+  const title = tr("pipeline.teamStages");
+  const periodLabel = tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd");
   const { amount, rate } = useFormats();
   const teams = [...groupPipelineRows(rows, (row) => row.team)].sort(
     ([a], [b]) => a.localeCompare(b),
@@ -162,7 +164,7 @@ export function PipelineStageTeamChart({
     <div className={styles.stageBars}>
       <GraphicCard
         title={title}
-        context={context}
+        context={[periodLabel, context].join(" · ")}
         note={tr("pipeline.detail.stageBasis")}
         width={width}
         height={height}

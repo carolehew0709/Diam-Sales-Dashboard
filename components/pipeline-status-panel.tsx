@@ -264,13 +264,9 @@ export function PipelineSalesStatusPanel({
   const root = useRef<HTMLDivElement>(null);
   const chart = () => (
     <PipelineStageTeamChart
-      context={
-        tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd") +
-        " · " +
-        context
-      }
+      context={context}
+      period={period}
       rows={projectPeriodRows(rows, reference, asOf, period)}
-      title={tr("pipeline.teamStages")}
     />
   );
   useWorkbookGroup(root, chart);

@@ -158,3 +158,94 @@ test("Brand overview uses exact authorized SKUs, keeps conflicts and missing as 
  assert.equal(visible[1].other,true);
  assert.equal(visible[2].key,"");
 });
+
+test("orders read only the validated job column, preserving alphanumeric codes", () => {
+  function parse(header: string) {
+    const rows: (string | number)[][] = [[], []];
+    for (const [col, [title, value]] of Object.entries({
+      A: ["*单据编号", "O"],
+      B: ["*单据状态", "已审核"],
+      M: ["销售组织.名称", "DEHK"],
+      Q: ["销售组.名称", "Team"],
+      U: ["订货客户.名称", "Demo"],
+      AD: ["*结算币种.货币代码", "EUR"],
+      BL: ["*订单日期", "2026-12-01"],
+      GD: ["*物料编码.编码", "XYZ123"],
+      IC: [header, " 3ce0001 "],
+      IZ: ["*数量", 1],
+      JK: ["价税合计", 50],
+    })) {
+      const i = XLSX.utils.decode_col(col);
+      rows[0][i] = title;
+      rows[1][i] = value;
+    }
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), "sheet1");
+    return parseOperationsRegister(
+      {
+        file: "test.xlsx",
+        bytes: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+      },
+      "orders",
+      "DEHK",
+      "2026-12-01",
+      "2026-12-01",
+    ).records[0];
+  }
+  assert.equal(parse("*项目编码.项目编码").jobPrefix, "3CE");
+  assert.equal(parse("other").jobPrefix, undefined);
+});
+
+test("job fallback respects exact SKU priority, conflicts and archived workbook boundaries", () => {
+  const date = "2026-11-30";
+  const orders = ["ABC", "CON", "XYZ", "XYZ", "XYZ", "ABC99"].map(
+    (item, i) => ({
+      ...record("DDC", "O" + i, date, 1000, i + 2),
+      item,
+      jobPrefix: i < 3 ? "3CE" : undefined,
+    }),
+  );
+  const rows = ["ABC", "CON", "CON"].map((sku, i) => ({
+    sku,
+    brand: i === 2 ? "B" : "A",
+    team: "Team",
+    month: 11,
+    value: null,
+    quantity: null,
+  }));
+  const origins = new WeakMap<OperationsWorkflowRecord, string>();
+  const source = {
+    ...dataset("DDC", "orders", "2026-07-01", date, orders),
+    sheet: "sheet1",
+    fingerprint: "reviewed",
+  };
+  const workflow = operationsWorkflowView(
+    { orders: [source], invoices: [], receipts: [] },
+    undefined,
+    ["DDC"],
+    undefined,
+    undefined,
+    origins,
+  )!;
+  const matched = matchOrderBrands(
+    workflow.stages.orders.records,
+    [{ rows, sheet: "stock", year: 2026, file: "a", source: "a" }],
+    {} as import("../lib/types").User,
+    {
+      file: "file",
+      sheet: "codes",
+      source: "b",
+      codes: { "3CE": "C" },
+      legacy: { reviewed: { 5: "3CE" }, other: { 6: "3CE" } },
+    },
+    origins,
+  );
+  assert.deepEqual(
+    matched.map((r) => r.brand),
+    ["A", undefined, "C", "C", undefined, undefined],
+  );
+  assert.equal(
+    orderBrands(matched).detail.reduce((sum, r) => sum + (r.kEUR ?? 0), 0),
+    6,
+  );
+});

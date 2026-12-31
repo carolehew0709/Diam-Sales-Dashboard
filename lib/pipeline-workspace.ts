@@ -56,6 +56,49 @@ export function contributionRanking(
     .slice(0, 5);
 }
 
+/** Distinct within each stage. A project may occur in more than one stage. */
+export function stageShares(counts: number[]) {
+  const sum = counts.reduce((a, b) => a + b, 0);
+  return counts.map((n) => (sum ? n / sum : 0));
+}
+
+export function closeByMonth(rows: Opportunity[], year: string) {
+  const dated = rows.filter((r) => r.expectedClose?.startsWith(year + "-"));
+  const months = [
+    ...new Set(dated.map((r) => r.expectedClose!.slice(0, 7))),
+  ].sort();
+  const teams = [...groupPipelineRows(dated, (r) => r.team)]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([team, records]) => {
+      const buckets = groupPipelineRows(records, (r) =>
+        r.expectedClose!.slice(0, 7),
+      );
+      return {
+        team,
+        values: months.map((month) => {
+          const bucket = buckets.get(month);
+          return bucket ? forecast(bucket) : null;
+        }),
+      };
+    });
+  const bars = months.flatMap((month, index) => {
+    const values = teams.map((t) => t.values[index]);
+    if (!values.some((value) => value !== null)) return [];
+    let high = 0,
+      low = 0;
+    const segments = values.map((value) => {
+      if (value === null) return null;
+      const start = value < 0 ? low : high;
+      const end = start + value;
+      if (value < 0) low = end;
+      else high = end;
+      return { value, start, end };
+    });
+    return [{ month, segments, high, low, total: high + low }];
+  });
+  return { teams, months, bars };
+}
+
 export function stageTeamTotals(rows: Opportunity[], stages: string[]) {
   const groups = groupPipelineRows(rows, (row) => row.stage ?? "");
   const totals = projectTotals(rows);

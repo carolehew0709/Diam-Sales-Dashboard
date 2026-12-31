@@ -1,4 +1,4 @@
-import {matchOrderBrands} from "@/lib/operations-order-brands";
+import {matchOrderBrands, type JobBrandDirectory} from "@/lib/operations-order-brands";
 import {loadReport} from "@/lib/operations-archive";
 import type {ReportFile} from "@/lib/operations-analysis";
 import {readOperationsAnalysis} from "@/lib/storage";
@@ -63,6 +63,7 @@ export async function GET(request: Request) {
     if (canSeeDdc) scopes.push("DDC");
     if (canSeeDehk) scopes.push("DEHK");
     const sources = state.salesOperationsWorkflow;
+    const orderOrigins = params.has("summary") ? new WeakMap() : undefined;
     const workflow =
       wantsWorkflow && sources
         ? operationsWorkflowView(
@@ -71,6 +72,7 @@ export async function GET(request: Request) {
             scopes,
             state.teamActualData,
             user,
+            orderOrigins,
           )
         : null;
     const version=workflow&&(params.has("register")||params.has("summary"))?createHash("sha256").update(JSON.stringify(workflow)).digest("hex"):undefined;
@@ -116,7 +118,16 @@ export async function GET(request: Request) {
           // Only the DDC transit and stock reports carry SKU identifiers.
           const reports=await Promise.all([active.hashes.transitDDC,active.hashes.stock].filter(Boolean).map(hash=>loadReport<ReportFile>(hash))).catch(()=>[]);
           brandSources=[...new Set(reports.map(r=>r.file+" · "+r.sheet))];
-          workflow.stages.orders.records=matchOrderBrands(workflow.stages.orders.records,reports,user);
+          // A failed inventory load cannot be treated as an unmatched SKU.
+          if (reports.length === 2) {
+            const directory = active.hashes.jobBrands
+              ? await loadReport<JobBrandDirectory>(active.hashes.jobBrands)
+              : undefined;
+            if (directory) brandSources.push(directory.file+" · "+directory.sheet+" · JOB NO (IC)");
+            workflow.stages.orders.records = matchOrderBrands(
+              workflow.stages.orders.records, reports, user, directory, orderOrigins,
+            );
+          }
         }
       }
       return {

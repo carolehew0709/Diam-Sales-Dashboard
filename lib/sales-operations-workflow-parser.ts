@@ -222,6 +222,7 @@ export function parseOperationsRegister(
     (kind === "receipts" && text(value(relatedPartyColumn, 1)) !== relatedPartyLabel)
   )
     throw new Error(`${workbook.file}: unsupported operations export layout`);
+  const hasJob = kind === "orders" && text(value("IC",1)) === "*项目编码.项目编码";
   const records: OperationsWorkflowRecord[] = [];
   const byReceipt = new Map<string, OperationsWorkflowRecord>();
   const last = XLSX.utils.decode_range(sheet["!ref"]).e.r + 1;
@@ -252,6 +253,7 @@ export function parseOperationsRegister(
         amount: number(value("JK", row)),
         quantity,
         item: text(value("GD", row)),
+        ...(hasJob ? {jobPrefix:text(value("IC",row)).slice(0,3).toUpperCase()} : {}),
         sourceRow: row,
       });
       continue;

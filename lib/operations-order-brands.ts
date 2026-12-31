@@ -4,10 +4,21 @@ import type { ReportFile } from "./operations-analysis";
 import type { OperationsWorkflowRecord as Row } from "./sales-operations-workflow-types";
 import { operationsStageTotals } from "./sales-operations-workflow";
 
+export type JobBrandDirectory = {
+  file: string;
+  sheet: string;
+  source: string;
+  codes: Record<string, string>;
+  // Before the order parser stored IC, recover the prefix only for the same original workbook.
+  legacy: Record<string, Record<string, string>>;
+};
+
 export function matchOrderBrands(
   orders: Row[],
   reports: ReportFile[],
   user: User,
+  directory?: JobBrandDirectory,
+  origins?: WeakMap<Row, string>,
 ) {
   const index = new Map<string, string | null>();
   for (const { rows } of reports)
@@ -27,7 +38,19 @@ export function matchOrderBrands(
         index.set(sku, null);
     }
   return orders.map((row) => {
-    const brand = index.get(row.item?.trim() ?? "");
+    const exact = index.get(row.item?.trim() ?? "");
+    // null is explicit conflicting evidence. Only an absent SKU match can fall back.
+    if (exact === null || row.brand) return row;
+    if (exact) return { ...row, brand: exact };
+    if (!directory) return row;
+    const source = origins?.get(row);
+    const prefix =
+      row.jobPrefix ??
+      (source ? directory.legacy[source]?.[row.sourceRow] : undefined);
+    const brand =
+      prefix && Object.hasOwn(directory.codes, prefix)
+        ? directory.codes[prefix]
+        : undefined;
     return brand ? { ...row, brand } : row;
   });
 }

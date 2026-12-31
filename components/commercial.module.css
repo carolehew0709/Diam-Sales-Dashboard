@@ -462,4 +462,35 @@
 
 .stageBars {min-width:0}
 .stageBars :global(.graphic-plot){overflow-x:auto}
-.stageBars :global(.graphic-plot svg){min-width:1040px}
+
+.keyBadge {
+  width: fit-content;
+  padding: 2px 6px;
+  background: #f4e8cd;
+  border-radius: 5px;
+  color: #775525;
+  font-weight: 600;
+}
+.rankList { margin: 14px 0 0; padding: 0; list-style: none; }
+.rankList li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.rankList .tableStack { width: 8rem; overflow-wrap: anywhere; }
+.rankLabel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rankLabel > div { background: var(--panel-soft); margin-top: 8px; border-radius: 6px; }
+.rankLabel > div > div {height: 6px; background: #b4843e; border-radius: inherit;}
+.rankingPanels > section:last-child .rankLabel > div > div {background: #54758d;}
+.rankValue {text-align:right; min-width: 5rem;}
+.rankValue small {display:block; margin-top:4px; color:var(--muted);}
+@media (max-width:560px) {
+  .rankList li {display:grid; grid-template-columns:minmax(0,1fr) auto;gap:6px;}
+  .rankList .tableStack {width:auto;display:flex;align-items:center;gap:6px;}
+  .rankValue {grid-area:1/2/3/3;}
+  .rankLabel {grid-column:1;}
+}

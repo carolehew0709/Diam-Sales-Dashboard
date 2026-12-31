@@ -79,6 +79,7 @@ const projections = {
   shipment: ["shipmentRegister"],
   execution: ["salesOperations", "teamActualData"],
   followUp: ["salesOperationsInvoiceFollowUp"],
+  operationsAnalysis: ["operationsAnalysis"],
 } as const satisfies Record<string, readonly (keyof Store)[]>;
 type Projection = keyof typeof projections;
 

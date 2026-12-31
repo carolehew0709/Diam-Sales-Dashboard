@@ -35,6 +35,7 @@ export function operationsWorkflowView(
   entities: OperationsEntity[],
   mappings?: Store["teamActualData"],
   user?: User,
+  orderOrigins?: WeakMap<OperationsWorkflowRecord,string>,
 ) {
   const allowedExecution = entities.includes("DDC") ? execution : undefined;
   // Keep source precedence and document deduplication independent of access.
@@ -99,7 +100,15 @@ export function operationsWorkflowView(
         return filter(row);
       });
       for (const key of documents) earlierDocuments.add(key);
-      return selected;
+      return selected.flatMap((row) => {
+        const team = visibleTeam(row.team);
+        if (team === undefined) return [];
+        const visible = { ...row, team };
+        // Keep provenance server-side, without adding it to the register payload or version.
+        if (kind === "orders" && source.sheet === "sheet1")
+          orderOrigins?.set(visible, source.fingerprint);
+        return [visible];
+      });
     });
     return {
       expected: entities,
@@ -111,10 +120,7 @@ export function operationsWorkflowView(
         asOf,
         ...(supplemental ? { supplemental } : {}),
       })),
-      records: records.flatMap((row) => {
-        const team = visibleTeam(row.team);
-        return team === undefined ? [] : [{...row, team}];
-      }),
+      records,
     };
   };
   const orders = documentStage(

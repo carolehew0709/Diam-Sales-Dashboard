@@ -256,7 +256,8 @@ export function PipelineSalesStatusPanel({
   rows,
   reference,
   asOf,
-}: StatusData) {
+  context,
+}: Props) {
   const { tr } = useI18n();
   const [period, setPeriod] = useState<PipelinePeriod>("weekly");
   const title = tr("pipeline.salesStages");
@@ -266,7 +267,7 @@ export function PipelineSalesStatusPanel({
       context={
         tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd") +
         " · " +
-        asOf
+        context
       }
       rows={projectPeriodRows(rows, reference, asOf, period)}
       title={tr("pipeline.teamStages")}

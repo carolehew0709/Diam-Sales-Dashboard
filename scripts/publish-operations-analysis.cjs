@@ -11,17 +11,85 @@ const { archiveWorkbook, workbookArchiveDirectory } = load(
   path.resolve("lib/workbook-intake.ts"),
 );
 const digest = (b) => createHash("sha256").update(b).digest("hex");
+async function prepareBrands(dir) {
+  const XLSX = load("xlsx");
+  const file = "品牌.xlsx",
+    sheet = "品牌";
+  const workbook = await fs.readFile(path.join(dir, file));
+  const data = XLSX.read(workbook, { type: "buffer" }).Sheets[sheet];
+  assert.equal(data?.A2?.v, "前三码");
+  assert.equal(data?.D2?.v, "名称-英文");
+  const codes = Object.create(null);
+  const last = XLSX.utils.decode_range(data["!ref"]).e.r + 1;
+  for (let row = 3; row <= last; row++) {
+    const code = String(data["A" + row]?.v ?? "")
+      .trim()
+      .toUpperCase();
+    const brand = String(data["D" + row]?.v ?? "").trim();
+    if (!code && !brand) continue;
+    assert(
+      code.length === 3 && brand && !Object.hasOwn(codes, code),
+      "Invalid brand row " + row,
+    );
+    codes[code] = brand;
+  }
+  assert(Object.keys(codes).length);
+  const legacy = JSON.parse(
+    await fs.readFile(path.join(dir, "legacy.json"), "utf8"),
+  );
+  for (const [hash, rows] of Object.entries(legacy)) {
+    assert(/^[a-f0-9]{64}$/.test(hash));
+    assert.equal(
+      digest(
+        await fs.readFile(
+          path.join(workbookArchiveDirectory(), hash + ".xlsx"),
+        ),
+      ),
+      hash,
+    );
+    assert(
+      Object.entries(rows).every(
+        ([row, prefix]) =>
+          Number.isInteger(+row) &&
+          +row >= 2 &&
+          typeof prefix === "string" &&
+          prefix.length === 3,
+      ),
+    );
+    console.log(
+      "Verified archive",
+      hash,
+      Object.keys(rows).length,
+      "order prefixes",
+    );
+  }
+  console.log(file, sheet, Object.keys(codes).length, "unique codes");
+  const bytes = Buffer.from(
+    JSON.stringify({ file, sheet, source: digest(workbook), codes, legacy }),
+  );
+  return { workbook, bytes };
+}
+
 async function main() {
   const [, , mode, dir, token] = process.argv;
   assert(["review", "publish"].includes(mode));
-  const previous = (await storage.read()).operationsAnalysis;
+  const previous = (await storage.read("operationsAnalysis")).operationsAnalysis;
   const rebate = process.argv.includes("--rebate");
-  if (rebate) assert(previous?.hashes, "Initialize operations first");
+  const brands = process.argv.includes("--brands");
+  assert(!(brands && rebate));
+  if (rebate || brands) assert(previous?.hashes, "Initialize operations first");
   const hashes = { ...previous?.hashes },
     files = new Map();
-  for (const key of rebate
-    ? ["rebate"]
-    : ["transitDDC", "transitDEHK", "stock", "freight"]) {
+  if (brands) {
+    const entry = await prepareBrands(dir);
+    hashes.jobBrands = digest(entry.bytes);
+    files.set(hashes.jobBrands, entry);
+  }
+  for (const key of brands
+    ? []
+    : rebate
+      ? ["rebate"]
+      : ["transitDDC", "transitDEHK", "stock", "freight"]) {
     const bytes = await fs.readFile(path.join(dir, key + ".json"));
     const { source, rows, year, sheet, file } = JSON.parse(bytes);
     assert(/^[0-9a-f]{64}$/.test(source) && rows.length && year === 2026);
@@ -78,7 +146,10 @@ async function main() {
   }
   const review = digest(JSON.stringify([previous?.at, hashes]));
   if (mode === "review") return console.log(review);
-  if (rebate && previous.hashes.rebate === hashes.rebate)
+  if (
+    (brands && hashes.jobBrands === previous.hashes.jobBrands) ||
+    (rebate && previous.hashes.rebate === hashes.rebate)
+  )
     return console.log("Already published");
   assert.equal(token, review);
   for (const [hash, { bytes, workbook }] of files) {
@@ -106,11 +177,15 @@ async function main() {
       id: randomUUID(),
       actor: admin.id,
       at,
-      action: rebate ? "publish-rebate" : "publish-operations-analysis",
+      action: brands
+        ? "publish-order-brands"
+        : rebate
+          ? "publish-rebate"
+          : "publish-operations-analysis",
       subject: JSON.stringify({ previous, hashes }),
     });
-  });
-  assert.deepEqual((await storage.read()).operationsAnalysis.hashes, hashes);
+  }, "operationsAnalysis");
+  assert.deepEqual((await storage.read("operationsAnalysis")).operationsAnalysis.hashes, hashes);
 }
 main().catch((e) => {
   console.error(e);

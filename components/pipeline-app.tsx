@@ -517,20 +517,13 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   <p className={styles.note}>{tr("pipeline.monthNote")}</p>
                 </section>
                 <PipelineSalesStatusPanel
+                  context={chartContext}
                   rows={rows}
                   reference={reference}
                   asOf={asOf}
                 />
-                <PipelineContributions rows={rows} />
-                <ExpectedClose rows={rows} />
-                <section className={styles.panel}>
-                  <h2>{tr("pipeline.keyProjects")}</h2>
-                  {keyRows.length ? (
-                    <PipelineStatusSummary rows={keyRows} />
-                  ) : (
-                    <p className={styles.note}>{tr("pipeline.noKey")}</p>
-                  )}
-                </section>
+                <PipelineContributions rows={rows} keyIds={keyIds} />
+                <ExpectedClose rows={rows} context={chartContext} />
                 <PipelineStatusPanel
                   rows={rows}
                   reference={reference}
@@ -542,6 +535,10 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
                   income={movement.income}
                   context={chartContext}
                 />
+                <details className={styles.panel}>
+                  <summary>{tr("pipeline.keyProjects")} · {new Set(keyRows.map(projectKey)).size}</summary>
+                  {keyRows.length ? <PipelineStatusSummary rows={keyRows} /> : <p className={styles.note}>{tr("pipeline.noKey")}</p>}
+                </details>
               </>
             )}
             {section === "by-salesperson" && (

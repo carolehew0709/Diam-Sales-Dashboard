@@ -10,6 +10,8 @@ import {
 import type { Opportunity } from "../lib/pipeline";
 import {
   contributionRanking,
+  closeByMonth,
+  stageShares,
   stageTeamTotals,
 } from "../lib/pipeline-workspace";
 const row = (id: string, patch: Partial<Opportunity> = {}): Opportunity => ({
@@ -220,5 +222,44 @@ test("Weekly and YTD status trends follow project creation cohorts and current s
     stages.at(-1)!.values[0].projects,
     1,
     "ERP/OB filtering is explicitly deferred",
+  );
+});
+
+test("stage shares count project-stage pairs while conversion deduplicates projects", () => {
+  const team = stageTeamTotals(
+    [
+      row("a"),
+      row("b"),
+      row("c", { stage: "production" }),
+      row("d", { stage: "complete" }),
+      row("e", { project: "P2" }),
+    ],
+    ["quote", "production", "complete"],
+  );
+  assert.deepEqual(stageShares(team.byStage), [0.5, 0.25, 0.25]);
+  assert.equal(team.projects, 2);
+  assert.equal(team.winRate, 0.5);
+  assert.deepEqual(stageShares([0, 0]), [0, 0]);
+});
+
+test("expected close charts skip missing months, preserve zeros and split negative amounts", () => {
+  const result = closeByMonth(
+    [
+      row("a", { expectedClose: "2026-01-03", amount: null }),
+      row("b", { expectedClose: "2026-05-01", amount: 0 }),
+      row("c", { expectedClose: "2026-12-09", amount: 7700, currency: "RMB" }),
+      row("d", { expectedClose: "2026-12-10", amount: -500, team: "X" }),
+      row("e", { expectedClose: "2027-01-02" }),
+      row("f"),
+    ],
+    "2026",
+  );
+  assert.deepEqual(result.teams[0].values, [null, 0, 1]);
+  assert.deepEqual(
+    result.bars.map((b) => [b.month, b.low, b.high, b.total]),
+    [
+      ["2026-05", 0, 0, 0],
+      ["2026-12", -0.5, 1, 0.5],
+    ],
   );
 });

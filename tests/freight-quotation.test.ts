@@ -24,6 +24,8 @@ import {
 } from "../lib/freight-quote-export";
 import {
   freightFeeCheck,
+  freightGroups,
+  invitationCode,
   freightMinorUnits,
   freightTotal,
   type FreightLine,
@@ -412,4 +414,37 @@ test("localized fees remain visible beside supplier text in current and historic
   const en = freightDocument(inquiry, revision, a.assignment.id, "en");
   assert.match(en.rows[0].label, /[A-Za-z]+ · USD2000$/);
   assert.equal(revision.lines[0].name, "USD2000");
+});
+
+test("supplier link paste and raw invitation codes resolve locally without accepting partial codes", () => {
+  const code = "AB_-" + "z".repeat(39);
+  assert.equal(invitationCode(" " + code + " "), code);
+  assert.equal(invitationCode("#access=" + code), code);
+  assert.equal(invitationCode("https://example.test/en/freight-offer#access=" + code), code);
+  assert.equal(invitationCode(code.slice(1)), "");
+  assert.equal(invitationCode("https://example.test/?access=" + code), "");
+});
+
+test("FCL optional charges stay scoped from inquiry to supplier to formal totals", () => {
+  const { state, inquiry } = fixture();
+  const fees = [...freightGroups.seaFcl];
+  assert.deepEqual(fees, ["booking", "thc", "manifest", "documentation"]);
+  assert.throws(() => createFreightInquiry(state, staff, { ...inquiry, feeIds: fees }), { status: 400 });
+  const sea = createFreightInquiry(state, staff, { ...inquiry, mode: "sea-fcl",
+    containerType: "20GP", containerCount: "1", feeIds: [...fees, "other"] });
+  const invite = inviteFreightContact(state, staff, { inquiryId: sea.id, contact: "Demo", feeIds: fees });
+  const credential = { id: invite.assignment.id, hash: hashInvite(invite.code) };
+  const draft = freightGuestView(state, activeFreightInvite(state, credential.hash)).assignment.draft;
+  assert.deepEqual(draft.lines.map((line) => line.feeId), fees);
+  const lines = draft.lines.map((line, i) => ({ ...line, amount: ["10.25", "20", "0", "4.05"][i] }));
+  const body = { lines, validUntil: "2030-02-01", version: 1 };
+  assert.throws(() => saveFreightGuest(state, credential, { ...body,
+    lines: [...lines, { ...lines[0], feeId: "other" }] }, true), { status: 400 });
+  saveFreightGuest(state, credential, body, true);
+  const reviewed = reviewFreightQuote(state, staff, { id: credential.id, version: 2 }, "confirmed");
+  const doc = freightDocument(sea, reviewed.revisions[0], credential.id, "zh-CN");
+  assert.equal(doc.total, 3430);
+  assert.deepEqual(doc.rows.map((row) => row.label), ["订舱费", "码头操作费（THC）", "舱单费", "文件费"]);
+  assert.deepEqual(freightDocument(sea, reviewed.revisions[0], credential.id, "en").rows.map(row => row.label),
+    ["Booking fee", "Terminal handling charge (THC)", "Manifest fee", "Documentation fee"]);
 });

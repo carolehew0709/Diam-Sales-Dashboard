@@ -7,6 +7,7 @@ import {
   freightCurrencies,
   freightContainerTypes,
   freightFeeIds,
+  nonFclFees,
   freightGroups,
   freightIncoterms,
   freightModes,
@@ -75,7 +76,12 @@ export function FreightInquiryForm({
 }) {
   const { tr } = useI18n();
   const [isFcl, setIsFcl] = useState(initial?.mode === "sea-fcl");
-  const [fees, setFees] = useState(initial?.feeIds ?? defaultFreightFees);
+  // Keep FCL choices when switching modes, but never submit hidden charges.
+  const [chosen, setChosen] = useState<FreightFee[]>(() =>
+    initial?.mode === "sea-fcl" ? initial.feeIds : [...(initial?.feeIds ?? defaultFreightFees), ...freightGroups.seaFcl],
+  );
+  const allowed = isFcl ? freightFeeIds : nonFclFees;
+  const fees = chosen.filter((fee) => allowed.includes(fee));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -226,9 +232,9 @@ export function FreightInquiryForm({
       <section className={styles.panel}>
         <h2>{tr("freight.feeItems")}</h2>
         <FreightFeePicker
-          allowed={freightFeeIds}
+          allowed={allowed}
           selected={fees}
-          onChange={setFees}
+          onChange={(next) => setChosen(isFcl ? next : [...next, ...chosen.filter((id) => !allowed.includes(id))])}
         />
         <div className={styles.endActions}>
           <button className={styles.primary} disabled={busy || !fees.length}>

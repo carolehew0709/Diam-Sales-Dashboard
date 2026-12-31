@@ -34,6 +34,7 @@ export const freightIncoterms = [
 
 export const freightGroups = {
   origin: ["origin-clearance", "origin-trucking", "origin-handling"],
+  seaFcl: ["booking", "thc", "manifest", "documentation"],
   freight: ["main-freight", "baf", "caf", "isps", "gri", "freight-other"],
   destination: [
     "dest-service",
@@ -53,6 +54,9 @@ export const freightGroups = {
 export type FreightGroup = keyof typeof freightGroups;
 export type FreightFee = (typeof freightGroups)[FreightGroup][number];
 export const freightFeeIds = Object.values(freightGroups).flat();
+export const nonFclFees = freightFeeIds.filter((id) =>
+  !freightGroups.seaFcl.some((fee) => fee === id),
+);
 export const defaultFreightFees: FreightFee[] = [
   "origin-clearance",
   "origin-trucking",
@@ -143,6 +147,14 @@ export type FreightGuestQuote = {
   >;
   returnNote: string;
 };
+
+// Parse pasted links locally. Only the code goes to the sign-in endpoint.
+export function invitationCode(value: string) {
+  const trimmed = value.trim();
+  const hash = trimmed.indexOf("#");
+  const code = hash < 0 ? trimmed : new URLSearchParams(trimmed.slice(hash + 1)).get("access");
+  return code && /^[A-Za-z0-9_-]{43}$/.test(code) ? code : "";
+}
 
 export function freightLineLabel(standard: string, name: string) {
   return name && name !== standard ? `${standard} · ${name}` : standard;

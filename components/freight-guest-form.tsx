@@ -7,12 +7,14 @@ import {
   freightCargoFields,
   freightModeLabel,
   freightGroups,
+  invitationCode,
   freightMinorUnits,
   freightMoney,
   freightTotal,
   type FreightDraft,
   type FreightGuestQuote,
 } from "@/lib/freight-quote";
+import { requestSignal } from "@/lib/request-signal";
 import { LanguageSwitcher } from "./language-switcher";
 import { useI18n } from "./i18n-provider";
 import { isMessageKey } from "@/lib/i18n";
@@ -30,6 +32,8 @@ export function FreightGuestForm() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [connection, setConnection] = useState(0);
+  const [offline, setOffline] = useState(false);
   const [message, setMessage] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState("");
@@ -41,40 +45,55 @@ export function FreightGuestForm() {
   }
 
   useEffect(() => {
-    const fragment = new URLSearchParams(window.location.hash.slice(1)).get(
-      "access",
-    );
-    if (fragment) {
+    window.dispatchEvent(new Event("diam:mounted"));
+    setError("");
+    setOffline(false);
+    // Keep the fragment until sign-in succeeds so a refresh cannot lose it.
+    if (window.location.hash) {
+      const fragment = invitationCode(window.location.hash);
       setCode(fragment);
-      window.history.replaceState(
-        window.history.state,
-        "",
-        window.location.pathname + window.location.search,
-      );
+      if (!fragment) setError("freight.inviteInvalid");
       setLoading(false);
       return;
     }
     const controller = new AbortController();
-    freightRequest<{ quote: FreightGuestQuote }>(
-      endpoint,
-      undefined,
-      controller.signal,
-    )
-      .then(({ quote: next }) => accept(next))
-      .catch((reason) => {
-        const failure = freightError(reason);
-        if (!controller.signal.aborted && failure !== "freight.guestSignIn")
-          setError(failure);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
+    const { signal } = controller;
+    async function restore() {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const result = await freightRequest<{ quote: FreightGuestQuote }>(
+            endpoint, undefined, requestSignal(7000, signal),
+          );
+          if (!signal.aborted) accept(result.quote);
+          return;
+        } catch (reason) {
+          if (signal.aborted) return;
+          const failure = freightError(reason);
+          if (failure === "freight.guestSignIn") return;
+          if (failure.startsWith("freight.") && failure !== "freight.requestFailed") {
+            setError(failure);
+            return;
+          }
+          if (attempt === 1 || navigator.onLine === false) {
+            setOffline(true);
+            setError("freight.connectionLost");
+            return;
+          }
+        }
+      }
+    }
+    void restore().finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [connection]);
 
   async function run(
     action: "sign-in" | "sign-out" | "save" | "submit" | "reload",
   ) {
+    if (busy) return;
+    if (action === "sign-in" && !invitationCode(code)) {
+      setError("freight.inviteInvalid");
+      return;
+    }
     setBusy(true);
     setError("");
     setMessage("");
@@ -90,20 +109,29 @@ export function FreightGuestForm() {
         action === "reload"
           ? undefined
           : action === "sign-in"
-            ? { action, code: code.trim() }
+            ? { action, code: invitationCode(code) }
             : { action, ...draft, version: quote?.assignment.version };
       const result = await freightRequest<{ quote: FreightGuestQuote }>(
         endpoint,
         input,
+        action === "reload" ? requestSignal(12000) : undefined,
+        quote?.assignment.id,
       );
       accept(result.quote);
-      if (action === "sign-in") setCode("");
+      if (action === "sign-in") {
+        setCode("");
+        setOffline(false);
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      }
       if (action === "save" || action === "submit")
         setMessage(
           action === "save" ? "freight.saveNotice" : "freight.submitNotice",
         );
     } catch (reason) {
-      setError(freightError(reason));
+      const failure = freightError(reason);
+      setError(failure === "write.signInCheck" || failure === "freight.requestFailed" ||
+        (reason instanceof DOMException && reason.name === "TimeoutError")
+        ? "freight.connectionLost" : failure);
     } finally {
       setBusy(false);
     }
@@ -170,12 +198,12 @@ export function FreightGuestForm() {
             <h1>{tr("freight.guestTitle")}</h1>
             <p>{tr("freight.guestIntro")} {tr("ux.invite")}</p>
             <label className={styles.field}>
-              {tr("freight.inviteCode")}
+              {tr("freight.pasteInvite")}
               <input
                 type="password"
                 autoComplete="off"
                 required
-                maxLength={80}
+                maxLength={512}
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
               />
@@ -185,8 +213,12 @@ export function FreightGuestForm() {
                 {messageText(error)}
               </p>
             )}
+            {offline && <button type="button" className={styles.secondary} disabled={busy}
+              onClick={() => { setLoading(true); setConnection((value) => value + 1); }}>
+              {tr("freight.retryConnection")}
+            </button>}
             <button className={styles.primary} disabled={busy}>
-              {tr("freight.openQuote")}
+              {tr(busy ? "freight.connecting" : "freight.openQuote")}
               <ArrowRight size={16} />
             </button>
           </form>
@@ -293,7 +325,7 @@ export function FreightGuestForm() {
                                   ...old,
                                   lines: old.lines.map((item, i) =>
                                     i === index
-                                      ? { ...item, [key]: value }
+                                      ? { ...item, [key]: value.replace(/[\u0000-\u001f\u007f]/g, " ") }
                                       : item,
                                   ),
                                 },

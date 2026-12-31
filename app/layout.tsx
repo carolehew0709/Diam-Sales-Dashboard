@@ -1,7 +1,7 @@
 import "./globals.css";
 import "./experience.css";
 import { WriteFeedback } from "@/components/write-feedback";
-import DashboardApp from "@/components/dashboard-app";
+import { DashboardEntry } from "@/components/dashboard-entry";
 import { I18nProvider } from "@/components/i18n-provider";
 import { reloadScrollResetScript } from "@/lib/reload-scroll";
 import { startupRecoveryScript } from "@/lib/startup-recovery";
@@ -21,7 +21,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: reloadScrollResetScript }} />
       </head>
       <body>
-        <I18nProvider><WriteFeedback /><DashboardApp />{children}</I18nProvider>
+        <I18nProvider><WriteFeedback /><DashboardEntry />{children}</I18nProvider>
       </body>
     </html>
   );

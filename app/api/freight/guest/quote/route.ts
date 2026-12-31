@@ -14,6 +14,13 @@ import {
   startFreightGuestSession,
 } from "@/lib/freight-guest-session";
 
+// A second supplier link in another tab may have replaced the session cookie.
+// The optional id can only narrow the authenticated session, never select one.
+function checkAssignment(request: Request, id: string) {
+  const expected = request.headers.get("X-Diam-Assignment");
+  if (expected && expected !== id) throw new ApiError(409, "freight.otherSession");
+}
+
 export async function GET(request: Request) {
   return api(async () => {
     if (!freightGuestEnabled())
@@ -21,6 +28,7 @@ export async function GET(request: Request) {
     const credential = await freightGuestCredential(
       request.headers.get("X-Diam-Login"),
     );
+    checkAssignment(request, credential.id);
     const state = await storage.read("freight");
     return {
       quote: freightGuestView(
@@ -56,6 +64,7 @@ export async function POST(request: Request) {
       return { ok: true };
     }
     const credential = await freightGuestCredential();
+    checkAssignment(request, credential.id);
     if (input.action !== "save" && input.action !== "submit")
       throw new ApiError(400, "freight.invalidInput");
     const quote = await storage.transaction(

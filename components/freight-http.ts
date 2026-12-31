@@ -1,25 +1,37 @@
 import { requestSignal } from "@/lib/request-signal";
 import { writeRequest, WriteInterrupted } from "@/lib/write-request";
 
+// Some embedded browsers have getRandomValues but no randomUUID.
+function loginAttempt() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
+    value.toString(16).padStart(2, "0"),
+  ).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 export async function freightRequest<T>(
   url: string,
   input?: object,
   signal?: AbortSignal,
+  assignmentId?: string,
 ): Promise<T> {
   const action = input && "action" in input ? input.action : undefined;
   const session = action === "sign-in" || action === "sign-out";
-  const attempt = action === "sign-in" ? crypto.randomUUID() : undefined;
+  const attempt = action === "sign-in" ? loginAttempt() : undefined;
+  const context = assignmentId ? { "X-Diam-Assignment": assignmentId } : undefined;
   const init: RequestInit = input
     ? {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...context,
           ...(attempt ? { "X-Diam-Login": attempt } : {}),
         },
         body: JSON.stringify(input),
         signal: session && !signal ? requestSignal(20000) : signal,
       }
-    : { cache: "no-store", signal };
+    : { cache: "no-store", headers: context, signal };
   const guest = url.startsWith("/api/freight/guest/");
   const key = guest
     ? "quote"
@@ -43,7 +55,7 @@ export async function freightRequest<T>(
               if (key === "record" && recordId)
                 return Response.json({ committed: true });
               const signal = requestSignal(15000);
-              const options: RequestInit = { cache: "no-store", signal };
+              const options: RequestInit = { cache: "no-store", headers: context, signal };
               if (!guest && !recordId) return;
               if (action === "invite" || action === "rotate") {
                 // This is the existing read-only link lookup, never a rotation.

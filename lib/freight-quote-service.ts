@@ -6,6 +6,7 @@ import {
   freightCurrencies,
   freightDefaults,
   freightFeeIds,
+  nonFclFees,
   freightIncoterms,
   freightMinorUnits,
   freightModes,
@@ -222,7 +223,7 @@ function inquiryFields(
     volumeM3: measurement(input.volumeM3),
     ddcServiceFee: input.ddcServiceFee,
     riskSurcharge: input.riskSurcharge,
-    feeIds: selectedFees(input.feeIds, freightFeeIds),
+    feeIds: selectedFees(input.feeIds, mode === "sea-fcl" ? freightFeeIds : nonFclFees),
   };
 }
 

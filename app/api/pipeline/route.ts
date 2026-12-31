@@ -25,13 +25,15 @@ export async function GET(request: Request) {
     const user = await currentUser();
     if (!hasPipelineAccess(user)) throw new ApiError(403, "common.noAccess");
     const state = await readReport("pipeline", user);
+    const params = new URL(request.url).searchParams;
     return {
       ok: true,
       data: pipelineForWeek(
         state.pipelineSnapshots ?? [],
         user,
-        new URL(request.url).searchParams.get("week"),
+        params.get("week"),
         state.teamActualData,
+        params.get("comparison") === "week" ? "week" : "month",
       ),
       publishable:
         storageStatus().writable &&

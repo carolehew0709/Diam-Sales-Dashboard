@@ -23,6 +23,50 @@ export function forecast(rows: Opportunity[]) {
   return pipelineIncomeKEUR(pipelineTotals(rows).amounts);
 }
 
+// null means at least one selected Entity has no prior snapshot.
+// An empty array is a valid snapshot with no rows matching the filters.
+export function teamProjectSummary(
+  rows: Opportunity[],
+  prior: Opportunity[] | null,
+) {
+  function summarize(records: Opportunity[], previous: Opportunity[] | null) {
+    const projects = groupPipelineRows(records, projectKey);
+    const total = projectTotals(records);
+    const before = previous === null ? null : projectTotals(previous);
+    return {
+      projects: total.projects,
+      income: total.kEUR,
+      projectChange: before ? total.projects - before.projects : null,
+      incomeChange:
+        before?.kEUR != null && total.kEUR != null
+          ? total.kEUR - before.kEUR
+          : null,
+      noIncome: [...projects.values()].filter((group) =>
+        group.every((r) => r.amount === null),
+      ).length,
+      opportunities: records.length,
+      won: projectTotals(records.filter((r) => r.status === "won")).kEUR,
+      ongoing: projectTotals(records.filter((r) => r.status === "active")).kEUR,
+    };
+  }
+  const now = groupPipelineRows(rows, (r) => r.team);
+  const before = groupPipelineRows(prior ?? [], (r) => r.team);
+  const teams = [...new Set([...now.keys(), ...before.keys()])]
+    .map((team) => ({
+      team,
+      ...summarize(
+        now.get(team) ?? [],
+        prior === null ? null : (before.get(team) ?? []),
+      ),
+    }))
+    .sort(
+      (a, b) =>
+        (b.income ?? -Infinity) - (a.income ?? -Infinity) ||
+        a.team.localeCompare(b.team),
+    );
+  return { teams, total: summarize(rows, prior) };
+}
+
 export function contributionRanking(
   rows: Opportunity[],
   by: "project" | "brand",

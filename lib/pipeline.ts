@@ -114,11 +114,16 @@ export function previousMonth(month: string) {
   return isoDate(new Date(Date.UTC(year, number - 2, 1))).slice(0, 7);
 }
 
+export function previousPipelineWeek(asOf: string) {
+  return isoDate(new Date(Date.parse(weekStart(asOf)) - 7 * DAY));
+}
+
 export function pipelineForWeek(
   snapshots: PipelineSnapshot[],
   user: User,
   requested: string | null,
   mappings?: Store["teamActualData"],
+  comparison: "month" | "week" = "month",
 ) {
   const scope = entities.filter(
     (entity) => hasPipelineAccess(user) && canView(user, entity),
@@ -139,7 +144,10 @@ export function pipelineForWeek(
   const previous = current.flatMap((snapshot) => {
     const month = previousMonth(snapshot.asOf.slice(0, 7));
     const earlier = ordered.find(
-      (s) => s.entityId === snapshot.entityId && s.asOf.startsWith(month),
+      (s) => s.entityId === snapshot.entityId &&
+        (comparison === "week"
+          ? weekStart(s.asOf) === previousPipelineWeek(snapshot.asOf)
+          : s.asOf.startsWith(month)),
     );
     return earlier ? [earlier] : [];
   });

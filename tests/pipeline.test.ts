@@ -292,6 +292,14 @@ test("Pipeline uses creation and loss dates and only serves authorized weekly sn
     "2026-10-30",
   );
   assert.equal(weekLabel(weekStart("2027-01-01")), "2026 · W53");
+  const byWeek = pipelineForWeek([
+    make("dhk","2027-01-08"), make("ddc","2027-01-01"),
+    make("dhk","2026-12-30"),make("dhk","2026-12-31"),
+    make("dhk","2026-12-18")
+  ],reader,null,undefined,"week");
+  assert.equal(weekLabel(byWeek.week),"2027 · W01");
+  assert.deepEqual(byWeek.previous.map(s=>[s.entityId,s.asOf]),[["dhk","2026-12-31"]]);
+  assert.equal(pipelineForWeek(snapshots,reader,null,undefined,"week").previous.length,0);
 });
 
 test("CRM accepts an unnamed opportunity only with an identifiable named project", () => {

@@ -348,6 +348,13 @@
   min-width: max(8rem, 12vw);
 }
 
+.table tfoot :is(th, td) {
+  font-weight: 700;
+  background: var(--panel-soft);
+  border-top: 2px solid var(--gold);
+}
+
+.stickyTable tfoot th:first-child,
 .stickyTable thead th:first-child {
   background: var(--panel-soft);
   z-index: 1;

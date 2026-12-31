@@ -25,7 +25,7 @@ export function usePipelineTrendAmounts(
     color,
     amount: kEUR === null ? "—" : number.format(kEUR),
   }));
-  const heading = `${title} · ${weekLabel(week).split(" · ")[1]}`;
+  const heading = `${title} · ${weekLabel(week)}`;
   return {
     summary: (
       <div className={styles.trendAmounts} role="group" aria-label={title}>

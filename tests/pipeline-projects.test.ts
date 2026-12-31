@@ -13,6 +13,7 @@ import {
   closeByMonth,
   stageShares,
   stageTeamTotals,
+  teamProjectSummary,
 } from "../lib/pipeline-workspace";
 const row = (id: string, patch: Partial<Opportunity> = {}): Opportunity => ({
   id,
@@ -262,4 +263,82 @@ test("expected close charts skip missing months, preserve zeros and split negati
       ["2026-12", -0.5, 1, 0.5],
     ],
   );
+});
+
+test("weekly projects keep the complete ISO week at New Year and calendar YTD restarts", () => {
+  const rows = [
+    row("prev", { created: "2026-12-28", status: "won" }),
+    row("jan", {
+      created: "2027-01-02",
+      project: "P2",
+      status: "lost",
+      decided: "2027-01-02",
+    }),
+    row("next", { created: "2027-01-04", project: "P3" }),
+    row("next-copy", { created: "2027-01-05", project: "P3", amount: null }),
+  ];
+  const week = projectStatusTrend(
+    rows,
+    rows,
+    "2027-01-05",
+    "weekly",
+    ["active", "lost", "won"],
+    false,
+  );
+  assert.deepEqual(
+    week.map((p) => [p.week, ...p.values.map((v) => v.projects)]),
+    [
+      ["2026-12-28", 0, 1, 1],
+      ["2027-01-04", 1, 0, 0],
+    ],
+  );
+  const ytd = projectStatusTrend(
+    rows,
+    rows,
+    "2027-01-05",
+    "ytd",
+    ["active", "lost", "won"],
+    false,
+  );
+  assert.deepEqual(
+    ytd.at(-1)!.values.map((v) => v.projects),
+    [1, 1, 0],
+  );
+  const movement = pipelineProjectMovement(rows, "2027-01-02");
+  assert.deepEqual(
+    [movement.weekAdded, movement.ytdAdded, movement.priorMonthAdded],
+    [2, 1, 1],
+  );
+  assert.equal(movement.weekAdded, 2);
+});
+
+test("weekly snapshot changes include departures and exclude duplicates without treating missing income as zero", () => {
+  const prior = [
+    row("old", { team: "Departed", amount: 4500 }),
+    row("other", { team: "B", amount: 0 }),
+    row("x", { project: "P2", amount: 7700, currency: "RMB" }),
+  ];
+  const rows = [
+    row("z", { team: "B", amount: 0 }),
+    row("x", { project: "P2", amount: null }),
+    row("y", { project: "P2", amount: 3000, team: "B" }),
+    row("new", { team: "New", project: "P3", amount: null }),
+  ];
+  const { teams, total } = teamProjectSummary(rows, prior);
+  assert.deepEqual(total, {
+    projects: 3,
+    income: 3,
+    projectChange: 1,
+    incomeChange: -2.5,
+    noIncome: 1,
+    opportunities: 4,
+    won: 0,
+    ongoing: 3,
+  });
+  assert.equal(teams.find((t) => t.team === "Team")!.incomeChange, null);
+  assert.equal(teams.find((t) => t.team === "Departed")!.incomeChange, -4.5);
+  assert.equal(teams.find((t) => t.team === "New")!.projectChange, 1);
+  assert.equal(teamProjectSummary([rows[0]], []).total.noIncome, 0);
+  assert.equal(teamProjectSummary(rows, null).total.projectChange, null);
+  assert.equal(teamProjectSummary(rows, null).total.incomeChange, null);
 });

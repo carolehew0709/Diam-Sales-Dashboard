@@ -83,7 +83,7 @@ type StatusData = {
 type Props = StatusData & {
   context: string;
 };
-const colors = ["#346e9c", "#aa5654"];
+const colors = ["#54758d", "#b45b53", "#357964"];
 function StatusTrend({
   rows,
   reference,
@@ -93,10 +93,17 @@ function StatusTrend({
   metric,
 }: Props & { period: PipelinePeriod; metric: "projects" | "kEUR" }) {
   const { tr, locale } = useI18n();
-  const keys = ["active", "lost"];
-  const series = projectStatusTrend(rows, reference, asOf, period, keys, false);
+  const keys = ["active", "lost", "won"];
+  const full = projectStatusTrend(rows, reference, asOf, period, keys, false);
+  // Keep gaps between cohorts and the selected week, dropping only empty leading weeks.
+  const first = full.findIndex((point) =>
+    point.values.some((v) => v.projects > 0),
+  );
+  const series = full.slice(first < 0 ? -1 : first);
   const label = (key: string) =>
-    tr(`pipeline.status.${key as "active" | "lost"}`);
+    key === "active"
+      ? tr("pipeline.status.ongoing")
+      : tr(`pipeline.status.${key as "lost" | "won"}`);
   const latest = series[series.length - 1];
   const { summary, description } = usePipelineTrendAmounts(
     latest.values.map(({ key, kEUR }, index) => ({
@@ -113,23 +120,28 @@ function StatusTrend({
   });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
     axis = integerAxis(series.flatMap((p) => p.values.map((v) => v[metric])));
-  const x = (i: number) => 54 + (i * 715) / Math.max(1, series.length - 1),
-    y = (v: number) => 212 - ((v - axis.min) / (axis.max - axis.min)) * 180;
-  const stride = Math.ceil(series.length / 6);
+  const width = Math.max(
+    960,
+    96 + series.length * (metric === "projects" ? 100 : 135),
+  );
+  const band = (width - 92) / series.length;
+  const step = Math.min(metric === "projects" ? 38 : 50, band / 3.12);
+  const bar = Math.min(23, step * 0.72);
+  const y = (v: number) => 274 - ((v - axis.min) / (axis.max - axis.min)) * 223;
+  const unit = metric === "projects" ? tr("pipeline.projects") : "kEUR";
   return (
     <GraphicCard
       title={title}
-      context={`${context} · ${metric === "projects" ? tr("pipeline.projects") : "kEUR"}`}
+      context={context + " · " + unit}
       note={note}
       summary={summary}
-      exportNote={`${description}. ${note}`}
-      height={285}
+      exportNote={description + ". " + note}
+      width={width}
+      height={330}
       exportTable={{
         columns: [
           { label: tr("common.week") },
-          ...keys.map((key) => ({
-            label: `${label(key)} (${metric === "projects" ? tr("pipeline.projects") : "kEUR"})`,
-          })),
+          ...keys.map((key) => ({ label: label(key) + " (" + unit + ")" })),
         ],
         rows: series.map((p) => [
           weekLabel(p.week),
@@ -139,87 +151,96 @@ function StatusTrend({
     >
       {axis.ticks.map((t) => (
         <g key={t}>
-          <line x1={54} x2={769} y1={y(t)} y2={y(t)} stroke="#e2ded4" />
-          <text x={45} y={y(t) + 4} textAnchor="end" fill="#706f67">
-            {Math.round(t).toLocaleString(locale)}
+          <line
+            x1={72}
+            x2={width - 20}
+            y1={y(t)}
+            y2={y(t)}
+            stroke={t ? "#e6e0d6" : "#aca594"}
+          />
+          <text x={62} y={y(t) + 4} textAnchor="end" fill="#706f67">
+            {number.format(t)}
           </text>
         </g>
       ))}
-      {series.map((p, i) =>
-        i % stride === 0 || i === series.length - 1 ? (
-          <text
-            key={p.week}
-            x={x(i)}
-            y={235}
-            textAnchor="middle"
-            fill="#706f67"
-          >
-            {weekLabel(p.week).split(" · ")[1]}
-          </text>
-        ) : null,
-      )}
-      {keys.map((key, k) => {
-        let known = false;
-        const d = series
-          .map((p, i) => {
-            const value = p.values[k][metric];
-            if (value === null) {
-              known = false;
-              return "";
-            }
-            const point = `${known ? "L" : "M"}${x(i)},${y(value)}`;
-            known = true;
-            return point;
-          })
-          .join(" ");
+      {keys.map((k, j) => (
+        <g key={k} transform={`translate(${72 + j * 122} 16)`}>
+          <rect y={-10} width={12} height={12} rx={3} fill={colors[j]} />
+          <text x={18}>{label(k)}</text>
+        </g>
+      ))}
+      {series.map((p, i) => {
+        const center = 72 + (i + 0.5) * band;
+        const week = weekLabel(p.week);
         return (
-          <g key={key}>
-            <path d={d} fill="none" stroke={colors[k]} strokeWidth={2} />
-            <circle
-              cx={65 + (k % 3) * 240}
-              cy={255 + Math.floor(k / 3) * 22}
-              r={4}
-              fill={colors[k]}
-            />
-            <text
-              x={76 + (k % 3) * 240}
-              y={259 + Math.floor(k / 3) * 22}
-              fill="#3d4036"
-            >
-              {label(key)}
-            </text>
-          </g>
+          <ChartMark
+            key={p.week}
+            lift={[0, 0]}
+            color={colors[0]}
+            hit={
+              <rect
+                x={center - band / 2}
+                width={band}
+                y={30}
+                height={290}
+                fill="white"
+              />
+            }
+            data={{
+              title: week,
+              subtitle: unit,
+              rows: p.values.map((v) => ({
+                label: label(v.key),
+                value: v[metric] === null ? "—" : number.format(v[metric]!),
+              })),
+            }}
+          >
+            <g>
+              {p.values.map((v, j) => {
+                const n = v[metric],
+                  cx = center + (j - 1) * step;
+                if (n === 0) return null;
+                const value =
+                  n === null
+                    ? "—"
+                    : number.format(metric === "projects" ? n : Math.round(n));
+                return (
+                  <g key={v.key}>
+                    {n !== null && (
+                      <rect
+                        x={cx - bar / 2}
+                        width={bar}
+                        y={Math.min(y(n), y(0))}
+                        height={Math.abs(y(n) - y(0))}
+                        rx={3}
+                        fill={colors[j]}
+                      />
+                    )}
+                    <text
+                      x={cx}
+                      y={y(n ?? 0) + (n && n < 0 ? 15 : -7)}
+                      textAnchor="middle"
+                      fill={colors[j]}
+                      fontWeight={700}
+                      fontSize={12}
+                    >
+                      {value}
+                    </text>
+                  </g>
+                );
+              })}
+              <text
+                x={center}
+                y={310}
+                textAnchor="middle"
+                fontWeight={i === series.length - 1 ? 700 : 400}
+              >
+                {week.split(" · ")[1]}
+              </text>
+            </g>
+          </ChartMark>
         );
       })}
-      {series.map((p, i) => (
-        <ChartMark
-          key={p.week}
-          color={colors[0]}
-          lift={[0, 0]}
-          data={{
-            title: weekLabel(p.week),
-            rows: p.values.map((v) => ({
-              label: label(v.key),
-              value: v[metric] === null ? "—" : number.format(v[metric]!),
-            })),
-          }}
-          hit={<rect x={x(i) - 6} y={32} width={12} height={182} fill="#fff" />}
-        >
-          <g>
-            {p.values.map((v, k) =>
-              v[metric] === null ? null : (
-                <circle
-                  key={v.key}
-                  cx={x(i)}
-                  cy={y(v[metric]!)}
-                  r={3}
-                  fill={colors[k]}
-                />
-              ),
-            )}
-          </g>
-        </ChartMark>
-      ))}
     </GraphicCard>
   );
 }

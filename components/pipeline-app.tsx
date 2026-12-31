@@ -164,7 +164,9 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
     const controller = new AbortController();
     setBusy(true);
     setError(false);
-    void fetch(`/api/pipeline?week=${encodeURIComponent(week)}`, {
+    const query = new URLSearchParams({ week });
+    if (section === "by-salesperson") query.set("comparison", "week");
+    void fetch("/api/pipeline?" + query, {
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -184,7 +186,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
         }
       });
     return () => controller.abort();
-  }, [week, version]);
+  }, [week, version, section]);
 
   const current =
     data?.current.filter((s) =>
@@ -294,7 +296,7 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
             >
               <option value="">
                 {tr("pipeline.latest")} ·{" "}
-                {weekLabel(data.weeks[0]).split(" · ")[1]}
+                {weekLabel(data.weeks[0])}
               </option>
               {data.weeks.map((date) => (
                 <option value={date} key={date}>
@@ -542,7 +544,13 @@ export function PipelineApp({ section }: { section: PipelineSection }) {
               </>
             )}
             {section === "by-salesperson" && (
-              <PipelineSalespersonDetail rows={rows} />
+              <PipelineSalespersonDetail
+                rows={rows}
+                current={current}
+                previous={data?.previous ?? []}
+                filters={filters}
+                asOf={asOf}
+              />
             )}
             {section === "by-customer" && (
               <PipelineCustomerDetail rows={rows} />

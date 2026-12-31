@@ -90,8 +90,8 @@ export function pipelineProjectMovement(
   const lost = ids.filter(
     (id) => dates.get(id)!.lost && dates.get(id)!.lost! >= start,
   );
-  const thisWeek = created.filter((id) => dates.get(id)!.created >= week),
-    lostWeek = lost.filter((id) => dates.get(id)!.lost! >= week);
+  const thisWeek = ids.filter((id) => dates.get(id)!.created >= week),
+    lostWeek = ids.filter((id) => (dates.get(id)!.lost ?? "") >= week);
   const income = (keys: string[], loss = false) => {
     const set = new Set(keys);
     const totals = projectTotals(
@@ -130,13 +130,13 @@ export function pipelineProjectMovement(
     },
     monthAdded: created.filter((id) => dates.get(id)!.created.startsWith(month))
       .length,
-    priorMonthAdded: created.filter((id) =>
+    priorMonthAdded: ids.filter((id) =>
       dates.get(id)!.created.startsWith(priorMonth),
     ).length,
     monthLost: lost.filter((id) => dates.get(id)!.lost!.startsWith(month))
       .length,
-    priorMonthLost: lost.filter((id) =>
-      dates.get(id)!.lost!.startsWith(priorMonth),
+    priorMonthLost: ids.filter((id) =>
+      dates.get(id)!.lost?.startsWith(priorMonth),
     ).length,
     month,
     priorMonth,
@@ -156,10 +156,18 @@ export function projectStatusTrend(
   keys: string[],
   byStage: boolean,
 ) {
-  const dates = projectDates(reference, asOf),
-    eligible = projectPeriodRows(rows, reference, asOf, "ytd");
-  const start = weekStart(`${asOf.slice(0, 4)}-01-01`),
+  const dates = projectDates(reference, asOf);
+  const yearStart = `${asOf.slice(0, 4)}-01-01`;
+  const start = weekStart(yearStart),
     last = weekStart(asOf);
+  // A weekly cohort spans the entire ISO week, even across New Year.
+  // Calendar YTD always starts on January 1.
+  const eligible = rows.filter(
+    (r) =>
+      r.created <= asOf &&
+      (dates.get(projectKey(r))?.created ?? "") >=
+        (period === "weekly" ? start : yearStart),
+  );
   const trend: {
     week: string;
     values: { key: string; projects: number; kEUR: number | null }[];

@@ -8,6 +8,12 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   isPipelineExternalCustomer,
   pipelineStages,
+  weekLabel,
+  weekStart,
+  previousPipelineWeek,
+  pipelineRows,
+  type PipelineSnapshot,
+  type PipelineFilters,
   pipelineStatuses,
   type PipelineStage,
   type Opportunity,
@@ -19,6 +25,7 @@ import {
   stageShares,
   groupPipelineRows,
   stageTeamTotals,
+  teamProjectSummary,
 } from "@/lib/pipeline-workspace";
 import { useI18n } from "./i18n-provider";
 import styles from "./commercial.module.css";
@@ -29,11 +36,13 @@ function Table({
   rows,
   browse = false,
   sticky = false,
+  total,
 }: {
   title: string;
   columns: string[];
   rows: { key: string; cells: ReactNode[] }[];
   sticky?: boolean;
+  total?: ReactNode[];
   browse?: boolean;
 }) {
   const {tr,locale}=useI18n();
@@ -87,6 +96,10 @@ function Table({
             </tr>
           )}
         </tbody>
+        {total && visible.length>0 && <tfoot><tr>
+          <th scope="row">{total[0]}</th>
+          {total.slice(1).map((cell,index)=><td key={index}>{cell}</td>)}
+        </tr></tfoot>}
       </table>
     </div>
     {browse && last>0 && <div className="ux-directory">
@@ -124,7 +137,9 @@ export function PipelineStageTeamChart({
 }) {
   const { tr } = useI18n();
   const title = tr("pipeline.teamStages");
-  const periodLabel = tr(period === "weekly" ? "pipeline.weekly" : "pipeline.ytd");
+  const periodLabel = tr(
+    period === "weekly" ? "pipeline.weekly" : "pipeline.ytd",
+  );
   const { amount, rate } = useFormats();
   const teams = [...groupPipelineRows(rows, (row) => row.team)].sort(
     ([a], [b]) => a.localeCompare(b),
@@ -153,11 +168,11 @@ export function PipelineStageTeamChart({
   ];
   const columns = [tr("pipeline.salesTeam"), ...labels, ...metrics];
   const width = 1140,
-    height = 95 + data.length * 48;
+    height = 83 + data.length * 52;
   const blocks = [
-    { x: 707, w: 112 },
-    { x: 827, w: 174 },
-    { x: 1009, w: 127 },
+    { x: 764, w: 94 },
+    { x: 866, w: 166 },
+    { x: 1040, w: 96 },
   ];
   if (!data.length) return <p>{tr("pipeline.noResults")}</p>;
   return (
@@ -199,34 +214,32 @@ export function PipelineStageTeamChart({
           ]),
         }}
       >
+        <text x={6} y={53} fontWeight={600}>
+          {columns[0]}
+        </text>
+        <text x={179} y={28} fontWeight={600}>
+          {tr("pipeline.detail.stageShare")}
+        </text>
         {labels.map((label, i) => (
           <g
             key={label}
-            transform={`translate(${[6, 135, 241, 363, 493, 609][i]} 14)`}
+            transform={`translate(${[179, 282, 360, 461, 565, 660][i]} 53)`}
           >
-            <rect y={-8} width={11} height={11} rx={3} fill={colors[i]} />
-            <text x={17} y={2}>
-              {label}
-            </text>
+            <rect y={-10} width={11} height={11} rx={3} fill={colors[i]} />
+            <text x={16}>{label}</text>
           </g>
         ))}
-        <text x={6} y={60} fontWeight={600}>
-          {columns[0]}
-        </text>
-        <text x={179} y={60} fontWeight={600}>
-          {tr("pipeline.detail.stageShare")}
-        </text>
         {blocks.map(({ x, w }, i) => (
           <g key={x}>
             <rect
               x={x}
-              y={33}
+              y={19}
               width={w}
-              height={height - 38}
+              height={height - 24}
               rx={10}
               fill={["#f8f4ec", "#f0f4f6", "#eef5f1"][i]}
             />
-            <text x={x + w / 2} y={60} fontWeight={600} textAnchor="middle">
+            <text x={x + w / 2} y={50} fontWeight={600} textAnchor="middle">
               {metrics[i]}
             </text>
           </g>
@@ -234,75 +247,108 @@ export function PipelineStageTeamChart({
         {data.map((t, i) => {
           const shares = stageShares(t.byStage);
           const values = [String(t.projects), amount(t.kEUR), rate(t.winRate)];
-          const y = 100 + i * 48;
+          const y = 96 + i * 52;
+          let previousCallout = 130;
           return (
-            <ChartMark
-              key={t.name}
-              lift={[0, 0]}
-              color="#ad8139"
-              hit={<rect y={y - 23} width={width} height={46} fill="white" />}
-              data={{
-                title: t.name,
-                rows: [
-                  ...t.byStage.map((n, j) => ({
-                    label: labels[j],
-                    value: n + " · " + rate(shares[j]),
-                  })),
-                  ...metrics.map((label, j) => ({ label, value: values[j] })),
-                ],
-              }}
-            >
-              <g transform={`translate(0 ${y})`} fontSize={15}>
-                <text x={6} y={5} fontWeight={600}>
-                  {t.name.length > 19 ? t.name.slice(0, 18) + "…" : t.name}
-                </text>
-                {shares.map((share, j) => {
-                  const x =
-                    179 + 504 * shares.slice(0, j).reduce((a, b) => a + b, 0);
-                  const w = 504 * share;
-                  return (
-                    share > 0 && (
-                      <g key={j}>
+            <g key={t.name} transform={`translate(0 ${y})`} fontSize={15}>
+              <text x={6} y={5} fontWeight={600}>
+                {t.name.length > 19 ? t.name.slice(0, 18) + "…" : t.name}
+              </text>
+              {shares.map((share, j) => {
+                if (!share) return null;
+                const n = t.byStage[j],
+                  x = 179 + 560 * shares.slice(0, j).reduce((a, b) => a + b, 0),
+                  w = 560 * share;
+                const outside = w < 10 + String(n).length * 8;
+                const center = x + w / 2;
+                // Tiny segments keep their true widths. Put their counts just above the bar.
+                const labelX = outside
+                  ? Math.max(
+                      previousCallout + 24,
+                      Math.min(center, 739 - 24 * (shares.length - j - 1)),
+                    )
+                  : center;
+                if (outside) previousCallout = labelX;
+                return (
+                  <ChartMark
+                    key={j}
+                    lift={[0, 0]}
+                    color={colors[j]}
+                    data={{
+                      title: t.name,
+                      rows: [
+                        {
+                          label: labels[j],
+                          value: n + " (" + rate(share) + ")",
+                        },
+                      ],
+                    }}
+                    hit={
+                      <>
                         <rect
                           x={x}
-                          y={-12}
+                          y={-13}
                           width={w}
-                          height={24}
-                          rx={Math.min(4, w / 3)}
-                          fill={colors[j]}
-                          stroke="#fffefa"
-                          strokeWidth={Math.min(1, w / 4)}
+                          height={26}
+                          fill="white"
                         />
-                        {w > 43 && (
-                          <text
-                            x={x + w / 2}
-                            y={5}
-                            fontWeight={700}
-                            fontSize={13}
+                        {outside && (
+                          <rect
+                            x={labelX - 11}
+                            y={-35}
+                            width={22}
+                            height={21}
                             fill="white"
-                            textAnchor="middle"
-                          >
-                            {Math.round(share * 100)}%
-                          </text>
+                          />
                         )}
-                      </g>
-                    )
-                  );
-                })}
-                {blocks.map(({ x, w }, j) => (
-                  <text
-                    key={x}
-                    x={x + w / 2}
-                    y={5}
-                    textAnchor="middle"
-                    fontWeight={700}
-                    fill={["#795522", "#38596d", "#235c50"][j]}
+                      </>
+                    }
                   >
-                    {values[j]}
-                  </text>
-                ))}
-              </g>
-            </ChartMark>
+                    <rect
+                      x={x}
+                      y={-12}
+                      width={w}
+                      height={24}
+                      rx={Math.min(4, w / 3)}
+                      fill={colors[j]}
+                      stroke="#fffefa"
+                      strokeWidth={Math.min(1, w / 4)}
+                    />
+                    {outside && (
+                      <line
+                        x1={center}
+                        x2={labelX}
+                        y1={-12}
+                        y2={-18}
+                        stroke={colors[j]}
+                      />
+                    )}
+                    <text
+                      x={labelX}
+                      y={outside ? -21 : 5}
+                      fontWeight={700}
+                      fontSize={13}
+                      fill={outside ? "#383831" : "white"}
+                      textAnchor="middle"
+                    >
+                      {n}
+                    </text>
+                  </ChartMark>
+                );
+              })}
+              {blocks.map(({ x, w }, j) => (
+                <text
+                  key={x}
+                  x={x + w / 2}
+                  y={5}
+                  textAnchor="middle"
+                  fontWeight={700}
+                  fill={["#795522", "#38596d", "#235c50"][j]}
+                >
+                  {values[j]}
+                </text>
+              ))}
+            </g>
           );
         })}
       </GraphicCard>
@@ -673,49 +719,124 @@ function groupDetails(
     );
 }
 
-export function PipelineSalespersonDetail({ rows }: { rows: Opportunity[] }) {
-  const { tr } = useI18n();
+export function PipelineSalespersonDetail({
+  rows,
+  current,
+  previous,
+  filters,
+  asOf,
+}: {
+  rows: Opportunity[];
+  current: PipelineSnapshot[];
+  previous: PipelineSnapshot[];
+  filters: PipelineFilters;
+  asOf: string;
+}) {
+  const { tr, locale } = useI18n();
   const { amount } = useFormats();
   const [person, setPerson] = useState("");
-  const people = [...new Set(rows.map(r=>r.salesperson).filter((n): n is string => !!n))].sort();
+  const previousWeek = previousPipelineWeek(asOf);
+  const prior = current.flatMap((snapshot) =>
+    previous.filter(
+      (s) =>
+        s.entityId === snapshot.entityId && weekStart(s.asOf) === previousWeek,
+    ),
+  );
+  const before =
+    prior.length === current.length ? pipelineRows(prior, filters) : null;
+  const people = [
+    ...new Set(
+      [...rows, ...(before ?? [])]
+        .map((r) => r.salesperson)
+        .filter((n): n is string => !!n),
+    ),
+  ].sort();
   const selected = people.includes(person) ? person : "";
-  const title = selected ? tr("pipeline.detail.people")+" · "+selected : tr("pipeline.section.bySalesperson");
+  const selectPerson = (records: Opportunity[]) =>
+    selected ? records.filter((r) => r.salesperson === selected) : records;
+  const { teams, total } = teamProjectSummary(
+    selectPerson(rows),
+    before === null ? null : selectPerson(before),
+  );
+  const change = new Intl.NumberFormat(locale, {
+    signDisplay: "exceptZero",
+    maximumFractionDigits: 2,
+  });
+  const delta = (n: number | null) => (n === null ? "—" : change.format(n));
+  const cells = (label: string, r: typeof total) => [
+    label,
+    r.projects,
+    amount(r.income),
+    delta(r.projectChange),
+    delta(r.incomeChange),
+    r.noIncome,
+    r.opportunities,
+    amount(r.won),
+    amount(r.ongoing),
+  ];
+  const title = selected
+    ? tr("pipeline.detail.people") + " · " + selected
+    : tr("pipeline.section.bySalesperson");
   return (
     <section className={styles.panel}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
         <h2>{title}</h2>
-        {selected && <button type="button" className="apac-button" onClick={()=>setPerson("")}>{tr("ux.teamSummary")}</button>}
-        <label className="filter-field">{tr("pipeline.detail.salesperson")}
-          <select value={selected} onChange={e=>setPerson(e.target.value)}>
+        {selected && (
+          <button
+            type="button"
+            className="apac-button"
+            onClick={() => setPerson("")}
+          >
+            {tr("ux.teamSummary")}
+          </button>
+        )}
+        <label className="filter-field">
+          {tr("pipeline.detail.salesperson")}
+          <select value={selected} onChange={(e) => setPerson(e.target.value)}>
             <option value="">{tr("pipeline.all")}</option>
-            {people.map(n=><option key={n}>{n}</option>)}
+            {people.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
           </select>
         </label>
       </div>
+      <p className={styles.note}>
+        {weekLabel(weekStart(asOf))} (
+        {[...new Set(current.map((s) => s.asOf))].join(" / ")}) −{" "}
+        {weekLabel(previousWeek)}{" "}
+        {before === null
+          ? tr("pipeline.detail.noPrior")
+          : "(" + [...new Set(prior.map((s) => s.asOf))].join(" / ") + ")"}
+      </p>
       <Table
         title={title}
+        sticky
         columns={[
           tr("pipeline.salesTeam"),
-          tr("pipeline.detail.opportunities"),
+          tr("pipeline.projects"),
           tr("pipeline.detail.pipeline"),
+          tr("pipeline.detail.projectChange"),
+          tr("pipeline.detail.incomeChange"),
+          tr("pipeline.detail.noAmount"),
+          tr("pipeline.detail.opportunities"),
           tr("pipeline.detail.won"),
           tr("pipeline.detail.ongoing"),
         ]}
-        rows={groupDetails(selected ? rows.filter(r=>r.salesperson===selected) : rows, "team").map(
-          ({ key, records, value }) => ({
-            key,
-            cells: [
-              key || tr("pipeline.unspecified"),
-              records.length,
-              amount(value),
-              ...(["won", "active"] as const).map((status) => {
-                const subset = records.filter((row) => row.status === status);
-                return amount(subset.length ? forecast(subset) : 0);
-              }),
-            ],
-          }),
-        )}
+        rows={teams.map((t) => ({
+          key: t.team,
+          cells: cells(t.team || tr("pipeline.unspecified"), t),
+        }))}
+        total={cells(tr("pipeline.status.total"), total)}
       />
+      <p className={styles.note}>{tr("pipeline.detail.teamBasis")}</p>
     </section>
   );
 }

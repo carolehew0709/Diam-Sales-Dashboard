@@ -90,7 +90,7 @@ export function Rebate() {
     ? all.filter((r) => String(r.month) === selected.label)
     : all;
   const total = rebateStats(active);
-  const ranking = customerRateRanking(active, tr("opsAnalysis.others"));
+  const ranking = customerRateRanking(active, tr("rebate.otherWeighted"));
   const annual = rebateStats(all);
   type Key<T> = T extends `rebate.${infer K}` ? K : never;
   const t = (key: Key<MessageKey>) => tr(`rebate.${key}`);
@@ -403,9 +403,10 @@ export function Rebate() {
             <button className="apac-button">{tr("mix.close")}</button>
           </form>
           <h2>
-            {tr("opsAnalysis.others")} · {ranking.rest.length}
+            {tr("rebate.otherWeighted")} · {ranking.rest.length}
           </h2>
           <p>{context}</p>
+          <p>{tr("rebate.weightedRule")}</p>
           {list("customer", ranking.rest)}
         </dialog>
         <header className={common.header}>

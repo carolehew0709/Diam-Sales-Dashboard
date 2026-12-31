@@ -2695,6 +2695,8 @@
   "rebate.groupChart": "Rebate share by customer group",
   "rebate.brands": "Top 10 brands by rebate",
   "rebate.top": "Top 10 customers by rebate",
+  "rebate.otherWeighted": "Others · Weighted avg.",
+  "rebate.weightedRule": "Weighted average rebate rate = total rebates ÷ total reported sales for these customers.",
   "rebate.rates": "Customer rebate rates · Top 10 & Others",
   "rebate.byBrand": "Brand analysis",
   "rebate.all": "All",

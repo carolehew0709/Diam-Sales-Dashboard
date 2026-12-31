@@ -2695,6 +2695,8 @@
   "rebate.groupChart": "客户集团返利占比",
   "rebate.brands": "品牌返利前十",
   "rebate.top": "客户返利前十",
+  "rebate.otherWeighted": "其他客户 · 加权平均",
+  "rebate.weightedRule": "加权平均返利率 = 这些客户的返利总额 ÷ 已提供的销售总额。",
   "rebate.rates": "客户返利率 · 前十及其他客户",
   "rebate.byBrand": "品牌分析",
   "rebate.all": "全部",
